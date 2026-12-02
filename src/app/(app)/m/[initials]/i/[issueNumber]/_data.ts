@@ -91,8 +91,13 @@ export async function getIssueForDetail(
           },
         },
       },
+      // The initial report's own images only (spec issue-detail §5.4). An
+      // image attached to a comment carries a non-null commentId and is loaded
+      // with that comment under `comments.images`; including those here made
+      // the report gallery show comment photos (PP-buwx).
       images: {
-        where: (images, { isNull }) => isNull(images.deletedAt),
+        where: (images, { and: andOp, isNull }) =>
+          andOp(isNull(images.deletedAt), isNull(images.commentId)),
       },
       watchers: {
         columns: { userId: true },

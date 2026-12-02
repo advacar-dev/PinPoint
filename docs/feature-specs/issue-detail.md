@@ -182,7 +182,6 @@ None.
 
 | Requirement | Code today | Resolution |
 | :-- | :-- | :-- |
-| §5.4 | The report's photos include every photo on the issue, so a comment's photos also appear in the initial report. | PP-buwx |
 | §2.5–§2.6 | Email and in-app notification links are the bare issue URL; only Discord links add the comment's anchor, and field-change notifications carry no system event id to anchor to. | PP-4g43 |
 
 ---
