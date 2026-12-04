@@ -60,16 +60,25 @@ describe("createMemoryStorage", () => {
 });
 
 describe("installMemoryStorageIfMissing", () => {
-  const originalDescriptor = Object.getOwnPropertyDescriptor(
+  const originalLocalStorage = Object.getOwnPropertyDescriptor(
     globalThis,
     "localStorage"
   );
+  const originalSessionStorage = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "sessionStorage"
+  );
 
   afterEach(() => {
-    if (originalDescriptor === undefined) {
-      Reflect.deleteProperty(globalThis, "localStorage");
-    } else {
-      Object.defineProperty(globalThis, "localStorage", originalDescriptor);
+    for (const [key, descriptor] of [
+      ["localStorage", originalLocalStorage],
+      ["sessionStorage", originalSessionStorage],
+    ] as const) {
+      if (descriptor === undefined) {
+        Reflect.deleteProperty(globalThis, key);
+      } else {
+        Object.defineProperty(globalThis, key, descriptor);
+      }
     }
   });
 
@@ -101,6 +110,19 @@ describe("installMemoryStorageIfMissing", () => {
     expect(globalThis.localStorage.getItem("draft")).toBe("saved");
   });
 
+  it("installs usable storage when sessionStorage is missing", () => {
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      value: undefined,
+    });
+
+    installMemoryStorageIfMissing();
+
+    expect(globalThis.sessionStorage).toBeDefined();
+    globalThis.sessionStorage.setItem("return", "/m");
+    expect(globalThis.sessionStorage.getItem("return")).toBe("/m");
+  });
+
   it("preserves storage already supplied by the environment", () => {
     const suppliedStorage = createMemoryStorage();
     suppliedStorage.setItem("existing", "kept");
@@ -128,6 +150,7 @@ describe("bindJsdomStorage", () => {
   );
 
   afterEach(() => {
+    vi.restoreAllMocks();
     for (const [key, descriptor] of [
       ["jsdom", originalJsdom],
       ["localStorage", originalLocalStorage],
@@ -174,12 +197,13 @@ describe("bindJsdomStorage", () => {
     expect(globalThis.sessionStorage).toBe(jsdomSession);
   });
 
-  it("ignores throwing storage getters on jsdom.window (opaque origin)", () => {
-    const existingLocal = createMemoryStorage();
-    Object.defineProperty(globalThis, "localStorage", {
+  it("installs in-memory fallback for both storages when jsdom.window getters throw (opaque origin)", () => {
+    const staleNodeSession = createMemoryStorage();
+    staleNodeSession.setItem("leaked", "node");
+    Object.defineProperty(globalThis, "sessionStorage", {
       configurable: true,
       writable: true,
-      value: existingLocal,
+      value: staleNodeSession,
     });
     Object.defineProperty(globalThis, "jsdom", {
       configurable: true,
@@ -197,7 +221,11 @@ describe("bindJsdomStorage", () => {
     });
 
     expect(bindJsdomStorage).not.toThrow();
-    expect(globalThis.localStorage).toBe(existingLocal);
+    expect(globalThis.sessionStorage).not.toBe(staleNodeSession);
+    globalThis.localStorage.setItem("draft", "ok");
+    globalThis.sessionStorage.setItem("return", "/m");
+    expect(globalThis.localStorage.getItem("draft")).toBe("ok");
+    expect(globalThis.sessionStorage.getItem("return")).toBe("/m");
   });
 
   it("wires live jsdom localStorage and sessionStorage to window.Storage.prototype", () => {
@@ -213,6 +241,5 @@ describe("bindJsdomStorage", () => {
     expect(() => window.localStorage.getItem("k")).toThrow("blocked");
     expect(() => window.sessionStorage.getItem("k")).toThrow("blocked");
     expect(getItem).toHaveBeenCalledTimes(2);
-    getItem.mockRestore();
   });
 });

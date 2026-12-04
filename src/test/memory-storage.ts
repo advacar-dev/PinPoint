@@ -65,7 +65,9 @@ function isUsableStorage(value: unknown): value is Storage {
  * running under Vitest's jsdom environment. Redefining via `Object.defineProperty`
  * avoids invoking Node 25+'s `globalThis.localStorage` getter (preventing the
  * `--localstorage-file` ExperimentalWarning) and ensures both storages inherit
- * from jsdom's `window.Storage.prototype`.
+ * from jsdom's `window.Storage.prototype`. If jsdom itself cannot expose a
+ * usable storage (e.g. opaque-origin `SecurityError`), installs an in-memory
+ * fallback so neither key falls back to Node's native implementation.
  */
 export function bindJsdomStorage(): void {
   const jsdomInstance: unknown = Reflect.get(globalThis, "jsdom");
@@ -82,33 +84,33 @@ export function bindJsdomStorage(): void {
     try {
       storage = Reflect.get(jsdomWindow, key);
     } catch {
-      continue;
+      storage = undefined;
     }
-    if (isUsableStorage(storage)) {
-      Object.defineProperty(globalThis, key, {
-        configurable: true,
-        writable: true,
-        value: storage,
-      });
-    }
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      writable: true,
+      value: isUsableStorage(storage) ? storage : createMemoryStorage(),
+    });
   }
 }
 
-/** Install a fallback only when jsdom does not expose localStorage. */
+/** Install a fallback only when the environment does not expose Web Storage. */
 export function installMemoryStorageIfMissing(): void {
-  const hasLocalStorage = ((): boolean => {
-    try {
-      return isUsableStorage(globalThis.localStorage);
-    } catch {
-      return false;
-    }
-  })();
+  for (const key of ["localStorage", "sessionStorage"] as const) {
+    const hasStorage = ((): boolean => {
+      try {
+        return Reflect.get(globalThis, key) != null;
+      } catch {
+        return false;
+      }
+    })();
 
-  if (!hasLocalStorage) {
-    Object.defineProperty(globalThis, "localStorage", {
-      configurable: true,
-      writable: true,
-      value: createMemoryStorage(),
-    });
+    if (!hasStorage) {
+      Object.defineProperty(globalThis, key, {
+        configurable: true,
+        writable: true,
+        value: createMemoryStorage(),
+      });
+    }
   }
 }
