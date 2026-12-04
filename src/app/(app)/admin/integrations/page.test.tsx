@@ -1,15 +1,25 @@
 import * as React from "react";
 import { render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { UserRole } from "~/lib/types";
 
-const { findDiscordConfigMock, getPinballMapStateMock, redirectMock } =
-  vi.hoisted(() => ({
-    findDiscordConfigMock: vi.fn(),
-    getPinballMapStateMock: vi.fn(),
-    redirectMock: vi.fn(() => {
-      throw new Error("NEXT_REDIRECT");
-    }),
-  }));
+const {
+  getViewerMock,
+  findDiscordConfigMock,
+  getPinballMapStateMock,
+  redirectMock,
+} = vi.hoisted(() => ({
+  getViewerMock: vi.fn(),
+  findDiscordConfigMock: vi.fn(),
+  getPinballMapStateMock: vi.fn(),
+  redirectMock: vi.fn((url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  }),
+}));
+
+vi.mock("~/lib/auth/viewer", () => ({
+  getViewer: getViewerMock,
+}));
 
 vi.mock("~/server/db", () => ({
   db: {
@@ -64,9 +74,15 @@ describe("Admin Integrations routes", () => {
 
   beforeEach(() => {
     vi.stubGlobal("IntersectionObserver", NoopIntersectionObserver);
+    getViewerMock.mockReset();
     findDiscordConfigMock.mockReset();
     getPinballMapStateMock.mockReset();
     redirectMock.mockClear();
+    getViewerMock.mockResolvedValue({
+      userId: "admin-id",
+      role: "admin",
+      profile: null,
+    });
     findDiscordConfigMock.mockResolvedValue({
       guildId: "1084526293445124096",
       inviteLink: "https://discord.gg/pinpoint",
@@ -214,8 +230,52 @@ describe("Admin Integrations routes", () => {
     );
   });
 
+  it.each<UserRole | null>(["guest", "member", "technician", null])(
+    "denies %s viewers without loading integration settings (PP-gun8n)",
+    async (role) => {
+      getViewerMock.mockResolvedValue({
+        userId: "non-admin-id",
+        role,
+        profile: null,
+      });
+
+      render(await AdminIntegrationsPage());
+
+      expect(findDiscordConfigMock).not.toHaveBeenCalled();
+      expect(getPinballMapStateMock).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("heading", { name: "Access Denied" })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("discord-integration-card")
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("pinballmap-integration-card")
+      ).not.toBeInTheDocument();
+    }
+  );
+
+  it("redirects unauthenticated viewers without loading integration settings", async () => {
+    getViewerMock.mockResolvedValue({
+      userId: undefined,
+      role: null,
+      profile: null,
+    });
+
+    await expect(AdminIntegrationsPage()).rejects.toThrow(
+      "NEXT_REDIRECT:/login?next=%2Fadmin%2Fintegrations"
+    );
+    expect(redirectMock).toHaveBeenCalledWith(
+      "/login?next=%2Fadmin%2Fintegrations"
+    );
+    expect(findDiscordConfigMock).not.toHaveBeenCalled();
+    expect(getPinballMapStateMock).not.toHaveBeenCalled();
+  });
+
   it("redirects the legacy Discord route to the combined page", () => {
-    expect(() => AdminDiscordIntegrationPage()).toThrow("NEXT_REDIRECT");
+    expect(() => AdminDiscordIntegrationPage()).toThrow(
+      "NEXT_REDIRECT:/admin/integrations"
+    );
     expect(redirectMock).toHaveBeenCalledWith("/admin/integrations");
   });
 });
