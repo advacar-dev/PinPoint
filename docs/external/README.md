@@ -7,8 +7,30 @@ read before touching the PinballMap integration (`src/lib/pinballmap/`).
 | File                      | What                                                                                   | Provenance                                                             |
 | :------------------------ | :------------------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
 | `pinballmap-llms.txt`     | PBM's own API guidance for AI assistants — auth, rate limits, anti-patterns, endpoints | Fetched verbatim from `https://pinballmap.com/llms.txt` (2026-09-30)   |
-| `pinballmap-robots.txt`   | PBM's robots policy — blocks AI crawlers from the site                                 | Fetched verbatim from `https://pinballmap.com/robots.txt` (2026-07-18) |
+| `pinballmap-robots.txt`   | PBM's robots policy — blocks AI crawlers from the site                                 | Fetched verbatim from `https://pinballmap.com/robots.txt` (2026-12-04) |
 | `pinballmap-api-terms.md` | Our distilled conduct + attribution notes, with sources                                | Authored by us, cites llms.txt + FAQ                                   |
+
+> **2026-12-04 refresh — `robots.txt` refreshed verbatim (PP-5fz2).** PBM's
+> `robots.txt` cleaned up its AI-crawler `Disallow: /` block (removing the
+> malformed concatenated `CrawlspaceUser-agent: AddSearchBot` preamble and
+> updating the bot list), added `Disallow: /users/` and
+> `Disallow: /*activity?*page=` to `User-Agent: *` (and `bingbot`) alongside
+> the existing `Disallow: /poohbear` and `Crawl-delay: 3` (present since
+> 2026-07-18), and added `Sitemap: https://pinballmap.com/sitemap.xml`. **We
+> already comply — no client or cadence changes needed.** All automated and
+> server-side traffic uses only the sanctioned `/api/v1/` JSON API with
+> `X-Api-Token` and our descriptive `User-Agent` (never `/users/`,
+> `/*activity?*page=`, `/poohbear`, or any scraped HTML route; auth exchange is
+> `POST /api/v1/users/auth_details.json`), and browser links target only
+> `pinballmapLocationUrl()` (`/map/?by_location_id=<id>`) or the homepage.
+> `Crawl-delay: 3` applies to web crawlers rather than the token-authenticated
+> API (`llms.txt` ceiling: 120 req/min per token); even so, our cadence stays
+> bounded to staggered hourly crons (`pinballmap-sync` at `:00`,
+> `pinballmap-region-alerts` at `:23`), a weekly 2-call catalog refresh (`:17`
+> Sunday, 6h cooldown on miss), a global ≤20/hr manual-refresh token bucket
+> (`PBM_REFRESH_BURST=3`, 3-min refill), 24h-cached regions, serialized writes
+> behind the singleton mutation lease, and bounded `429` / `Retry-After`
+> backoff. `llms.txt` unchanged since 2026-09-30 (byte-identical).
 
 > **2026-09-30 refresh — credentials move out of URLs.** PBM's `llms.txt`
 > (`Last updated: 2026-09-28`, pbm commit `e0e1ca7217`, added at our request)
