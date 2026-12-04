@@ -1,7 +1,12 @@
 import type React from "react";
+import { redirect } from "next/navigation";
+import { Forbidden } from "~/components/errors/Forbidden";
 import { PageContainer } from "~/components/layout/PageContainer";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { HelpLink } from "~/components/help/HelpLink";
+import { getViewer } from "~/lib/auth/viewer";
+import { checkPermission, getAccessLevel } from "~/lib/permissions/helpers";
+import { getLoginUrl } from "~/lib/url";
 import {
   Card,
   CardAction,
@@ -57,6 +62,20 @@ const SECTIONS: SectionNavItem[] = [
 ];
 
 export default async function AdminIntegrationsPage(): Promise<React.JSX.Element> {
+  const { userId, role } = await getViewer();
+
+  // Next.js executes layout.tsx and page.tsx in parallel, so returning
+  // <Forbidden /> in AdminIntegrationsLayout does not stop this page from
+  // running its loaders and serializing integration settings into the RSC
+  // Flight payload (PP-gun8n, CORE-SEC-001).
+  if (!userId) {
+    redirect(getLoginUrl("/admin/integrations"));
+  }
+
+  if (!checkPermission("admin.integrations.manage", getAccessLevel(role))) {
+    return <Forbidden role={role} />;
+  }
+
   const [discordConfig, pinballMapState] = await Promise.all([
     getDiscordIntegrationSettings(),
     getPinballMapAdminViewState(),

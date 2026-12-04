@@ -8,7 +8,12 @@ import { getLoginUrl } from "~/lib/url";
 /**
  * The page and every nested integration route require the same capability.
  * The parent Admin layout also checks broad admin access; this narrower guard
- * keeps the route aligned with the action-level permission.
+ * keeps the route shell aligned with the action-level permission.
+ *
+ * Next.js App Router runs layout.tsx and page.tsx in parallel, so every
+ * descendant page.tsx MUST independently check `admin.integrations.manage`
+ * before loading data (CORE-SEC-001, enforced by
+ * scripts/audit/check_layout_gated_pages.py).
  */
 export default async function AdminIntegrationsLayout({
   children,

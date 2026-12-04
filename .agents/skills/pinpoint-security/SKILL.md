@@ -27,6 +27,14 @@ After creating an SSR client, call `await supabase.auth.getUser()` immediately; 
 
 Pages and layouts get the signed-in user from `getViewer()` (`~/lib/auth/viewer`, see `pinpoint-ui` Data access), which makes that call once per render.
 
+## Layout auth gates do not protect child pages (CORE-SEC-001)
+
+Next.js App Router runs `layout.tsx` and `page.tsx` in parallel. Returning `<Forbidden />` or calling `redirect()` in a layout hides `{children}` from the rendered DOM, but **still executes `page.tsx` on the server and serializes its RSC Flight payload into the HTTP response** (PP-gun8n).
+
+Because `getViewer()` is `React.cache()`-wrapped per request, repeating `getViewer()` + `checkPermission()` at the top of every `page.tsx` under a gated layout adds zero extra auth or DB round-trips and prevents protected data from ever loading or serializing.
+
+This invariant is **enforced**, not documentation: `scripts/audit/check_layout_gated_pages.py` (`pnpm run audit:layout-pages`, wired into `pnpm run check` and tested via `scripts/tests/test_check_layout_gated_pages.py` in CI's `Fast Linters`) finds every auth/permission-gating `layout.tsx` under `src/app/` and fails on any descendant `page.tsx` that omits the innermost gating layout's permission/auth check. Pure synchronous redirect-only pages (imports only from `next/navigation`) are exempt; any intentional delegation uses `// layout-page-auth-allow: <reason>`.
+
 `src/lib/supabase/admin.ts` legitimately builds the server-only, service-role
 admin client from `@supabase/supabase-js`; importing types or specific utilities
 from that package is also fine.
