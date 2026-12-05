@@ -125,37 +125,42 @@ function AddTagTypeForm({
       />
       {/* Single or multiple choice (spec 11.1, 7.10); multiple is the
           default, as an unconstrained type is the safer starting point. */}
-      <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
+      <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0">
         <legend className="mb-1 text-sm font-medium">Tags per machine</legend>
         {CHOICES.map((choice) => {
           const inputId = `${id}-${choice.value}`;
           return (
-            <div key={choice.value} className="flex flex-col">
-              {/* The whole 44px row selects the choice, not just the 16px
-                  radio; the ring matches the design system's focus ring. */}
-              <label
-                htmlFor={inputId}
-                className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium"
-              >
-                <input
-                  id={inputId}
-                  type="radio"
-                  name={`${id}-choice`}
-                  value={choice.value}
-                  checked={exclusive === choice.exclusive}
-                  onChange={() => onExclusiveChange(choice.exclusive)}
-                  aria-describedby={`${inputId}-hint`}
-                  className="size-4 shrink-0 rounded-full accent-primary outline-none [color-scheme:dark] focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                />
-                {tagTypeChoiceLabel(choice.exclusive)}
-              </label>
-              <p
-                id={`${inputId}-hint`}
-                className="-mt-2 pl-7 text-xs text-muted-foreground"
-              >
-                {choice.hint}
-              </p>
-            </div>
+            // The whole row, hint included, selects the choice, not just the
+            // 16px radio; the ring matches the design system's focus ring.
+            // The radio is named by the choice alone and described by the hint.
+            <label
+              key={choice.value}
+              htmlFor={inputId}
+              className="flex min-h-11 cursor-pointer items-start gap-3 py-1.5"
+            >
+              <input
+                id={inputId}
+                type="radio"
+                name={`${id}-choice`}
+                value={choice.value}
+                checked={exclusive === choice.exclusive}
+                onChange={() => onExclusiveChange(choice.exclusive)}
+                aria-labelledby={`${inputId}-name`}
+                aria-describedby={`${inputId}-hint`}
+                className="mt-0.5 size-4 shrink-0 rounded-full accent-primary outline-none [color-scheme:dark] focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              />
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span id={`${inputId}-name`} className="text-sm font-medium">
+                  {tagTypeChoiceLabel(choice.exclusive)}
+                </span>
+                <span
+                  id={`${inputId}-hint`}
+                  className="text-xs text-muted-foreground"
+                >
+                  {choice.hint}
+                </span>
+              </span>
+            </label>
           );
         })}
       </fieldset>
