@@ -1,5 +1,5 @@
 [Unit]
-Description=Ephemeral KVM GitHub runners for minamaya/PinPoint (PP-4k0)
+Description=Ephemeral KVM GitHub runners for advacar-dev/PinPoint (PP-4k0)
 Requires=ghrunner-egress.service
 After=ghrunner-egress.service network-online.target
 Wants=network-online.target

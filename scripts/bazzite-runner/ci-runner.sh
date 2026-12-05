@@ -21,7 +21,7 @@
 # ubuntu-latest. See scripts/bazzite-runner/README.md.
 set -euo pipefail
 
-repo=minamaya/PinPoint
+repo=advacar-dev/PinPoint
 host=${BAZZITE_HOST:-bazzite}
 control="http://${BAZZITE_CONTROL_HOST:-bazzite}:8099"
 game_flag=.local/state/bazzite-ci/game-mode  # relative to Bazzite's home, where ssh starts
