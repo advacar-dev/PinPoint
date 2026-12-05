@@ -40,7 +40,7 @@ timeout 1800 "$qemu/qemu-system-x86_64" -machine q35,accel=kvm -cpu host -smp 4 
   -netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
   -display none -serial file:build.log -no-reboot
 
-if ! tr -d '\r' < build.log | grep -aq 'GOLDEN-42-OK'; then
+if ! grep -aq 'GOLDEN-42-OK' < <(tr -d '\r' < build.log); then
   echo "build failed: see $work/build.log" >&2
   exit 1
 fi

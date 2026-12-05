@@ -56,7 +56,7 @@ if [ -n "${CI:-}" ] || [ "${PINPOINT_HOST_SLOTS:-}" = "off" ] \
 elif [ "$(uname)" != "Darwin" ] && [ "${PINPOINT_HOST_SLOTS:-}" != "on" ]; then
   passthrough=true
 elif ! command -v sem >/dev/null 2>&1 \
-     || ! sem --version 2>/dev/null | grep -q '^GNU parallel'; then
+     || ! grep -q '^GNU parallel' < <(sem --version 2>/dev/null); then
   passthrough=true
 fi
 
