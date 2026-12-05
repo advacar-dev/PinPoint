@@ -618,7 +618,7 @@ def _queue_run(run_id, conclusion, pr=PR, sha=QUEUE_SHA, workflow="CI", created=
         "headSha": sha,
         "workflowName": workflow,
         "createdAt": created or "2026-11-16T00:43:51Z",
-        "url": f"https://github.com/minamaya/PinPoint/actions/runs/{run_id}",
+        "url": f"https://github.com/advacar-dev/PinPoint/actions/runs/{run_id}",
     }
 
 
@@ -733,7 +733,9 @@ def test_watch_phase_queue_removed_without_a_group_commit_scans_the_queue_branch
     assert verdict.outcome == "removed"
     assert verdict.pr_state == "OPEN"
     assert verdict.queue_state == "NOT_QUEUED"
-    assert verdict.detail_url == "https://github.com/minamaya/PinPoint/actions/runs/91"
+    assert (
+        verdict.detail_url == "https://github.com/advacar-dev/PinPoint/actions/runs/91"
+    )
     assert verdict.failing_jobs == ["E2E Full", "CI Gate"]
     assert verdict.failure_artifact == "tmp/gh-monitor/failure-91.md"
     assert ("run", "view", "91", "--json", "jobs") in fake.calls
@@ -770,7 +772,9 @@ def test_watch_phase_queue_red_group_is_removed_without_waiting(monkeypatch):
 
     verdict = pr_watch._watch_phase_queue(PR, HEAD_SHA, timeout_sec=600, poll_sec=30)
     assert verdict.outcome == "removed"
-    assert verdict.detail_url == "https://github.com/minamaya/PinPoint/actions/runs/91"
+    assert (
+        verdict.detail_url == "https://github.com/advacar-dev/PinPoint/actions/runs/91"
+    )
     assert verdict.failing_jobs == ["CI Gate"]
     assert verdict.failing_group_commit == QUEUE_SHA
     # One poll interval, then the absent read: no settle window.
@@ -808,7 +812,9 @@ def test_watch_phase_queue_green_group_commit_falls_back_to_the_branch_scan(
 
     verdict = pr_watch._watch_phase_queue(PR, HEAD_SHA, timeout_sec=60, poll_sec=0)
     assert verdict.outcome == "removed"
-    assert verdict.detail_url == "https://github.com/minamaya/PinPoint/actions/runs/91"
+    assert (
+        verdict.detail_url == "https://github.com/advacar-dev/PinPoint/actions/runs/91"
+    )
     assert verdict.failure_artifact == "tmp/gh-monitor/failure-91.md"
     # The scan's group, flagged as such: not proven to be the one that dropped it.
     assert verdict.failing_group_commit == QUEUE_SHA
@@ -969,7 +975,9 @@ def test_watch_phase_queue_run_red_after_the_first_lookup_is_reported(monkeypatc
 
     verdict = pr_watch._watch_phase_queue(PR, HEAD_SHA, timeout_sec=600, poll_sec=30)
     assert verdict.outcome == "removed"
-    assert verdict.detail_url == "https://github.com/minamaya/PinPoint/actions/runs/91"
+    assert (
+        verdict.detail_url == "https://github.com/advacar-dev/PinPoint/actions/runs/91"
+    )
     assert verdict.failing_jobs == ["CI Gate"]
     assert verdict.failure_artifact == "tmp/gh-monitor/failure-91.md"
     # Decided at the end of the settle window, not on the empty first lookup.
@@ -1189,7 +1197,7 @@ def test_main_prints_exactly_one_json_verdict_on_stdout(monkeypatch, capsys):
     payload = json.loads(stdout_lines[0])
     assert payload == {
         "schema_version": 2,
-        "repository": "minamaya/PinPoint",
+        "repository": "advacar-dev/PinPoint",
         "pr": PR,
         "phase": "ci",
         "expected_head": HEAD_SHA,
@@ -1295,7 +1303,7 @@ def test_main_queue_prints_exactly_one_json_verdict(monkeypatch, capsys):
     payload = json.loads(stdout_lines[0])
     assert payload == {
         "schema_version": 2,
-        "repository": "minamaya/PinPoint",
+        "repository": "advacar-dev/PinPoint",
         "pr": PR,
         "phase": "queue",
         "expected_head": HEAD_SHA,

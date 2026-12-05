@@ -303,7 +303,7 @@ jobs:
 
       # The gitleaks CLI, not gitleaks-action: the action refuses to run in a
       # repository owned by an organization without a GITLEAKS_LICENSE key,
-      # and PinPoint moved to the minamaya org. The CLI needs no key. Same scan
+      # and PinPoint moved to the advacar-dev org. The CLI needs no key. Same scan
       # as the action: the commits this event introduces, merges skipped.
       - name: Gitleaks secret scan
         env:
