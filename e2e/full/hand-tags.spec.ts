@@ -30,6 +30,7 @@ import {
   testTagSlug,
 } from "../support/supabase-admin.js";
 import { getTestPrefix } from "../support/test-isolation.js";
+import { tagTypeWithChoice } from "~/lib/tags/choice.js";
 import { clickPageAction } from "../support/page-actions.js";
 
 /** A machine-editor tag row's accessible name reads "<name>, <count> machines". */
@@ -345,7 +346,7 @@ test.describe("Tag type changes", () => {
 
       // --- Blocked exclusive conflict dialog fits 320px and passes axe ----
       await select.selectOption({
-        label: `${exclusiveType} · Single choice`,
+        label: tagTypeWithChoice(exclusiveType, true),
       });
       await expect(dialog.getByRole("alert")).toHaveText(
         `1 machine would hold two ${exclusiveType} tags`
@@ -364,7 +365,7 @@ test.describe("Tag type changes", () => {
       await assertNoA11yViolations(page);
 
       await page.setViewportSize({ width: 1024, height: 768 });
-      await select.selectOption({ label: `${toType} · Multiple choice` });
+      await select.selectOption({ label: tagTypeWithChoice(toType, false) });
       await dialog.getByRole("button", { name: "Move tag" }).click();
 
       // --- Lands on the new address and updates the breadcrumb ------------
