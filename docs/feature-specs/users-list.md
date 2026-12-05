@@ -94,8 +94,7 @@
 ## Known divergences (code vs spec)
 
 | Requirement | Divergence | Resolution |
-| :-- | :-- | :-- |
-| All | The Users page is a plain table of name, email, status, an inline role select, and Resend and Remove buttons; it is not built on List View, has no search, filters, sorting, pagination, Summary Widgets, Built-in Views, Last seen, Joined, or Export, and shows every email. | Implementation of this spec |
+| :---------- | :--------- | :--------- |
 
 ---
 

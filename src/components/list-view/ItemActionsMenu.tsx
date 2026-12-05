@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Loader2, MoreHorizontal } from "lucide-react";
+import { Check, Loader2, MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +31,11 @@ export type ItemMenuEntry = {
   busy?: boolean | undefined;
   /** The entry is the current choice, such as the view being shown. */
   current?: boolean | undefined;
+  /**
+   * The entry is one of a set of exclusive choices, such as a person's role:
+   * true for the one in effect, which shows a check, false for the others.
+   */
+  checked?: boolean | undefined;
   /**
    * The entry moves focus itself, into an editor or a dialog, so the menu
    * leaves focus there rather than returning it to its button.
@@ -61,6 +66,11 @@ interface ItemActionsMenuProps {
    * goes last, after a divider.
    */
   sections: readonly ItemMenuSection[];
+  /**
+   * The record's name, shown at the top of the menu, such as a person's on
+   * a Table line (list-views §6.6).
+   */
+  title?: string | undefined;
   /**
    * False when choosing an entry moves focus somewhere the menu must not pull
    * it back from, such as an editor that raises the iOS keyboard.
@@ -109,6 +119,13 @@ function EntryLabel({
     entry.disabled === true && entry.disabledReason !== undefined;
   return (
     <>
+      {entry.checked === undefined ? null : (
+        <span className="flex size-4 shrink-0 items-center justify-center">
+          {entry.checked ? (
+            <Check aria-hidden="true" className="size-4 text-primary" />
+          ) : null}
+        </span>
+      )}
       <span className="flex min-w-0 flex-col">
         <span>{entry.label}</span>
         {showReason ? (
@@ -186,6 +203,9 @@ function MenuEntry({
   return (
     <DropdownMenuItem
       {...common}
+      {...(entry.checked === undefined
+        ? {}
+        : { role: "menuitemradio", "aria-checked": entry.checked })}
       onSelect={() => {
         onChoose(entry);
         entry.onSelect();
@@ -207,6 +227,7 @@ export function ItemActionsMenu({
   describedBy,
   description,
   sections,
+  title,
   modal,
   align = "end",
   triggerRef,
@@ -299,6 +320,14 @@ export function ItemActionsMenu({
           markFocusReturn(ownTriggerRef.current);
         }}
       >
+        {title === undefined ? null : (
+          <>
+            <DropdownMenuLabel className="font-semibold text-foreground">
+              {title}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {ordered.map((section, index) => (
           <React.Fragment
             key={entriesOf(section)
