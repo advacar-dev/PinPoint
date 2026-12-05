@@ -243,7 +243,14 @@ def test_a_booting_vm_counts_toward_its_label_only():
         supervisor.vms.clear()
 
 
-def test_pr_runs_leave_room_for_the_merge_queue(monkeypatch):
+def test_pr_runs_may_use_every_vm_by_default():
+    # One run at a time: a PR run is admitted only while Bazzite is idle.
+    assert supervisor.PR_VMS == supervisor.MAX_VMS
+
+
+def test_pr_vm_cap_leaves_room_for_the_merge_queue(monkeypatch):
+    monkeypatch.setattr(supervisor, "MAX_VMS", 5)
+    monkeypatch.setattr(supervisor, "PR_VMS", 3)
     pr = _run(run_id=1)
     queue = _run(run_id=2, event="merge_group", branch="gh-readonly-queue/main/pr-9-a")
     pr_jobs = [_job(["pinpoint-run-1-l"], job_id=i) for i in (10, 11, 12, 13, 14)]
