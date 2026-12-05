@@ -13,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { Label } from "~/components/ui/label";
 import { TagNameField } from "~/components/tags/TagNameField";
 import { createTagTypeAction } from "~/app/(app)/c/tags/actions";
 import { tagTypeChoiceLabel } from "~/lib/tags/choice";
@@ -126,33 +125,36 @@ function AddTagTypeForm({
       />
       {/* Single or multiple choice (spec 11.1, 7.10); multiple is the
           default, as an unconstrained type is the safer starting point. */}
-      <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
-        <legend className="mb-2 text-sm font-medium">Tags per machine</legend>
+      <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
+        <legend className="mb-1 text-sm font-medium">Tags per machine</legend>
         {CHOICES.map((choice) => {
           const inputId = `${id}-${choice.value}`;
           return (
-            <div key={choice.value} className="flex items-start gap-3">
-              <input
-                id={inputId}
-                type="radio"
-                name={`${id}-choice`}
-                value={choice.value}
-                checked={exclusive === choice.exclusive}
-                onChange={() => onExclusiveChange(choice.exclusive)}
-                aria-describedby={`${inputId}-hint`}
-                className="mt-0.5 size-4 shrink-0 accent-primary [color-scheme:dark]"
-              />
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={inputId}>
-                  {tagTypeChoiceLabel(choice.exclusive)}
-                </Label>
-                <p
-                  id={`${inputId}-hint`}
-                  className="text-xs text-muted-foreground"
-                >
-                  {choice.hint}
-                </p>
-              </div>
+            <div key={choice.value} className="flex flex-col">
+              {/* The whole 44px row selects the choice, not just the 16px
+                  radio; the ring matches the design system's focus ring. */}
+              <label
+                htmlFor={inputId}
+                className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium"
+              >
+                <input
+                  id={inputId}
+                  type="radio"
+                  name={`${id}-choice`}
+                  value={choice.value}
+                  checked={exclusive === choice.exclusive}
+                  onChange={() => onExclusiveChange(choice.exclusive)}
+                  aria-describedby={`${inputId}-hint`}
+                  className="size-4 shrink-0 rounded-full accent-primary outline-none [color-scheme:dark] focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                />
+                {tagTypeChoiceLabel(choice.exclusive)}
+              </label>
+              <p
+                id={`${inputId}-hint`}
+                className="-mt-2 pl-7 text-xs text-muted-foreground"
+              >
+                {choice.hint}
+              </p>
             </div>
           );
         })}
