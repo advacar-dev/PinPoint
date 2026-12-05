@@ -673,3 +673,43 @@ def test_watchdog_api_errors_do_not_escape(monkeypatch):
         watchdog, "api", _raise(watchdog.urllib.error.URLError("reset"))
     )
     watchdog.try_api("POST", "/actions/runs/1/cancel")
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        watchdog.urllib.error.HTTPError("u", 404, "Not Found", None, None),
+        watchdog.urllib.error.URLError("network down"),
+    ],
+)
+def test_a_github_error_at_startup_does_not_stop_the_supervisor(
+    monkeypatch, tmp_path, exc
+):
+    # 2026-12-05: a 404 listing runners during the org rename made it exit.
+    monkeypatch.setattr(supervisor, "JOBS", tmp_path / "jobs")
+    monkeypatch.setattr(supervisor, "api", _raise(exc))
+    monkeypatch.setattr(supervisor, "log", lambda _msg: None)
+    supervisor.cleanup_stale()
+    assert supervisor.JOBS.is_dir()
+
+
+def test_the_service_restarts_after_a_crash_but_not_after_a_clean_stop():
+    unit = (RUNNER_DIR / "gh-runner.service").read_text().splitlines()
+    assert "Restart=on-failure" in unit
+    assert "RestartPreventExitStatus=2" in unit  # no VM image: restarting can't help
+
+
+def test_a_start_while_switched_off_is_a_clean_exit(monkeypatch, tmp_path):
+    golden = tmp_path / "golden.qcow2"
+    golden.touch()
+    drain = tmp_path / "drain"
+    drain.touch()
+    monkeypatch.setattr(supervisor, "GOLDEN", golden)
+    monkeypatch.setattr(supervisor, "DRAIN_FLAG", drain)
+    monkeypatch.setattr(supervisor, "log", lambda _msg: None)
+    monkeypatch.setattr(supervisor.signal, "signal", lambda *_a: None)
+    monkeypatch.setattr(supervisor.os, "umask", lambda _m: 0)
+    assert supervisor.main() == 0
+    drain.unlink()
+    golden.unlink()
+    assert supervisor.main() == 2
