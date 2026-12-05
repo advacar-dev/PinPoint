@@ -65,9 +65,29 @@ describe("PageHeader", () => {
     );
     const pageActions = screen.getByTestId("page-actions");
     const heading = screen.getByRole("heading", { level: 1 });
-    expect(pageActions.parentElement).toBe(
-      heading.parentElement?.parentElement
+    const row = pageActions.parentElement;
+    expect(row).toContainElement(heading);
+    // The title's column comes first, the actions after it in the same row.
+    expect(row?.firstElementChild).toContainElement(heading);
+  });
+
+  it("puts the subtitle under the title, in the title's column, so the actions stay level with the title", () => {
+    render(
+      <PageHeader
+        title="Tournament Rotations"
+        subtitle="5 tags · Single choice"
+        pageActions={<div data-testid="page-actions" />}
+      />
     );
+    const subtitle = screen.getByText("5 tags · Single choice");
+    const heading = screen.getByRole("heading", { level: 1 });
+    const titleColumn = subtitle.parentElement;
+    expect(titleColumn).toContainElement(heading);
+    expect(titleColumn).not.toContainElement(
+      screen.getByTestId("page-actions")
+    );
+    // A long title wraps between words, never inside one (PP-jb9v.22).
+    expect(heading).toHaveClass("break-words");
   });
 
   it("does not render actions container when actions is undefined", () => {

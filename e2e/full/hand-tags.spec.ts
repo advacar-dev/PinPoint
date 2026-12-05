@@ -30,6 +30,7 @@ import {
   testTagSlug,
 } from "../support/supabase-admin.js";
 import { getTestPrefix } from "../support/test-isolation.js";
+import { tagTypeWithChoice } from "~/lib/tags/choice.js";
 import { clickPageAction } from "../support/page-actions.js";
 
 /** A machine-editor tag row's accessible name reads "<name>, <count> machines". */
@@ -75,7 +76,7 @@ test.describe("Hand-applied tags", () => {
       await expect(typeDialog).toBeVisible();
       await assertNoA11yViolations(page);
       await typeDialog.getByLabel("Name").fill(typeName);
-      await typeDialog.getByLabel("One per machine").check();
+      await typeDialog.getByLabel("Single choice").check();
       await typeDialog.getByRole("button", { name: "Add tag type" }).click();
       await expect(typeDialog).toBeHidden();
 
@@ -86,7 +87,7 @@ test.describe("Hand-applied tags", () => {
       await expect(
         page.getByRole("heading", { level: 1, name: typeName })
       ).toBeVisible();
-      await expect(page.getByText("One per machine").first()).toBeVisible();
+      await expect(page.getByText(/ · Single choice$/).first()).toBeVisible();
 
       // --- Tag type page: Add tag -----------------------------------------
       await clickPageAction(page, "Add tag");
@@ -345,7 +346,7 @@ test.describe("Tag type changes", () => {
 
       // --- Blocked exclusive conflict dialog fits 320px and passes axe ----
       await select.selectOption({
-        label: `${exclusiveType} · one per machine`,
+        label: tagTypeWithChoice(exclusiveType, true),
       });
       await expect(dialog.getByRole("alert")).toHaveText(
         `1 machine would hold two ${exclusiveType} tags`
@@ -364,7 +365,7 @@ test.describe("Tag type changes", () => {
       await assertNoA11yViolations(page);
 
       await page.setViewportSize({ width: 1024, height: 768 });
-      await select.selectOption({ label: toType });
+      await select.selectOption({ label: tagTypeWithChoice(toType, false) });
       await dialog.getByRole("button", { name: "Move tag" }).click();
 
       // --- Lands on the new address and updates the breadcrumb ------------

@@ -29,12 +29,16 @@ export function TagChip({
           : "border-outline-variant text-foreground"
       )}
     >
-      <span className="truncate">{name}</span>{" "}
-      <span
-        aria-hidden="true"
-        className="text-xs font-normal tabular-nums text-muted-foreground"
-      >
-        {machineCount}
+      {/* The name and its smaller count share a text baseline; centring
+          them separately sets the count off its line. */}
+      <span className="inline-flex min-w-0 items-baseline gap-1.5">
+        <span className="truncate">{name}</span>{" "}
+        <span
+          aria-hidden="true"
+          className="text-xs font-normal tabular-nums text-muted-foreground"
+        >
+          {machineCount}
+        </span>
       </span>
     </Link>
   );

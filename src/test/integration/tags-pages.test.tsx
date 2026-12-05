@@ -223,7 +223,7 @@ describe("Hand-applied tag pages & machine tag editor wiring (PGlite)", () => {
       view.unmount();
     }
 
-    // Technician sees blocked "Make one per machine" dialog listing Rocket Ship.
+    // Technician sees blocked "Make single choice" dialog listing Rocket Ship.
     const user = userEvent.setup();
     signInAs(technician.id);
     const blockedView = render(
@@ -231,10 +231,10 @@ describe("Hand-applied tag pages & machine tag editor wiring (PGlite)", () => {
     );
     await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(
-      await screen.findByRole("menuitem", { name: "Make one per machine" })
+      await screen.findByRole("menuitem", { name: "Make single choice" })
     );
     const blockedDialog = await screen.findByRole("alertdialog", {
-      name: "Make Rack one per machine?",
+      name: "Make Rack single choice?",
     });
     expect(within(blockedDialog).getByRole("alert")).toHaveTextContent(
       "1 machine has more than one Rack tag"
@@ -244,7 +244,7 @@ describe("Hand-applied tag pages & machine tag editor wiring (PGlite)", () => {
     ).toHaveAttribute("href", "/m/RCK");
     expect(
       within(blockedDialog).queryByRole("button", {
-        name: "Make one per machine",
+        name: "Make single choice",
       })
     ).not.toBeInTheDocument();
     blockedView.unmount();
@@ -262,15 +262,15 @@ describe("Hand-applied tag pages & machine tag editor wiring (PGlite)", () => {
     );
     await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(
-      await screen.findByRole("menuitem", { name: "Make one per machine" })
+      await screen.findByRole("menuitem", { name: "Make single choice" })
     );
     const confirmDialog = await screen.findByRole("alertdialog", {
-      name: "Make Rack one per machine?",
+      name: "Make Rack single choice?",
     });
     expect(within(confirmDialog).queryByRole("alert")).not.toBeInTheDocument();
     await user.click(
       within(confirmDialog).getByRole("button", {
-        name: "Make one per machine",
+        name: "Make single choice",
       })
     );
     await waitFor(() =>
@@ -278,13 +278,13 @@ describe("Hand-applied tag pages & machine tag editor wiring (PGlite)", () => {
     );
     unblockedView.unmount();
 
-    // Exclusive type now displays "One per machine" badge and offers "Allow more than one per machine".
+    // The type now reads single choice under its title and offers "Make multiple choice".
     render(await TagTypePage({ params: Promise.resolve({ type: "rack" }) }));
-    expect(screen.getByText("One per machine")).toBeInTheDocument();
+    expect(screen.getByText(/ · Single choice$/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "More" }));
     expect(
       await screen.findByRole("menuitem", {
-        name: "Allow more than one per machine",
+        name: "Make multiple choice",
       })
     ).toBeInTheDocument();
   });
@@ -452,7 +452,7 @@ describe("Hand-applied tag pages & machine tag editor wiring (PGlite)", () => {
       name: "Move Shared Name",
     });
     const typeSelect = within(moveDialog).getByLabelText("Tag type");
-    await user.selectOptions(typeSelect, "Taken");
+    await user.selectOptions(typeSelect, "Taken · Multiple choice");
     expect(within(moveDialog).getByRole("alert")).toHaveTextContent(
       "Taken already has a tag named Shared Name"
     );
@@ -460,7 +460,7 @@ describe("Hand-applied tag pages & machine tag editor wiring (PGlite)", () => {
       within(moveDialog).getByRole("button", { name: "Move tag" })
     ).toBeDisabled();
 
-    await user.selectOptions(typeSelect, "Zone · one per machine");
+    await user.selectOptions(typeSelect, "Zone · Single choice");
     expect(within(moveDialog).getByRole("alert")).toHaveTextContent(
       "1 machine would hold two Zone tags"
     );

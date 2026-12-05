@@ -46,7 +46,7 @@ describe("AddTagTypeDialog", () => {
     expect(submit).toBeDisabled();
 
     await user.type(within(dialog).getByLabelText(/Name/), "Zone");
-    await user.click(within(dialog).getByLabelText("One per machine"));
+    await user.click(within(dialog).getByLabelText("Single choice"));
     expect(submit).toBeEnabled();
     await user.click(submit);
 
@@ -98,7 +98,8 @@ describe("AddTagTypeDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Open" }));
     expect(screen.getByLabelText(/Name/)).toHaveValue("");
-    expect(screen.getByLabelText("One per machine")).not.toBeChecked();
+    expect(screen.getByLabelText("Multiple choice")).toBeChecked();
+    expect(screen.getByLabelText("Single choice")).not.toBeChecked();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.queryByText("Discard changes?")).toBeNull();
