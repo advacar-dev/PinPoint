@@ -1,0 +1,14 @@
+[Unit]
+Description=Bazzite control page, game mode and usage sampler (PP-4k0)
+After=network-online.target
+
+[Service]
+# A user unit (froeht): it stops and starts rootless Docker and, through the
+# polkit rule install.sh adds, gh-runner.service. `ci-runner control` installs it.
+EnvironmentFile=-%h/.config/bazzite-ci/env
+ExecStart=/usr/bin/python3 -I %h/gh-runner/host/control.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bazzite</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js" integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --fg: #1d1d1b; --muted: #6b6b66; --line: #e2e1dc;
+    --runner: #3f6fd8; --crabbox: #d9822b; --desktop: #8a5cc7; --other: #b9b8b0; --host: #6b6b66;
+    --on: #2f8f4e; --off: #b9b8b0; --warn: #c2571c; --grid: #ecebe6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --panel: #1f1f1d; --fg: #ecebe6; --muted: #a3a29b; --line: #34332f;
+      --runner: #6f97ef; --crabbox: #eaa05a; --desktop: #b18ae6; --other: #5c5b55; --host: #a3a29b;
+      --on: #4fbf75; --off: #5c5b55; --warn: #ec8a4f; --grid: #2a2a27;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  h1 { font-size: 22px; margin: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .mode { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; justify-content: space-between; }
+  .mode h2 { font-size: 18px; margin: 0; }
+  .mode p { margin: 4px 0 0; color: var(--muted); }
+  .switch { appearance: none; border: 0; cursor: pointer; width: 88px; height: 44px; border-radius: 22px; background: var(--off); position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 36px; height: 36px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch[aria-checked="true"] { background: var(--on); }
+  .switch[aria-checked="true"]::after { left: 48px; }
+  .switch:disabled { opacity: .5; cursor: wait; }
+  .status { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .status .label { font-size: 13px; color: var(--muted); }
+  .status .value { font-size: 17px; font-weight: 600; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--off); }
+  .dot.on { background: var(--on); } .dot.warn { background: var(--warn); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .row h2 { font-size: 16px; margin: 0; }
+  select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
+  .chart { position: relative; min-height: 220px; margin-top: 8px; }
+  .chart.small { min-height: 110px; }
+  .chart svg { display: block; width: 100%; }
+  .chart .tick text { fill: var(--muted); font-size: 12px; }
+  .chart .domain, .chart .tick line { stroke: var(--line); }
+  .chart .grid line { stroke: var(--grid); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.15); font-variant-numeric: tabular-nums; }
+  .note { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  .err { color: var(--warn); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bazzite</h1>
+
+  <section class="card mode">
+    <div>
+      <h2>Game mode</h2>
+      <p id="mode-text">Loading…</p>
+    </div>
+    <button class="switch" id="switch" role="switch" aria-checked="false" aria-label="Game mode" disabled></button>
+  </section>
+
+  <section class="card status">
+    <div><div class="label">CI runner</div><div class="value" id="s-runner">—</div></div>
+    <div><div class="label">Crabbox and Docker</div><div class="value" id="s-docker">—</div></div>
+    <div><div class="label">Steam game</div><div class="value" id="s-game">—</div></div>
+    <div><div class="label">CI VMs running</div><div class="value" id="s-vms">—</div></div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <h2>CPU, % of the whole machine</h2>
+      <select id="window" aria-label="Time window">
+        <option value="0.25">Last 15 minutes</option>
+        <option value="1" selected>Last hour</option>
+        <option value="6">Last 6 hours</option>
+        <option value="24">Last 24 hours</option>
+        <option value="168">Last 7 days</option>
+      </select>
+    </div>
+    <div class="chart" id="cpu"></div>
+    <div class="legend"><span style="--c: var(--runner)">CI runner</span><span style="--c: var(--crabbox)">Crabbox</span><span style="--c: var(--desktop)">Desktop</span><span style="--c: var(--other)">Other</span></div>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:16px;margin:0">Memory, GB</h2>
+    <div class="chart" id="mem"></div>
+    <div class="legend"><span style="--c: var(--host)">Whole machine</span><span style="--c: var(--runner)">CI runner</span><span style="--c: var(--crabbox)">Crabbox</span><span style="--c: var(--desktop)">Desktop</span></div>
+    <p class="note">Dashed line: the CI runner's 40 GB cap. Per-user memory is what can't be dropped; the machine line is everything in use.</p>
+  </section>
+
+  <section class="card">
+    <h2 style="font-size:16px;margin:0">CI VMs running</h2>
+    <div class="chart small" id="vms"></div>
+  </section>
+
+  <p class="note">Samples every 10 seconds; this page refreshes itself. Crabbox is its Docker containers and SSH test sessions; desktop is Steam and the rest of your session.</p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let st = null;
+let rows = [];
+let busy = false;
+
+function ago(sec) {
+  const m = Math.round(sec / 60);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+}
+
+function renderState() {
+  if (!st) return;
+  const gm = st.game_mode;
+  const sw = $('switch');
+  sw.setAttribute('aria-checked', gm ? 'true' : 'false');
+  sw.disabled = busy;
+  $('mode-text').textContent = gm
+    ? `On since ${ago(st.now - gm.since)} (${gm.reason}). CI goes to GitHub; crabbox is paused.`
+    : 'Off. Bazzite takes merge-queue CI and crabbox jobs.';
+  const r = st.runner;
+  const runnerText = r.active ? (r.draining ? 'Finishing its last run' : 'Taking CI') : 'Off';
+  $('s-runner').replaceChildren(dot(r.active ? (r.draining ? 'warn' : 'on') : ''), runnerText);
+  $('s-docker').replaceChildren(dot(st.docker.active ? 'on' : ''), st.docker.active ? 'Running' : 'Stopped');
+  $('s-game').replaceChildren(dot(st.games.length ? 'on' : ''), st.games.length ? `App ${st.games.join(', ')}` : 'None');
+}
+
+function dot(cls) {
+  const d = document.createElement('span');
+  d.className = 'dot' + (cls ? ' ' + cls : '');
+  return d;
+}
+
+async function loadState() {
+  try {
+    const res = await fetch('/api/state');
+    st = await res.json();
+    renderState();
+  } catch (e) {
+    $('mode-text').textContent = 'Lost contact with Bazzite.';
+  }
+}
+
+$('switch').addEventListener('click', async () => {
+  if (!st || busy) return;
+  const on = !st.game_mode;
+  busy = true;
+  renderState();
+  $('mode-text').textContent = on ? 'Switching game mode on…' : 'Switching game mode off…';
+  try {
+    const res = await fetch('/api/game-mode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Bazzite-Control': '1' },
+      body: JSON.stringify({ on }),
+    });
+    if (res.ok) st = await res.json();
+    else $('mode-text').textContent = `Failed: ${await res.text()}`;
+  } catch (e) {
+    $('mode-text').textContent = 'Failed to reach Bazzite.';
+  }
+  busy = false;
+  renderState();
+});
+
+const parseTs = d3.utcParse('%Y-%m-%dT%H:%M:%S%Z');
+
+async function loadUsage() {
+  try {
+    const res = await fetch(`/usage.csv?hours=${$('window').value}`);
+    rows = d3.csvParse(await res.text()).map((r) => ({
+      t: parseTs(r.ts),
+      runner_cpu: +r.runner_cpu, crabbox_cpu: +r.crabbox_cpu, desktop_cpu: +r.desktop_cpu, other_cpu: +r.other_cpu,
+      host_mem: +r.host_mem_mib / 1024, runner_mem: +r.runner_mem_mib / 1024,
+      crabbox_mem: +r.crabbox_mem_mib / 1024, desktop_mem: +r.desktop_mem_mib / 1024,
+      vms: +r.vms,
+    })).filter((r) => r.t);
+    if (rows.length) $('s-vms').textContent = String(rows[rows.length - 1].vms);
+    drawAll();
+  } catch (e) {
+    $('cpu').textContent = 'Could not load samples.';
+  }
+}
+
+function chart(el, series, opts) {
+  el.replaceChildren();
+  if (!rows.length) { el.textContent = 'No samples yet.'; return; }
+  const W = el.clientWidth || 600, H = opts.height;
+  const m = { top: 8, right: 12, bottom: 24, left: 40 };
+  const x = d3.scaleUtc().domain(d3.extent(rows, (r) => r.t));
+  let stacked = null, yMax = opts.yMax;
+  if (opts.stack) {
+    stacked = d3.stack().keys(series.map((s) => s.key))(rows);
+    yMax = yMax ?? d3.max(stacked[stacked.length - 1], (p) => p[1]);
+  } else {
+    yMax = yMax ?? d3.max(rows, (r) => d3.max(series, (s) => r[s.key]));
+  }
+  yMax = Math.max(yMax || 1, ...(opts.refs || []));
+  const y = d3.scaleLinear().domain([0, yMax]).nice().range([H - m.bottom, m.top]);
+  const svg = d3.select(el).append('svg').attr('height', H).attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', opts.label);
+  const spanH = (x.domain()[1] - x.domain()[0]) / 3.6e6;
+  const xFmt = d3.timeFormat(spanH > 30 ? '%a %-I %p' : '%-I:%M %p');
+  const probe = svg.append('g').attr('class', 'tick');
+  const widthOf = (s) => { const t = probe.append('text').text(s); const w = t.node().getComputedTextLength(); t.remove(); return w; };
+  const yW = d3.max(y.ticks(opts.yTicks ?? 4), (v) => widthOf(opts.yFormat(v))) || 0;
+  const xHalf = (widthOf(xFmt(x.domain()[1])) || 48) / 2;
+  probe.remove();
+  m.left = Math.max(yW + 12, xHalf + 4);
+  m.right = Math.max(12, xHalf + 4);
+  x.range([m.left, W - m.right]);
+  svg.append('g').attr('class', 'grid').attr('transform', `translate(${m.left},0)`)
+    .call(d3.axisLeft(y).ticks(opts.yTicks ?? 4).tickSize(-(W - m.left - m.right)).tickFormat(''))
+    .call((g) => g.select('.domain').remove());
+  svg.append('g').attr('transform', `translate(0,${H - m.bottom})`).call(d3.axisBottom(x).ticks(Math.max(2, Math.floor(W / 120))).tickFormat(xFmt));
+  svg.append('g').attr('transform', `translate(${m.left},0)`).call(d3.axisLeft(y).ticks(opts.yTicks ?? 4).tickFormat(opts.yFormat));
+  if (stacked) {
+    const area = d3.area().x((p) => x(p.data.t)).y0((p) => y(p[0])).y1((p) => y(p[1]));
+    stacked.forEach((layer, i) => svg.append('path').attr('d', area(layer)).style('fill', series[i].color).style('opacity', 0.9));
+  } else {
+    series.forEach((s) => {
+      const line = (opts.step ? d3.line().curve(d3.curveStepAfter) : d3.line()).x((r) => x(r.t)).y((r) => y(r[s.key]));
+      svg.append('path').attr('d', line(rows)).style('fill', 'none').style('stroke', s.color).style('stroke-width', 1.75);
+    });
+  }
+  (opts.refs || []).forEach((v) => svg.append('line').attr('x1', m.left).attr('x2', W - m.right).attr('y1', y(v)).attr('y2', y(v)).style('stroke', 'var(--muted)').style('stroke-dasharray', '4 3'));
+  const tip = document.createElement('div');
+  tip.className = 'tip'; tip.hidden = true; el.append(tip);
+  const rule = svg.append('line').attr('y1', m.top).attr('y2', H - m.bottom).style('stroke', 'var(--muted)').style('display', 'none');
+  const bisect = d3.bisector((r) => r.t).center;
+  svg.on('pointermove', (ev) => {
+    const r = rows[bisect(rows, x.invert(d3.pointer(ev)[0]))];
+    if (!r) return;
+    rule.attr('x1', x(r.t)).attr('x2', x(r.t)).style('display', null);
+    tip.replaceChildren();
+    const head = document.createElement('b');
+    head.textContent = d3.timeFormat('%a %-I:%M:%S %p')(r.t);
+    tip.append(head);
+    series.forEach((s) => { const d = document.createElement('div'); d.textContent = `${s.name}: ${opts.fmt(r[s.key])}`; tip.append(d); });
+    tip.hidden = false;
+    tip.style.left = `${Math.max(0, Math.min(x(r.t) + 12, W - tip.offsetWidth - 4))}px`;
+    tip.style.top = `${m.top}px`;
+  });
+  svg.on('pointerleave', () => { tip.hidden = true; rule.style('display', 'none'); });
+}
+
+function drawAll() {
+  chart($('cpu'), [
+    { key: 'runner_cpu', name: 'CI runner', color: 'var(--runner)' },
+    { key: 'crabbox_cpu', name: 'Crabbox', color: 'var(--crabbox)' },
+    { key: 'desktop_cpu', name: 'Desktop', color: 'var(--desktop)' },
+    { key: 'other_cpu', name: 'Other', color: 'var(--other)' },
+  ], { height: 220, stack: true, yMax: 100, yFormat: (v) => `${v}%`, fmt: (v) => `${v.toFixed(1)}%`, label: 'Stacked CPU use by CI runner, crabbox, desktop and other' });
+  chart($('mem'), [
+    { key: 'host_mem', name: 'Whole machine', color: 'var(--host)' },
+    { key: 'runner_mem', name: 'CI runner', color: 'var(--runner)' },
+    { key: 'crabbox_mem', name: 'Crabbox', color: 'var(--crabbox)' },
+    { key: 'desktop_mem', name: 'Desktop', color: 'var(--desktop)' },
+  ], { height: 220, refs: [40], yFormat: (v) => `${v} GB`, fmt: (v) => `${v.toFixed(1)} GB`, label: 'Memory in GB by whole machine, CI runner, crabbox and desktop' });
+  chart($('vms'), [{ key: 'vms', name: 'VMs', color: 'var(--runner)' }],
+    { height: 110, step: true, yMax: 4, yTicks: 4, yFormat: d3.format('d'), fmt: (v) => String(v), label: 'CI VMs running over time' });
+}
+
+$('window').addEventListener('change', loadUsage);
+let lastW = 0;
+new ResizeObserver(() => { const w = document.body.clientWidth; if (w !== lastW) { lastW = w; if (rows.length) drawAll(); } }).observe(document.body);
+loadState(); loadUsage();
+setInterval(loadState, 5000);
+setInterval(loadUsage, 10000);
+</script>
+</body>
+</html>

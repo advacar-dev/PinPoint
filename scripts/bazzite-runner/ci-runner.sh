@@ -11,6 +11,11 @@
 #   ci-runner deploy      copy this directory to Bazzite and install the supervisor
 #                         (takes effect at the next ci-runner on)
 #   ci-runner image       rebuild the runner VM image on Bazzite
+#   ci-runner game [on|off]  game mode: show it, or switch it (Tim's call; see below)
+#   ci-runner control     install or restart the control service (page, game mode, sampler)
+#
+# Game mode stops the runner and crabbox's Docker so Tim can play. While it is on,
+# `on` refuses. Agents never switch it off: ask Tim, who uses http://bazzite:8099.
 #
 # Off never blocks CI: as soon as the lease is withdrawn, new runs go to
 # ubuntu-latest. See scripts/bazzite-runner/README.md.
@@ -18,9 +23,21 @@ set -euo pipefail
 
 repo=minamaya/PinPoint
 host=${BAZZITE_HOST:-bazzite}
+control="http://${BAZZITE_CONTROL_HOST:-bazzite}:8099"
+game_flag=.local/state/bazzite-ci/game-mode  # relative to Bazzite's home, where ssh starts
+
+refuse_in_game_mode() {
+  # shellcheck disable=SC2029  # the flag path expands on Bazzite, on purpose
+  if ssh "$host" "test -e $game_flag"; then
+    echo "Bazzite is in game mode: Tim is playing. Ask Tim to switch it off at $control;" >&2
+    echo "never switch it off yourself." >&2
+    exit 3
+  fi
+}
 
 case "${1:-status}" in
   on)
+    refuse_in_game_mode
     ssh "$host" 'rm -f /etc/ghrunner/app/drain && systemctl start gh-runner.service'
     echo "Bazzite runner on."
     ;;
@@ -77,6 +94,35 @@ case "${1:-status}" in
         tr -d '\\r' < \"\$f\" | grep -a -v -E '^\\[  OK  \\]|^ +(Starting|Stopping|Unmounting|Mounting) '"
     fi
     ;;
+  game)
+    case "${2:-}" in
+      on | off)
+        [ "$2" = on ] && body='{"on": true}' || body='{"on": false}'
+        curl -fsS -X POST -H 'Content-Type: application/json' -H 'X-Bazzite-Control: 1' \
+          --data "$body" "$control/api/game-mode" >/dev/null
+        echo "Game mode $2."
+        ;;
+      "")
+        curl -fsS "$control/api/state" | python3 -c 'import json, sys
+s = json.load(sys.stdin)
+gm = s["game_mode"]
+print("game mode:", "on (" + gm["reason"] + ")" if gm else "off")
+print("steam game:", ", ".join(s["games"]) or "none")
+print("runner:", "draining" if s["runner"]["draining"] else "on" if s["runner"]["active"] else "off")
+print("docker:", "on" if s["docker"]["active"] else "off")'
+        ;;
+      *) echo "usage: ci-runner game [on|off]" >&2; exit 2 ;;
+    esac
+    ;;
+  control)
+    ssh "$host" 'mkdir -p ~/.config/systemd/user \
+      && install -m 0644 ~/gh-runner/host/ci-control.service ~/.config/systemd/user/ \
+      && systemctl --user daemon-reload \
+      && systemctl --user enable ci-control.service \
+      && systemctl --user restart ci-control.service \
+      && systemctl --user is-active ci-control.service'
+    echo "Control page: $control"
+    ;;
   status)
     printf 'merge-queue lease: %s\n' "$(gh variable get BAZZITE_LEASE --repo "$repo" 2>/dev/null || echo unset)"
     printf 'PR lease: %s\n' "$(gh variable get BAZZITE_PR_LEASE --repo "$repo" 2>/dev/null || echo unset)"
@@ -84,7 +130,7 @@ case "${1:-status}" in
       journalctl -u gh-runner.service -n 8 --no-pager -o cat 2>/dev/null'
     ;;
   *)
-    sed -n '2,16p' "$0" >&2
+    sed -n '2,21p' "$0" >&2
     exit 2
     ;;
 esac
