@@ -442,13 +442,51 @@ def sample() -> None:
         time.sleep(SAMPLE_EVERY)
 
 
+MAX_ROWS = 1200  # rows a chart needs; longer windows are bucketed to this
+ROW_BYTES = 120  # generous bytes per row, to size a read from the end
+
+
+def downsample(rows: list[str], limit: int = MAX_ROWS) -> list[str]:
+    """At most `limit` rows: each bucket of consecutive samples becomes one row
+    with its first time and each column's largest value, so peaks survive."""
+    if len(rows) <= limit:
+        return rows
+    size = -(-len(rows) // limit)  # ceiling division
+    out = []
+    for i in range(0, len(rows), size):
+        cols = [r.rstrip("\n").split(",") for r in rows[i : i + size]]
+        peak = [cols[0][0]] + [
+            f"{max(float(c[j]) for c in cols):g}" for j in range(1, len(cols[0]))
+        ]
+        out.append(",".join(peak) + "\n")
+    return out
+
+
 def usage_since(hours: float) -> str:
+    """Rows from the last `hours`, read from the end of the file (rows are in
+    time order, appends are whole lines, and a trim replaces the file in one
+    rename, so no lock is needed), bucketed to at most MAX_ROWS."""
     cutoff = time.strftime(
         "%Y-%m-%dT%H:%M:%S", time.localtime(time.time() - hours * 3600)
     )
-    with csv_lock:
-        lines = USAGE.read_text().splitlines(keepends=True) if USAGE.exists() else []
-    return HEADER + "".join(line for line in lines[1:] if line[:19] >= cutoff)
+    want = int(hours * 3600 / SAMPLE_EVERY * ROW_BYTES)
+    try:
+        with USAGE.open("rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - want))
+            lines = f.read().decode("utf-8", "replace").splitlines(keepends=True)
+    except OSError:
+        return HEADER
+    width = HEADER.count(",") + 1
+    rows = [
+        line
+        for line in lines
+        if line[:19] >= cutoff
+        and line.endswith("\n")
+        and line.count(",") + 1 == width
+        and line[0].isdigit()
+    ]
+    return HEADER + "".join(downsample(rows))
 
 
 # --- HTTP ---------------------------------------------------------------------
@@ -502,7 +540,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, json.dumps(state()).encode(), "application/json")
         if path == "/usage.csv":
             m = re.search(r"hours=([0-9.]+)", query)
-            hours = min(float(m[1]) if m else 1.0, KEEP_DAYS * 24)
+            try:
+                hours = min(max(float(m[1]), 0.01), KEEP_DAYS * 24) if m else 1.0
+            except ValueError:
+                hours = 1.0
             return self.send(200, usage_since(hours).encode(), "text/csv")
         self.send(404, b"not found", "text/plain")
 
@@ -513,9 +554,10 @@ class Handler(BaseHTTPRequestHandler):
         if why := request_ok("POST", self.headers, self.hosts):
             return self.send(403, why.encode(), "text/plain")
         try:
-            body = json.loads(
-                self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            )
+            length = int(self.headers.get("Content-Length", 0))
+            if not 0 <= length <= 4096:
+                return self.send(413, b"body too large", "text/plain")
+            body = json.loads(self.rfile.read(length))
         except ValueError:
             return self.send(400, b"expected JSON", "text/plain")
         if not isinstance(body, dict):

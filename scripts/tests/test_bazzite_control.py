@@ -288,3 +288,29 @@ def test_trim_keeps_recent_rows(tmp_path, monkeypatch):
     lines = usage.read_text().splitlines()
     assert lines[0] + "\n" == control.HEADER
     assert [line[:4] for line in lines[1:]] == ["2999"]
+
+
+def _row(ts, cpu, mem="9000"):
+    return f"{ts},{cpu},{mem},61819,1,2,3,4,5,6,7,0,0.1\n"
+
+
+def test_long_windows_are_bucketed_and_keep_their_peaks():
+    rows = [
+        _row(f"2026-12-05T12:{i // 60:02d}:{i % 60:02d}-0600", i % 7)
+        for i in range(3000)
+    ]
+    out = control.downsample(rows, limit=100)
+    assert len(out) <= 100
+    assert max(float(r.split(",")[1]) for r in out) == 6  # the peak survives
+    assert out[0].startswith("2026-12-05T12:00:00-0600")
+
+
+def test_usage_since_skips_a_partial_last_line(monkeypatch, tmp_path):
+    usage = tmp_path / "usage.csv"
+    now = control.time.time()
+    stamp = control.time.strftime("%Y-%m-%dT%H:%M:%S-0600", control.time.localtime(now))
+    usage.write_text(control.HEADER + _row(stamp, 50) + stamp + ",12")  # mid-append
+    monkeypatch.setattr(control, "USAGE", usage)
+    lines = control.usage_since(1).splitlines()
+    assert lines[0] + "\n" == control.HEADER
+    assert len(lines) == 2 and lines[1].split(",")[1] == "50"
