@@ -158,19 +158,19 @@ function result(overrides: Partial<MachineViewResult> = {}): MachineViewResult {
       {
         value: "manufacturer:bally",
         label: "Bally",
-        groupKey: "manufacturer",
+        group: "manufacturer",
         groupLabel: "Manufacturer",
       },
       {
         value: "type:solid-state",
         label: "Solid State",
-        groupKey: "type",
+        group: "type",
         groupLabel: "Type",
       },
       {
         value: "front-room",
         label: "Front room",
-        groupKey: "room-type",
+        group: "room-type",
         groupLabel: "Room",
       },
     ],
@@ -1383,7 +1383,7 @@ describe("MachineView", () => {
   it("leaves Me out for anonymous visitors", async () => {
     const user = userEvent.setup();
     renderView({
-      result: result({ offersMe: false }),
+      result: result({ offersMe: false, signedIn: false }),
       views: savedViews({ canSave: false, offersDefault: false, views: [] }),
     });
 
@@ -1396,7 +1396,7 @@ describe("MachineView", () => {
   it("offers anonymous visitors no Save view once they leave every view (list-views §5.2, §10.1)", async () => {
     const user = userEvent.setup();
     renderView({
-      result: result({ offersMe: false }),
+      result: result({ offersMe: false, signedIn: false }),
       views: savedViews({ canSave: false, offersDefault: false, views: [] }),
     });
 

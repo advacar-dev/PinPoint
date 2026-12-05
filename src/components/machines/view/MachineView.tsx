@@ -160,7 +160,6 @@ export function MachineView({
     ownerOptions: result.ownerOptions,
     tagOptions: result.tagOptions,
     collectionOptions: result.collectionOptions,
-    offersMe: result.offersMe,
     signedIn: result.signedIn,
     onChange: (partial) => update(partial),
   });

@@ -6,7 +6,7 @@ import {
 import {
   buildCollectionFilter,
   buildTagFilter,
-} from "~/components/list-view/machine-group-filters";
+} from "~/components/machine-groups/machine-group-filters";
 import type {
   CollectionFilterOption,
   TagFilterOption,
@@ -55,9 +55,10 @@ interface MachineFiltersInput {
   ownerOptions: readonly MachineViewOwnerOption[];
   tagOptions: readonly TagFilterOption[];
   collectionOptions: readonly CollectionFilterOption[];
-  /** Whether Owner offers Me: the viewer is signed in (machine-views §3.13). */
-  offersMe: boolean;
-  /** Collection appears only to signed-in people (collections-and-tags 12.4). */
+  /**
+   * Whether the viewer is signed in: only then does Owner offer Me
+   * (machine-views §3.13) and Collection appear (collections-and-tags 12.4).
+   */
   signedIn: boolean;
   onChange: (patch: FilterPatch) => void;
 }
@@ -75,7 +76,6 @@ export function buildMachineFilters({
   ownerOptions,
   tagOptions,
   collectionOptions,
-  offersMe,
   signedIn,
   onChange,
 }: MachineFiltersInput): ListFilterModel[] {
@@ -92,7 +92,7 @@ export function buildMachineFilters({
     label: SEVERITY_CONFIG[value].label,
   }));
   const ownerShortcuts: ListOption[] = [
-    ...(offersMe ? [{ value: ME_OWNER_ID, label: ME_OWNER_NAME }] : []),
+    ...(signedIn ? [{ value: ME_OWNER_ID, label: ME_OWNER_NAME }] : []),
     { value: UNASSIGNED_OWNER_ID, label: UNASSIGNED_OWNER_NAME },
   ];
   const people: ListOption[] = ownerOptions
@@ -103,7 +103,7 @@ export function buildMachineFilters({
 
   const presenceSelected = state.presence === "all" ? [] : state.presence;
 
-  const filters: ListFilterModel[] = [
+  return [
     {
       id: "presence",
       label: "Presence",
@@ -169,17 +169,16 @@ export function buildMachineFilters({
       preset: defaults.tag,
       onChange: (tag) => onChange({ tag }),
     }),
+    ...(signedIn
+      ? [
+          buildCollectionFilter({
+            label: "Collection",
+            options: collectionOptions,
+            selected: state.collection,
+            preset: defaults.collection,
+            onChange: (collection) => onChange({ collection }),
+          }),
+        ]
+      : []),
   ];
-  if (signedIn) {
-    filters.push(
-      buildCollectionFilter({
-        label: "Collection",
-        options: collectionOptions,
-        selected: state.collection,
-        preset: defaults.collection,
-        onChange: (collection) => onChange({ collection }),
-      })
-    );
-  }
-  return filters;
 }

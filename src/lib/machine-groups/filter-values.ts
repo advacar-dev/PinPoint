@@ -62,7 +62,7 @@ function canonicalSorted(
   values: readonly string[],
   valid: (value: string) => boolean
 ): string[] {
-  return [...new Set(values.filter((value) => valid(value)))].sort();
+  return [...new Set(values.filter(valid))].sort();
 }
 
 /** Tag filter values as a URL or Saved View holds them, canonical. */
@@ -85,13 +85,13 @@ export function canonicalCollectionFilterValues(
 
 /**
  * One tag the Tag filter offers (12.2), in the tag browse's order. Tags of
- * one tag type share `groupKey`; tags with no tag type form one group.
+ * one tag type share `group`; tags with no tag type form one group.
  */
 export interface TagFilterOption {
   value: string;
   label: string;
   /** The tag type's id, or a fixed key for tags with no tag type. */
-  groupKey: string;
+  group: string;
   /** The tag type's name, such as "Manufacturer" or "Other tags". */
   groupLabel: string;
 }
@@ -100,9 +100,4 @@ export interface TagFilterOption {
 export interface CollectionFilterOption {
   id: string;
   name: string;
-}
-
-/** A Tag or Collection filter value list read from its URL parameter. */
-export function filterValueList(value: string | null): string[] {
-  return value === null || value === "" ? [] : value.split(",");
 }

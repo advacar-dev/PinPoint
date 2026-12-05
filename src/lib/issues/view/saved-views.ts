@@ -20,7 +20,7 @@ import {
 } from "./config";
 import { getExistingPeople } from "~/lib/list-view/people";
 import { existingMachines, keepExisting, peopleIn } from "./queries";
-import { keepExistingMachineGroupSelections } from "~/lib/machine-groups/filters";
+import { machineGroupSelectionKeeper } from "~/lib/machine-groups/filters";
 import {
   hasIssueViewConfiguration,
   issueViewStateAt,
@@ -57,7 +57,9 @@ export async function listSavedIssueViews(
   }));
   // One lookup for every view. The owning account is signed in, so its Me
   // filters stay (issues-list §7.3).
-  const [machineSet, people] = await Promise.all([
+  // Tags that no longer exist and Collections the account can no longer
+  // open drop out; a merged tag becomes its target (collections-and-tags 12.5).
+  const [machineSet, people, keepMachineGroups] = await Promise.all([
     existingMachines(
       tx,
       views.flatMap((view) => view.state.machine)
@@ -67,17 +69,18 @@ export async function listSavedIssueViews(
       views.flatMap((view) => peopleIn(view.state)),
       userId
     ),
+    machineGroupSelectionKeeper(
+      tx,
+      views.map((view) => view.state),
+      userId
+    ),
   ]);
-  // Tags that no longer exist and Collections the account can no longer
-  // open drop out; a merged tag becomes its target (collections-and-tags 12.5).
-  const states = await keepExistingMachineGroupSelections(
-    tx,
-    views.map((view) => keepExisting(view.state, machineSet, people, userId)),
-    userId
-  );
-  return views.map((view, index) => ({
+  return views.map((view) => ({
     ...view,
-    state: states[index] ?? view.state,
+    state: {
+      ...keepExisting(view.state, machineSet, people, userId),
+      ...keepMachineGroups(view.state),
+    },
   }));
 }
 

@@ -54,6 +54,8 @@ export interface ListOptionsFilterModel extends ListFilterBase {
   shortcuts?: readonly ListOption[] | undefined;
   /** Placeholder of the type-to-search box for long lists (§4.4). */
   searchPlaceholder?: string | undefined;
+  /** What the picker says when it has no options at all; "No matches" by default. */
+  emptyLabel?: string | undefined;
   /**
    * What a group's heading does: `select` (the default) selects or clears
    * the whole group, as Status's do; `collapse` shows or hides the group's

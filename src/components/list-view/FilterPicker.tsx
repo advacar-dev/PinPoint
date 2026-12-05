@@ -265,6 +265,9 @@ function OptionsPicker({
                     option.group === section.group && selected.has(option.value)
                 ).length
               }
+              // While searching every group is open, so a heading has
+              // nothing to toggle.
+              disabled={searching}
               variant={variant}
               onToggle={() => {
                 if (section.group !== null) toggleGroup(section.group);
@@ -304,7 +307,9 @@ function OptionsPicker({
           )
         )}
         {shortcuts.length === 0 && options.length === 0 ? (
-          <p className="px-3 py-2 text-sm text-muted-foreground">No matches</p>
+          <p className="px-3 py-2 text-sm text-muted-foreground">
+            {searching ? "No matches" : (filter.emptyLabel ?? "No matches")}
+          </p>
         ) : null}
       </div>
     </div>
@@ -321,6 +326,7 @@ function CollapsibleGroup({
   label,
   open,
   selectedCount,
+  disabled,
   variant,
   onToggle,
   children,
@@ -329,6 +335,7 @@ function CollapsibleGroup({
   label: string;
   open: boolean;
   selectedCount: number;
+  disabled: boolean;
   variant: "popover" | "sheet";
   onToggle: () => void;
   children: React.ReactNode;
@@ -339,18 +346,22 @@ function CollapsibleGroup({
         type="button"
         aria-expanded={open}
         aria-controls={id}
+        disabled={disabled}
         onClick={onToggle}
+        // The heading's gap matches an option row's, and the options are
+        // indented by the chevron and that gap, so each checkbox lines up
+        // with the heading's text.
         className={cn(
-          "flex w-full cursor-pointer items-center gap-2 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase",
+          "flex w-full cursor-pointer items-center text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase focus-visible:outline-none disabled:cursor-default",
           variant === "sheet"
-            ? "min-h-11 border-b border-border"
-            : "min-h-9 rounded-sm px-3 hover:bg-muted"
+            ? "min-h-11 gap-3 border-b border-border focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            : "min-h-9 gap-2.5 rounded-sm px-3 hover:bg-muted focus-visible:bg-muted disabled:hover:bg-transparent"
         )}
       >
         <ChevronRight
           aria-hidden="true"
           className={cn(
-            "size-4 shrink-0 transition-transform motion-reduce:transition-none",
+            "size-4 shrink-0 transition-transform duration-150",
             open && "rotate-90"
           )}
         />
@@ -365,7 +376,7 @@ function CollapsibleGroup({
       <div
         id={id}
         hidden={!open}
-        className={cn("flex flex-col", variant === "sheet" ? "pl-7" : "pl-4")}
+        className={cn("flex flex-col", variant === "sheet" ? "pl-7" : "pl-6.5")}
       >
         {children}
       </div>

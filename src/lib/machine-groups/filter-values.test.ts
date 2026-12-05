@@ -3,7 +3,6 @@ import {
   automaticTagFilterValue,
   canonicalCollectionFilterValues,
   canonicalTagFilterValues,
-  filterValueList,
   parseTagFilterValue,
 } from "./filter-values";
 
@@ -33,7 +32,7 @@ describe("Tag filter values (collections-and-tags §12; machine-views §4.1)", (
       "williams, inc. 100%"
     );
     const list = [value, "front-room"].join(",");
-    const parsed = filterValueList(list).map(parseTagFilterValue);
+    const parsed = list.split(",").map(parseTagFilterValue);
     expect(parsed).toEqual([
       { kind: "automatic", type: "manufacturer", slug: "williams, inc. 100%" },
       { kind: "hand", slug: "front-room" },
@@ -67,7 +66,7 @@ describe("Collection filter values (collections-and-tags 12.4)", () => {
   });
 
   it("reads an empty parameter as no selection", () => {
-    expect(filterValueList("")).toEqual([]);
-    expect(filterValueList(null)).toEqual([]);
+    expect(canonicalTagFilterValues([""])).toEqual([]);
+    expect(canonicalCollectionFilterValues([""])).toEqual([]);
   });
 });

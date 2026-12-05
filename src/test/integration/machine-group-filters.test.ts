@@ -215,7 +215,7 @@ describe("Tag and Collection filters (collections-and-tags §12)", () => {
 
     it("offers every tag grouped by tag type, empty hand-applied tags too", async () => {
       const db = await getTestDb();
-      const { tag } = await resolveMachineGroupFilters(
+      const { tag, machines: matched } = await resolveMachineGroupFilters(
         asDbOrTx(db),
         { tag: [], collection: [] },
         null
@@ -223,7 +223,7 @@ describe("Tag and Collection filters (collections-and-tags §12)", () => {
       const groups = [...new Set(tag.options.map((o) => o.groupLabel))];
       expect(groups).toEqual(["Manufacturer", "Type", "Room", "Other tags"]);
       expect(tag.options.map((o) => o.value)).toContain("empty");
-      expect(tag.machines).toBeNull();
+      expect(matched).toBeNull();
     });
   });
 

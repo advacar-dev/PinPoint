@@ -20,7 +20,6 @@ import { VALID_MACHINE_PRESENCE_STATUSES } from "~/lib/machines/presence";
 import {
   canonicalCollectionFilterValues,
   canonicalTagFilterValues,
-  filterValueList,
 } from "~/lib/machine-groups/filter-values";
 import {
   ISSUE_FREQUENCY_VALUES,
@@ -201,9 +200,9 @@ export function parseIssueViewState(
       ISSUE_FREQUENCY_VALUES
     ),
     owner: canonicalPeopleValues(listParam(searchParams, "owner")),
-    tag: canonicalTagFilterValues(filterValueList(searchParams.get("tag"))),
+    tag: canonicalTagFilterValues(listParam(searchParams, "tag")),
     collection: canonicalCollectionFilterValues(
-      filterValueList(searchParams.get("collection"))
+      listParam(searchParams, "collection")
     ),
     reporter: canonicalPeopleValues(listParam(searchParams, "reporter")),
     watching: searchParams.get("watching") === "true",

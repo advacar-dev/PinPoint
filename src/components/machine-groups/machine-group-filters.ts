@@ -23,8 +23,9 @@ interface MachineGroupFilterInput<Option> {
 /**
  * The Tag filter (collections-and-tags 12.2–12.3): every tag, under its tag
  * type's heading in the tag browse's order, with a search box. A heading
- * opens or closes its group and never selects it; a person selects tags. Any List Host whose rows are
- * machines, or belong to one, uses this same control.
+ * opens or closes its group and never selects it; a person selects tags.
+ * Any List Host whose rows are machines, or belong to one, uses this same
+ * control.
  */
 export function buildTagFilter({
   label,
@@ -33,20 +34,15 @@ export function buildTagFilter({
   preset,
   onChange,
 }: MachineGroupFilterInput<TagFilterOption>): ListOptionsFilterModel {
-  const listOptions: ListOption[] = options.map((option) => ({
-    value: option.value,
-    label: option.label,
-    group: option.groupKey,
-    groupLabel: option.groupLabel,
-  }));
   return {
     id: "tag",
     label,
-    options: listOptions,
+    options,
     groupHeadings: "collapse",
     searchPlaceholder: "Search tags",
+    emptyLabel: "No tags",
     selected,
-    valueLabel: describeSelection(selected, listOptions),
+    valueLabel: describeSelection(selected, options),
     atPreset: arraysEqual(selected, preset),
     onChange: (values) => onChange(canonicalTagFilterValues(values)),
     onReset: () => onChange([...preset]),
@@ -75,6 +71,7 @@ export function buildCollectionFilter({
     label,
     options: listOptions,
     searchPlaceholder: "Search collections",
+    emptyLabel: "No collections",
     selected,
     valueLabel: describeSelection(selected, listOptions),
     atPreset: arraysEqual(selected, preset),

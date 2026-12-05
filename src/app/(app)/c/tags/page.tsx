@@ -1,7 +1,8 @@
 import type React from "react";
 import type { Metadata } from "next";
 import { PageContainer } from "~/components/layout/PageContainer";
-import { TagGroupCard, tagGroupKey } from "~/components/tags/TagGroupCard";
+import { TagGroupCard } from "~/components/tags/TagGroupCard";
+import { tagGroupKey } from "~/lib/tags/groups";
 import { TagsPageActions } from "~/components/tags/TagsPageActions";
 import { getViewer } from "~/lib/auth/viewer";
 import { checkPermission, getAccessLevel } from "~/lib/permissions/helpers";

@@ -133,6 +133,19 @@ describe("FilterPicker collapsible group headings (collections-and-tags 12.2)", 
     expect(
       screen.queryByRole("button", { name: "Type" })
     ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Room" })).toBeDisabled();
+  });
+
+  it("names an empty picker apart from a search with no matches", async () => {
+    render(
+      <FilterPicker
+        filter={tagFilter({ options: [], emptyLabel: "No tags" })}
+        variant="popover"
+      />
+    );
+    expect(screen.getByText("No tags")).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("searchbox"), "front");
+    expect(screen.getByText("No matches")).toBeInTheDocument();
   });
 });
 

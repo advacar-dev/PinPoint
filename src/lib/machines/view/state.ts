@@ -29,7 +29,6 @@ import {
 import {
   canonicalCollectionFilterValues,
   canonicalTagFilterValues,
-  filterValueList,
 } from "~/lib/machine-groups/filter-values";
 
 /** Playability values in their canonical order (machine-views §3.12). */
@@ -107,9 +106,9 @@ export function parseMachineViewState(
       ISSUE_SEVERITY_VALUES
     ),
     owner: canonicalPeopleValues(searchParams.get("owner")?.split(",") ?? []),
-    tag: canonicalTagFilterValues(filterValueList(searchParams.get("tag"))),
+    tag: canonicalTagFilterValues(searchParams.get("tag")?.split(",") ?? []),
     collection: canonicalCollectionFilterValues(
-      filterValueList(searchParams.get("collection"))
+      searchParams.get("collection")?.split(",") ?? []
     ),
     sort,
     dir,

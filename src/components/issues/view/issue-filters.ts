@@ -7,7 +7,7 @@ import {
 import {
   buildCollectionFilter,
   buildTagFilter,
-} from "~/components/list-view/machine-group-filters";
+} from "~/components/machine-groups/machine-group-filters";
 import type {
   CollectionFilterOption,
   TagFilterOption,

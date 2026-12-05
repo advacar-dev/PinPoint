@@ -78,7 +78,7 @@ export function issueFiltersFromState(
    * The machines the validated Tag and Collection selections match, or null
    * when neither has one (`~/lib/machine-groups/filters`).
    */
-  machineGroup: readonly string[] | null = null
+  machineGroup: readonly string[] | null
 ): IssueFilters {
   const resolved = (values: readonly string[]): string[] | undefined => {
     const ids = values.flatMap((value) =>
