@@ -20,6 +20,7 @@ import {
 } from "./config";
 import { getExistingPeople } from "~/lib/list-view/people";
 import { existingMachines, keepExisting, peopleIn } from "./queries";
+import { keepExistingMachineGroupSelections } from "~/lib/machine-groups/filters";
 import {
   hasIssueViewConfiguration,
   issueViewStateAt,
@@ -67,9 +68,16 @@ export async function listSavedIssueViews(
       userId
     ),
   ]);
-  return views.map((view) => ({
+  // Tags that no longer exist and Collections the account can no longer
+  // open drop out; a merged tag becomes its target (collections-and-tags 12.5).
+  const states = await keepExistingMachineGroupSelections(
+    tx,
+    views.map((view) => keepExisting(view.state, machineSet, people, userId)),
+    userId
+  );
+  return views.map((view, index) => ({
     ...view,
-    state: keepExisting(view.state, machineSet, people, userId),
+    state: states[index] ?? view.state,
   }));
 }
 

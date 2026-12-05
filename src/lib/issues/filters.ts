@@ -29,6 +29,12 @@ export interface IssueFilters {
   assignee?: string[] | undefined;
   /** Machine owner ids, plus `unassigned` for machines with no owner. */
   owner?: string[] | undefined;
+  /**
+   * The initials of the machines the Machine tag and Machine collection
+   * filters match (collections-and-tags 12.1); empty matches nothing.
+   * Absent when neither filter has a selection.
+   */
+  machineGroup?: string[] | undefined;
   reporter?: string[] | undefined;
   frequency?: IssueFrequency[] | undefined;
   /** Only issues `watcherId` watches. */
@@ -67,7 +73,12 @@ function rangeEnd(day: string | null): Date | undefined {
  */
 export function issueFiltersFromState(
   state: IssueViewState,
-  viewerId: string | null
+  viewerId: string | null,
+  /**
+   * The machines the validated Tag and Collection selections match, or null
+   * when neither has one (`~/lib/machine-groups/filters`).
+   */
+  machineGroup: readonly string[] | null = null
 ): IssueFilters {
   const resolved = (values: readonly string[]): string[] | undefined => {
     const ids = values.flatMap((value) =>
@@ -83,6 +94,7 @@ export function issueFiltersFromState(
     priority: state.priority,
     assignee: resolved(state.assignee),
     owner: resolved(state.owner),
+    machineGroup: machineGroup === null ? undefined : [...machineGroup],
     reporter: resolved(state.reporter),
     frequency: state.frequency,
     watcherId: state.watching && viewerId !== null ? viewerId : undefined,

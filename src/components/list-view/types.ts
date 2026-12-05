@@ -18,9 +18,11 @@ export interface ListOption {
   textClassName?: string | undefined;
   /**
    * The group a filter option belongs to. Options of one group are listed
-   * together under a heading that selects or clears the whole group.
+   * together under a heading; see `groupHeadings`.
    */
   group?: string | undefined;
+  /** The group's heading, when it differs from the `group` key. */
+  groupLabel?: string | undefined;
   /**
    * The values a filter shortcut stands for, when it stands for several,
    * such as the machines a person owns. Checking it adds them all; it shows
@@ -52,6 +54,12 @@ export interface ListOptionsFilterModel extends ListFilterBase {
   shortcuts?: readonly ListOption[] | undefined;
   /** Placeholder of the type-to-search box for long lists (§4.4). */
   searchPlaceholder?: string | undefined;
+  /**
+   * What a group's heading does: `select` (the default) selects or clears
+   * the whole group, as Status's do; `label` only names the group, as the
+   * Tag filter's tag types do (collections-and-tags 12.2).
+   */
+  groupHeadings?: "select" | "label" | undefined;
   selected: readonly string[];
   onChange: (values: string[]) => void;
 }

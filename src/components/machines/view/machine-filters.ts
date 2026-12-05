@@ -3,6 +3,14 @@ import {
   type ListFilterModel,
   type ListOption,
 } from "~/components/list-view/types";
+import {
+  buildCollectionFilter,
+  buildTagFilter,
+} from "~/components/list-view/machine-group-filters";
+import type {
+  CollectionFilterOption,
+  TagFilterOption,
+} from "~/lib/machine-groups/filter-values";
 import { SEVERITY_CONFIG } from "~/lib/issues/status";
 import {
   getMachinePresenceLabel,
@@ -34,7 +42,10 @@ import {
 } from "~/lib/types";
 
 type FilterPatch = Partial<
-  Pick<MachineViewState, "presence" | "status" | "severity" | "owner">
+  Pick<
+    MachineViewState,
+    "presence" | "status" | "severity" | "owner" | "tag" | "collection"
+  >
 >;
 
 interface MachineFiltersInput {
@@ -42,15 +53,19 @@ interface MachineFiltersInput {
   /** The Page Preset's configuration (§4.6, §7.3). */
   defaults: MachineViewState;
   ownerOptions: readonly MachineViewOwnerOption[];
+  tagOptions: readonly TagFilterOption[];
+  collectionOptions: readonly CollectionFilterOption[];
   /** Whether Owner offers Me: the viewer is signed in (machine-views §3.13). */
   offersMe: boolean;
+  /** Collection appears only to signed-in people (collections-and-tags 12.4). */
+  signedIn: boolean;
   onChange: (patch: FilterPatch) => void;
 }
 
 /**
  * Machine View's Primary Filters, in order: Presence, Playability, Issue
- * severity, and Owner (machine-views §3.12). Machine View has no Secondary
- * Filters. Owner searches people by name and offers the Me and Unassigned
+ * severity, Owner, Tag, and Collection (machine-views §3.12). Machine View
+ * has no Secondary Filters. Owner searches people by name and offers the Me and Unassigned
  * shortcuts (§3.13). Every change is put in the canonical order URL parsing
  * uses, so a selection reads the same however it was made.
  */
@@ -58,7 +73,10 @@ export function buildMachineFilters({
   state,
   defaults,
   ownerOptions,
+  tagOptions,
+  collectionOptions,
   offersMe,
+  signedIn,
   onChange,
 }: MachineFiltersInput): ListFilterModel[] {
   const presenceOptions: ListOption[] = VALID_MACHINE_PRESENCE_STATUSES.map(
@@ -85,7 +103,7 @@ export function buildMachineFilters({
 
   const presenceSelected = state.presence === "all" ? [] : state.presence;
 
-  return [
+  const filters: ListFilterModel[] = [
     {
       id: "presence",
       label: "Presence",
@@ -144,5 +162,24 @@ export function buildMachineFilters({
       onChange: (values) => onChange({ owner: canonicalPeopleValues(values) }),
       onReset: () => onChange({ owner: defaults.owner }),
     },
+    buildTagFilter({
+      label: "Tag",
+      options: tagOptions,
+      selected: state.tag,
+      preset: defaults.tag,
+      onChange: (tag) => onChange({ tag }),
+    }),
   ];
+  if (signedIn) {
+    filters.push(
+      buildCollectionFilter({
+        label: "Collection",
+        options: collectionOptions,
+        selected: state.collection,
+        preset: defaults.collection,
+        onChange: (collection) => onChange({ collection }),
+      })
+    );
+  }
+  return filters;
 }

@@ -56,6 +56,62 @@ describe("FilterPicker option groups (list-views §4.4)", () => {
   });
 });
 
+describe("FilterPicker label-only group headings (collections-and-tags 12.2)", () => {
+  const tagFilter = (): ListOptionsFilterModel =>
+    optionsFilter({
+      id: "tag",
+      label: "Tag",
+      groupHeadings: "label",
+      searchPlaceholder: "Search tags",
+      options: [
+        {
+          value: "type:solid-state",
+          label: "Solid State",
+          group: "type",
+          groupLabel: "Type",
+        },
+        {
+          value: "front-room",
+          label: "Front room",
+          group: "room",
+          groupLabel: "Room",
+        },
+        {
+          value: "back-room",
+          label: "Back room",
+          group: "room",
+          groupLabel: "Room",
+        },
+      ],
+    });
+
+  it("names each group without offering to select it", () => {
+    render(<FilterPicker filter={tagFilter()} variant="popover" />);
+    expect(screen.getByRole("group", { name: "Room" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: /Room, all/ })
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox").map((box) => box.id)).toHaveLength(
+      3
+    );
+  });
+
+  it("narrows tags by name and keeps each match under its heading", async () => {
+    render(<FilterPicker filter={tagFilter()} variant="sheet" />);
+    await userEvent.type(screen.getByRole("searchbox"), "front");
+    expect(screen.getByRole("group", { name: "Room" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("group", { name: "Type" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: "Front room" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: "Back room" })
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("FilterPicker shortcuts that stand for several values", () => {
   it("adds every value and shows checked only when all are selected", async () => {
     const filter = optionsFilter({

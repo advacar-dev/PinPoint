@@ -103,6 +103,8 @@ const brokenView: MachineViewSavedViewSummary = {
     status: ["unplayable"],
     severity: [],
     owner: [],
+    tag: [],
+    collection: [],
     sort: "machine",
     dir: "asc",
     pageSize: 25,
@@ -151,6 +153,29 @@ function result(overrides: Partial<MachineViewResult> = {}): MachineViewResult {
     ownerOptions: [
       { id: "owner-1", name: "Alex" },
       { id: "unassigned", name: "Unassigned" },
+    ],
+    tagOptions: [
+      {
+        value: "manufacturer:bally",
+        label: "Bally",
+        groupKey: "manufacturer",
+        groupLabel: "Manufacturer",
+      },
+      {
+        value: "type:solid-state",
+        label: "Solid State",
+        groupKey: "type",
+        groupLabel: "Type",
+      },
+      {
+        value: "front-room",
+        label: "Front room",
+        groupKey: "room-type",
+        groupLabel: "Room",
+      },
+    ],
+    collectionOptions: [
+      { id: "22222222-2222-4222-8222-222222222222", name: "Tournament set" },
     ],
     permittedFields: getMachineViewPreset("machines").permittedFields,
     offersMe: true,
@@ -1205,6 +1230,51 @@ describe("MachineView", () => {
     expect(navigation.replace).toHaveBeenLastCalledWith("/m?owner=me", {
       scroll: false,
     });
+  });
+
+  it("offers every tag under its tag type and writes the tag parameter (collections-and-tags 12.2)", async () => {
+    const user = userEvent.setup();
+    renderView();
+
+    await user.click(screen.getByTestId("list-filter-tag"));
+    const options = screen.getByRole("group", { name: "Tag options" });
+    expect(
+      within(options)
+        .getAllByRole("group")
+        .map((group) => group.getAttribute("aria-label"))
+    ).toEqual(["Manufacturer", "Type", "Room"]);
+    await user.click(
+      within(options).getByRole("checkbox", { name: "Front room" })
+    );
+
+    expect(navigation.replace).toHaveBeenLastCalledWith("/m?tag=front-room", {
+      scroll: false,
+    });
+  });
+
+  it("offers the viewer's Collections, and no Collection filter to anonymous visitors (collections-and-tags 12.4)", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderView();
+
+    await user.click(screen.getByTestId("list-filter-collection"));
+    await user.click(screen.getByRole("checkbox", { name: "Tournament set" }));
+    expect(navigation.replace).toHaveBeenLastCalledWith(
+      "/m?collection=22222222-2222-4222-8222-222222222222",
+      { scroll: false }
+    );
+    unmount();
+
+    renderView({
+      result: result({
+        signedIn: false,
+        offersMe: false,
+        collectionOptions: [],
+      }),
+    });
+    expect(screen.getByTestId("list-filter-tag")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("list-filter-collection")
+    ).not.toBeInTheDocument();
   });
 
   describe("Export (machine-views §3.15, list-views §5.5)", () => {

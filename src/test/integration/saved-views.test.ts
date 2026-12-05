@@ -44,6 +44,8 @@ const state: MachineViewSavedState = {
   status: ["unplayable"],
   severity: ["major"],
   owner: [],
+  tag: [],
+  collection: [],
   sort: "machine",
   dir: "asc",
   pageSize: 25,

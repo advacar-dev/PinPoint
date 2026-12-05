@@ -21,6 +21,7 @@ import {
   MACHINE_VIEW_PAGE_PRESET_VIEW_ID,
 } from "./config";
 import { getExistingPeople } from "~/lib/list-view/people";
+import { keepExistingMachineGroupSelections } from "~/lib/machine-groups/filters";
 import {
   hasMachineViewConfiguration,
   normalizeMachineViewSavedState,
@@ -79,12 +80,19 @@ export async function listSavedMachineViews(
     views.flatMap((view) => view.state.owner),
     userId
   );
-  return views.map((view) => ({
-    ...view,
-    state: {
+  // Tags that no longer exist and Collections the account can no longer
+  // open drop out; a merged tag becomes its target (collections-and-tags 12.5).
+  const states = await keepExistingMachineGroupSelections(
+    tx,
+    views.map((view) => ({
       ...view.state,
       owner: view.state.owner.filter((id) => existingOwners.has(id)),
-    },
+    })),
+    userId
+  );
+  return views.map((view, index) => ({
+    ...view,
+    state: states[index] ?? view.state,
   }));
 }
 

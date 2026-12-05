@@ -21,6 +21,11 @@ import type {
 } from "~/lib/types";
 import { db, type DbTransaction } from "~/server/db";
 import { machines } from "~/server/db/schema";
+import { resolveMachineGroupFilters } from "~/lib/machine-groups/filters";
+import type {
+  CollectionFilterOption,
+  TagFilterOption,
+} from "~/lib/machine-groups/filter-values";
 import { parseIssueViewState } from "./state";
 
 /**
@@ -53,15 +58,30 @@ export async function validateIssueViewState(
   state: IssueViewState;
   machines: Map<string, string>;
   people: Map<string, string>;
+  /** Initials of the machines Machine tag and Machine collection match. */
+  machineGroup: string[] | null;
+  tagOptions: TagFilterOption[];
+  collectionOptions: CollectionFilterOption[];
 }> {
-  const [machineNames, people] = await Promise.all([
+  const [machineNames, people, groupFilters] = await Promise.all([
     existingMachines(tx, state.machine),
     getExistingPeople(tx, peopleIn(state), viewerId),
+    // Tags that exist and Collections the viewer can open
+    // (collections-and-tags 12.4, 12.5).
+    resolveMachineGroupFilters(tx, state, viewerId),
   ]);
   return {
-    state: keepExisting(state, machineNames, people, viewerId),
+    state: {
+      ...keepExisting(state, machineNames, people, viewerId),
+      tag: groupFilters.tag.values,
+      collection: groupFilters.collection.values,
+    },
     machines: machineNames,
     people,
+    machineGroup:
+      groupFilters.machines?.map((machine) => machine.initials) ?? null,
+    tagOptions: groupFilters.tag.options,
+    collectionOptions: groupFilters.collection.options,
   };
 }
 
@@ -106,7 +126,7 @@ export async function issueFiltersForExport(
   searchParams: ListSearchParams,
   viewerId: string
 ): Promise<IssueFilters> {
-  const { state } = await validateIssueViewState(
+  const { state, machineGroup } = await validateIssueViewState(
     db,
     parseIssueViewState(searchParams),
     viewerId
@@ -115,7 +135,7 @@ export async function issueFiltersForExport(
     page: _page,
     pageSize: _pageSize,
     ...filters
-  } = issueFiltersFromState(state, viewerId);
+  } = issueFiltersFromState(state, viewerId, machineGroup);
   return filters;
 }
 
@@ -138,6 +158,9 @@ export async function loadIssueView({
     state: validated,
     machines: selectedMachines,
     people: selectedPeople,
+    machineGroup,
+    tagOptions,
+    collectionOptions,
   } = await validateIssueViewState(
     db,
     parseIssueViewState(searchParams),
@@ -148,10 +171,13 @@ export async function loadIssueView({
   const includeRemoved =
     validated.presence.length === 0 || validated.presence.includes("removed");
   const [page, machineChoices, owned] = await Promise.all([
-    loadIssueListPage(issueFiltersFromState(validated, viewerId), {
-      isAdmin: viewer.role === "admin", // permissions-audit-allow: SQL visibility flag for search, not a request gate
-      scopeMachineInitials: scope,
-    }),
+    loadIssueListPage(
+      issueFiltersFromState(validated, viewerId, machineGroup),
+      {
+        isAdmin: viewer.role === "admin", // permissions-audit-allow: SQL visibility flag for search, not a request gate
+        scopeMachineInitials: scope,
+      }
+    ),
     getMachineChoices(db, {
       includeRemoved,
       keepInitials: validated.machine,
@@ -191,6 +217,8 @@ export async function loadIssueView({
     state: { ...validated, page: page.page },
     machineOptions,
     people,
+    tagOptions,
+    collectionOptions,
     myMachines: owned.filter((initials) => offered.has(initials)),
     signedIn: viewerId !== null,
   };

@@ -46,16 +46,26 @@ function checkedState(
   return count === values.length ? true : "indeterminate";
 }
 
+interface OptionSection {
+  group: string | null;
+  label: string;
+  options: ListOption[];
+}
+
 /** The options in display order, gathered under their group headings. */
-function groupOptions(
-  options: readonly ListOption[]
-): { group: string | null; options: ListOption[] }[] {
-  const sections: { group: string | null; options: ListOption[] }[] = [];
+function groupOptions(options: readonly ListOption[]): OptionSection[] {
+  const sections: OptionSection[] = [];
   for (const option of options) {
     const group = option.group ?? null;
     const section = sections.find((entry) => entry.group === group);
     if (section) section.options.push(option);
-    else sections.push({ group, options: [option] });
+    else {
+      sections.push({
+        group,
+        label: option.groupLabel ?? group ?? "",
+        options: [option],
+      });
+    }
   }
   return sections;
 }
@@ -222,16 +232,36 @@ function OptionsPicker({
         {groupOptions(options).map((section) =>
           section.group === null ? (
             section.options.map(renderOption)
+          ) : filter.groupHeadings === "label" ? (
+            // A heading that only names its group (collections-and-tags
+            // 12.2): the options sit at the heading's own indent.
+            <div
+              key={`group-${section.group}`}
+              role="group"
+              aria-label={section.label}
+              className="flex flex-col"
+            >
+              <p
+                aria-hidden="true"
+                className={cn(
+                  "text-[11px] font-bold tracking-wider text-muted-foreground uppercase",
+                  variant === "sheet" ? "pt-3 pb-1" : "px-3 pt-2 pb-1"
+                )}
+              >
+                {section.label}
+              </p>
+              {section.options.map(renderOption)}
+            </div>
           ) : (
             <div
               key={`group-${section.group}`}
               role="group"
-              aria-label={section.group}
+              aria-label={section.label}
               className="flex flex-col"
             >
               {renderCheck({
                 key: `group-${section.group}`,
-                label: section.group,
+                label: section.label,
                 // The heading selects the whole group, whatever the search
                 // shows (list-views §4.4).
                 values: filter.options

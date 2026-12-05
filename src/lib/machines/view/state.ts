@@ -26,6 +26,11 @@ import {
   storedStateParams,
   type ListSearchParams,
 } from "~/lib/list-view/url-state";
+import {
+  canonicalCollectionFilterValues,
+  canonicalTagFilterValues,
+  filterValueList,
+} from "~/lib/machine-groups/filter-values";
 
 /** Playability values in their canonical order (machine-views §3.12). */
 export const MACHINE_STATUS_VALUES = [
@@ -102,6 +107,10 @@ export function parseMachineViewState(
       ISSUE_SEVERITY_VALUES
     ),
     owner: canonicalPeopleValues(searchParams.get("owner")?.split(",") ?? []),
+    tag: canonicalTagFilterValues(filterValueList(searchParams.get("tag"))),
+    collection: canonicalCollectionFilterValues(
+      filterValueList(searchParams.get("collection"))
+    ),
     sort,
     dir,
     page: positiveInteger(searchParams.get("page"), defaults.page),
@@ -135,6 +144,10 @@ export function serializeMachineViewState(
     params.set("severity", state.severity.join(","));
   }
   if (state.owner.length > 0) params.set("owner", state.owner.join(","));
+  if (state.tag.length > 0) params.set("tag", state.tag.join(","));
+  if (state.collection.length > 0) {
+    params.set("collection", state.collection.join(","));
+  }
   if (state.sort !== defaults.sort || state.dir !== defaults.dir) {
     params.set("sort", state.sort);
     params.set("dir", state.dir);
@@ -154,6 +167,8 @@ const MACHINE_VIEW_CONFIGURATION_PARAMS = [
   "status",
   "severity",
   "owner",
+  "tag",
+  "collection",
   "sort",
   "dir",
   "pageSize",
@@ -198,6 +213,8 @@ const SAVED_STATE_KEYS = [
   "status",
   "severity",
   "owner",
+  "tag",
+  "collection",
   "sort",
   "dir",
   "pageSize",

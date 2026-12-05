@@ -158,7 +158,10 @@ export function MachineView({
     state,
     defaults,
     ownerOptions: result.ownerOptions,
+    tagOptions: result.tagOptions,
+    collectionOptions: result.collectionOptions,
     offersMe: result.offersMe,
+    signedIn: result.signedIn,
     onChange: (partial) => update(partial),
   });
 
@@ -171,6 +174,8 @@ export function MachineView({
       status: defaults.status,
       severity: defaults.severity,
       owner: defaults.owner,
+      tag: defaults.tag,
+      collection: defaults.collection,
     });
   }
 

@@ -19,6 +19,8 @@ describe("machine view URL state", () => {
       presence: ["on_the_floor"],
       status: [],
       owner: [],
+      tag: [],
+      collection: [],
       sort: "machine",
       dir: "asc",
       page: 1,
@@ -132,6 +134,8 @@ describe("machine view URL state", () => {
       status: ["needs_service" as const],
       severity: ["minor" as const, "unplayable" as const],
       owner: ["unassigned"],
+      tag: ["front-room", "manufacturer:stern"],
+      collection: ["22222222-2222-4222-8222-222222222222"],
       sort: "year" as const,
       dir: "desc" as const,
       page: 3,
@@ -139,7 +143,7 @@ describe("machine view URL state", () => {
     };
     const serialized = serializeMachineViewState(state, "machines");
     expect(serialized.toString()).toBe(
-      "q=mars&presence=all&status=needs_service&severity=minor%2Cunplayable&owner=unassigned&sort=year&dir=desc&page=3&pageSize=100"
+      "q=mars&presence=all&status=needs_service&severity=minor%2Cunplayable&owner=unassigned&tag=front-room%2Cmanufacturer%3Astern&collection=22222222-2222-4222-8222-222222222222&sort=year&dir=desc&page=3&pageSize=100"
     );
     expect(parseMachineViewState(serialized, "machines")).toEqual(state);
   });

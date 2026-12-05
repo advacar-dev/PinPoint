@@ -58,6 +58,8 @@ function makeViewResult(): MachineViewResult {
     },
     state: parseMachineViewState(new URLSearchParams(), "machines"),
     ownerOptions: [],
+    tagOptions: [],
+    collectionOptions: [],
     permittedFields: [],
     offersMe: false,
     signedIn: true,
