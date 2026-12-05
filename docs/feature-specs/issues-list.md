@@ -13,6 +13,9 @@
 - **Issue View** — the List Host for issues.
 - **Open statuses** — every status in the New and In Progress groups. **Closed statuses** — every status in the Closed group.
 - **Machine Presence filter** — a filter on the presence of each issue's machine, so issues on machines that are not On the Floor can be shown or hidden deliberately.
+- **Print options** — the page where a person chooses what a printed issue list holds and how it is ordered, previews it, and prints it.
+- **Print filters** — filters a person adds on Print options. They narrow the list being printed and change nothing on the list itself.
+- **Print defaults** — a signed-in person's saved print filters, ordering, and Include choices, which Print options opens with on every Issue View.
 
 ---
 
@@ -20,8 +23,8 @@
 
 - **2.1** Issue View appears on `/issues` and on the Issues tab of every Collection and Tag.
 - **2.2** On an Issues tab the scope is the issues on that Collection's or Tag's machines; a Machine filter can narrow it but never widen it.
-- **2.3** The page title is "Issues". Its only page action is Export (5.4), as its own button (list-views §3.7); reporting an issue stays in the app header and tab bar.
-- **2.4** On an Issues tab, Export sits in the Collection's or Tag's ⋯ (collections-and-tags 4.17), at every width.
+- **2.3** The page title is "Issues". Its page actions are Export (5.4) and Print issues (9.1), both in ⋯; when only one is offered, it shows as its own button (list-views §3.7). Reporting an issue stays in the app header and tab bar.
+- **2.4** On an Issues tab, Export and Print issues sit in the Collection's or Tag's ⋯ (collections-and-tags 4.17), at every width.
 
 ---
 
@@ -93,11 +96,51 @@
 
 ---
 
+## 9. Printing
+
+- **9.1** Print issues opens Print options for every issue matching the current View Configuration across all pages, within the Surface's scope. It is offered to everyone, signed in or not.
+- **9.2** Print options is a page of its own. Cancel returns to the list as it was.
+- **9.3** Print options shows the list's own filters, read-only, and says they are changed on the list.
+- **9.4** A person can add any Primary or Secondary Filter (4.2, 4.3) as a print filter, except one the list already sets. Print filters only narrow the list.
+- **9.5** A print filter can be changed in place, with the same control the list uses for that filter, or removed.
+- **9.6** Print options offers, in order, Group by, Sort by, Direction, and Split pages by.
+- **9.7** Group by and Split pages by offer None, Machine, Status, Severity, Priority, Created, Updated, Assignee, Frequency, Reporter, Machine owner, Machine presence, and Machine tag. Sort by offers the same fields without None, plus Issue ID.
+- **9.8** Machine tag asks for a tag type and offers only single-choice tag types, so every issue prints exactly once. Issues on a machine with no tag of that type form their own group, last.
+- **9.9** Created and Updated group by how long ago: Today, Yesterday, This week, This month, and Over a month ago, on the collective's local clock (4.8).
+- **9.10** Groups and split pages follow the field's own order: statuses in status order, severity most severe first, priority highest first, frequency most frequent first, presence On the Floor first, Created and Updated newest first, and names alphabetically, with Unassigned and no tag last.
+- **9.11** Within a group, issues follow Sort by and Direction, and ties end in issue ID order (5.3).
+- **9.12** Direction names its two choices for the field being sorted, such as Newest first and Oldest first, or A–Z and Z–A.
+- **9.13** Split pages by starts each of its values on a new page. When Group by and Split pages by name the same field, the issues are not grouped.
+- **9.14** Include offers the issue description and a notes line.
+- **9.15** Print options opens with Group by Machine, Sort by Created newest first, Split pages by None, the description off, and the notes line on, unless the person has print defaults.
+- **9.16** A signed-in person can save the print filters, the four ordering choices, and the Include choices as their print defaults. The list's own filters are never saved.
+- **9.17** The save action reads as saved while the current choices match the person's print defaults. For a person who is not signed in it is unavailable, and says that signing in enables it.
+- **9.18** Print options shows how many issues and pages will print. When no issue matches, it says so and Print is unavailable.
+- **9.19** Print options previews the sheets one page at a time. On phones the preview opens from a Preview action.
+- **9.20** Print uses the browser's own print dialog; nothing is downloaded.
+
+### Sheets
+
+- **9.21** Sheets are US Letter and black and white: black text and black lines only, with no grey, no color, and no text smaller than 9 points.
+- **9.22** The list's first sheet starts with a header: the list's name, the issue count, a line naming the active filters, and a line naming the grouping, sort, and page split. The list's name is "Issues" on `/issues`, and the Collection's or Tag's name, labeled Collection or Tag, on an Issues tab.
+- **9.23** With Split pages by set, each value's first sheet starts with the header, titled with the value and that value's issue count, under the list's name.
+- **9.24** Each issue prints on two lines beside a tick box: the issue ID and title, then the machine, severity, status, priority, and a date.
+- **9.25** The machine is left off an issue's lines when the sheet is grouped or split by machine.
+- **9.26** The date is the Created date when the list is sorted, grouped, or split by Created, and the Updated date otherwise, labeled as which.
+- **9.27** The status prints with its status group's mark, matching the row's status dot shapes (3.8): a ring for New, a filled circle for In Progress, a diamond for Closed.
+- **9.28** The assignee does not print.
+- **9.29** With both the description and the notes line included, the description prints under the issue's two lines and the notes line beside them. With only one included, it takes the column beside the two lines. With neither, the two lines use the full width.
+- **9.30** A group heading names the group and its issue count, and repeats at the top of every sheet the group continues onto.
+- **9.31** Every sheet ends with a footer: when it was printed, the list's address, and the page number.
+
+---
+
 ## Known divergences (code vs spec)
 
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
 | 4.3, 4.9, 7.1 | There are no Machine tag or Machine collection Secondary Filters and no `tag` or `collection` parameters; the Secondary Filters are Created, Updated, Frequency, Machine owner, Reporter, and Watching. | PP-wqit.15 |
+| §9 | Printing is not built. | PP-w87dy |
 
 ---
 
@@ -105,6 +148,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-05 | Printing (§9): Print opens Print options, a page of its own showing the list's filters, print filters, Group by, Sort by, Direction, Split pages by, Include, saved print defaults, a count, and a page preview; Letter black-and-white sheets with a header, two-line issues, repeating group headings, and a footer. Print joins Export as a page action (2.3, 2.4); Print options, Print filters, and Print defaults join the concepts (§1). |
 | 2026-11-23 | §5 and 5.5: View options is renamed Display (list-views 5.5, 5.6). |
 | 2026-11-21 | 2.3: Export, the page's only action, is its own button rather than ⋯'s only entry. |
 | 2026-11-20 | On line 2 the machine name gives way before the priority pill and the assignee: it truncates, down to not showing, after the age and comment count drop (3.9); the field ranking moves machine below priority (3.10). |

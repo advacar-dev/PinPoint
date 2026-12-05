@@ -68,7 +68,7 @@
 - **4.14** A Machine Group page's actions are, in order, Share and ⋯ (list-views §3.7), the same on every tab; 4.15 says who sees Share.
 - **4.15** On a Collection, Share opens the sharing controls for its View Link and Editors (3.3–3.7) and appears only to the owner (3.8). On a tag, Share is available to everyone and shares the tag page's address: on phones it opens the device's share sheet, and on desktop it copies the address.
 - **4.16** ⋯ holds Print settings sheets, for everyone, which opens Print settings sheets with the group's machines On the Floor already added (settings-sheets §2.6). It holds no apron cards entry.
-- **4.17** ⋯ holds the editing actions the viewer holds: on a Collection, Edit collection, for the owner and Editors, and Delete collection, for the owner (3.8); on a hand-applied tag, Edit machines, Rename, Move to another tag type, Merge into another tag, and Delete, for technicians and admins (11.8, 11.9, 11.11, 11.16, 11.17). On the Issues tab it also holds Export (issues-list 2.4), and on the Machines tab, Export (machine-views §3.15).
+- **4.17** ⋯ holds the editing actions the viewer holds: on a Collection, Edit collection, for the owner and Editors, and Delete collection, for the owner (3.8); on a hand-applied tag, Edit machines, Rename, Move to another tag type, Merge into another tag, and Delete, for technicians and admins (11.8, 11.9, 11.11, 11.16, 11.17). On the Issues tab it also holds Export and Print issues (issues-list 2.4), and on the Machines tab, Export (machine-views §3.15).
 - **4.18** When the actions do not fit (list-views §3.9), Share folds into ⋯.
 
 ---
@@ -189,6 +189,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-05 | 4.17: on the Issues tab ⋯ also holds Print issues (issues-list §9). |
 | 2026-12-05 | 4.12: a description's last shown line that ends its paragraph, list item, or heading takes "Show more" without the "…". |
 | 2026-12-05 | Exclusive tag types are now single-choice tag types, and the others multiple-choice tag types (§1, 11.1, 11.5–11.7, 11.16, 11.18). A hand-applied tag type is marked single choice or multiple choice on its page, in the tag browse, and where its tags are applied (7.10). |
 | 2026-11-23 | 4.15: a tag's Share opens the device's share sheet on phones and copies the address on desktop. |
