@@ -482,7 +482,13 @@ function TagEditorPanel({
             editing.applied.has(tag.id)
           );
           return (
-            <fieldset key={key} className="m-0 min-w-0 border-0 p-0 pt-3">
+            // The space goes above each group as margin: a fieldset's top
+            // padding renders below its legend, pushing the legend away from
+            // its own tags and onto the group before it.
+            <fieldset
+              key={key}
+              className="mx-0 mb-0 mt-3 min-w-0 border-0 p-0 first:mt-2"
+            >
               <legend className="flex items-center gap-1.5 px-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                 {group.name}
                 {group.typeId !== null ? (
