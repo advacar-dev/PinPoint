@@ -314,3 +314,20 @@ def test_usage_since_skips_a_partial_last_line(monkeypatch, tmp_path):
     lines = control.usage_since(1).splitlines()
     assert lines[0] + "\n" == control.HEADER
     assert len(lines) == 2 and lines[1].split(",")[1] == "50"
+
+
+def test_a_switch_off_during_a_tick_is_not_undone(box, monkeypatch):
+    control.start_game_mode("test", 1000.0, at_once=True)
+    monkeypatch.setattr(control, "running_apps", lambda: {"1174180": ["101"]})
+    real = control.game_mode
+    calls = []
+
+    def game_mode_then_switched_off():
+        calls.append(1)
+        if len(calls) == 3:  # after the tick read the flag, Tim switched off
+            control.FLAG.unlink(missing_ok=True)
+        return real()
+
+    monkeypatch.setattr(control, "game_mode", game_mode_then_switched_off)
+    control.game_tick(None, 1010.0)
+    assert not control.FLAG.exists()

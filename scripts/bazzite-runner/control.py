@@ -303,8 +303,12 @@ def game_tick(idle_since: float | None, now: float) -> float | None:
             start_game_mode(names, now, trigger="steam")
         elif gm and not gm.get("saw_game"):
             with mode_lock:
-                gm["saw_game"] = True
-                write_flag(gm)
+                # Re-read under the lock: a switch-off since the read above
+                # removed the flag, and writing the old copy would revive it.
+                current = game_mode()
+                if current and not current.get("saw_game"):
+                    current["saw_game"] = True
+                    write_flag(current)
         return None
     OVERRIDE.unlink(missing_ok=True)  # the game it was switched off for has ended
     gm = game_mode()
