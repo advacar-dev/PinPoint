@@ -48,7 +48,9 @@ export function PageHeader({
             {titleAdornment}
           </div>
           {subtitle != null ? (
-            <p className="text-sm text-muted-foreground">{subtitle}</p>
+            // mt-0 cancels the base `p` margin, so the column gap alone sets
+            // the space under the title.
+            <p className="mt-0 text-sm text-muted-foreground">{subtitle}</p>
           ) : null}
         </div>
         {actions != null && (
