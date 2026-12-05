@@ -17,7 +17,8 @@
 - **View Link** — a Collection's secret, revocable URL that grants read-only access to anyone holding it, signed in or not.
 - **Tag** — a public Machine Group whose name describes something about its machines. A tag belongs to at most one tag type. Every automatic tag belongs to one.
 - **Tag Type** — the kind of attribute a tag describes and the rule that decides its membership. A tag type is either automatic (PinPoint derives membership from machine data) or hand-applied (people apply its tags to machines). Manufacturer is the first automatic tag type.
-- **Exclusive Tag Type** — a tag type whose tags a machine can hold at most one of at a time. Every automatic tag type is exclusive.
+- **Single-Choice Tag Type** — a tag type whose tags a machine can hold at most one of at a time. Every automatic tag type is single-choice.
+- **Multiple-Choice Tag Type** — a hand-applied tag type whose tags a machine can hold any number of at once.
 - **Current Manufacturer** — the one manufacturer PinPoint attributes to a machine, derived from stored metadata (§8.1). A machine without one belongs to no manufacturer tag.
 
 ---
@@ -101,6 +102,7 @@
 - **7.7** Each tag type has a public page listing its tags. A tag's page identifies it as a tag with its breadcrumb (4.8), which links to the tag browse and, when the tag has a tag type, to that tag type's page. The tag browse links each tag type's section to that page.
 - **7.8** A tag type whose membership PinPoint derives from machine data, rather than people assigning it, is marked automatic on its page and in the tag browse.
 - **7.9** Machine counts shown for tags in the tag browse and on tag type pages leave out Removed machines.
+- **7.10** A hand-applied tag type is marked single choice or multiple choice on its page and in the tag browse, and wherever its tags are applied to a machine.
 
 ---
 
@@ -141,13 +143,13 @@
 
 ## 11. Hand-Applied Tags
 
-- **11.1** A technician or admin can create a hand-applied tag type, giving it a name and choosing whether it is exclusive.
+- **11.1** A technician or admin can create a hand-applied tag type, giving it a name and choosing whether it is single-choice or multiple-choice.
 - **11.2** A tag type name is at most 20 characters and unique across all tag types, automatic ones included. Names that differ only in capitalization or extra whitespace count as the same name.
 - **11.3** A technician or admin can create a hand-applied tag, either in a hand-applied tag type or with no tag type. A tag name is at most 20 characters. It is unique within its tag type, or among tags with no tag type, under the same rule as 11.2. Nobody can add a tag to an automatic tag type.
 - **11.4** A technician or admin can apply any hand-applied tag to any machine and remove it. A machine's owner can apply and remove hand-applied tags on the machines they own. No one else can. Applying or removing a tag never changes the machine itself.
-- **11.5** In an exclusive tag type, applying a tag to a machine that already holds another tag of that type replaces the old tag.
-- **11.6** A machine can hold any number of tags from a tag type that is not exclusive, and any number of tags that have no tag type.
-- **11.7** A technician or admin can change whether a hand-applied tag type is exclusive. A tag type can be made exclusive only while no machine holds more than one of its tags. Making it non-exclusive is always allowed.
+- **11.5** In a single-choice tag type, applying a tag to a machine that already holds another tag of that type replaces the old tag.
+- **11.6** A machine can hold any number of tags from a multiple-choice tag type, and any number of tags that have no tag type.
+- **11.7** A technician or admin can switch a hand-applied tag type between single choice and multiple choice. A tag type can be made single-choice only while no machine holds more than one of its tags. Making it multiple-choice is always allowed.
 - **11.8** A technician or admin can rename a hand-applied tag type or tag. Links to its page keep working after a rename.
 - **11.9** A technician or admin can delete a hand-applied tag or tag type. Deleting a tag removes it from every machine. Deleting a tag type deletes its tags. Deletion asks for confirmation and cannot be undone. The machines are otherwise unaffected.
 - **11.10** A machine's page lets anyone who can tag that machine (11.4) apply and remove its hand-applied tags. They choose from every hand-applied tag, including tags with no machines.
@@ -156,9 +158,9 @@
 - **11.13** A hand-applied tag with no machines is listed after every tag in its group that has machines, wherever its group's tags are listed. Its page stays open to everyone and shows that it has no machines.
 - **11.14** The tag browse and a machine's page list hand-applied tag types after the automatic ones, ordered by name, followed by tags with no tag type. Tags within each group are ordered by name, subject to 11.13.
 - **11.15** A technician or admin can create a tag from a machine's page while tagging that machine. The tag has no tag type unless they choose one, and it is applied to that machine.
-- **11.16** A technician or admin can move a hand-applied tag into a hand-applied tag type, from one tag type to another, or out of its tag type. A move is blocked if the tag's name is already taken where it is going, or if it would leave a machine holding two tags of an exclusive tag type.
+- **11.16** A technician or admin can move a hand-applied tag into a hand-applied tag type, from one tag type to another, or out of its tag type. A move is blocked if the tag's name is already taken where it is going, or if it would leave a machine holding two tags of a single-choice tag type.
 - **11.17** A technician or admin can merge a hand-applied tag into another hand-applied tag, in any tag type or none. Every machine holding the merged tag holds the target tag afterward, and the merged tag is deleted. The merge asks for confirmation and cannot be undone.
-- **11.18** A merge is blocked if it would leave a machine holding two tags of an exclusive tag type.
+- **11.18** A merge is blocked if it would leave a machine holding two tags of a single-choice tag type.
 - **11.19** Links to a merged tag's page, including its Issues and Timeline tabs, open the target tag's page.
 
 ---
@@ -179,6 +181,7 @@
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
 | §12.1–§12.6 | Neither the Machines list nor the Issues list offers a Tag or a Collection filter. | PP-wqit.15 |
+| §1, 7.10, 11.1, 11.7 | The app marks single-choice tag types "One per machine" and marks multiple-choice tag types nowhere. | PP-jb9v.22 |
 | 4.12 | "… Show more" sits at the bottom-right of the clamped box rather than at the end of the last shown line, and the description's color comes from the rich-text styles. | PP-jb9v.18 |
 
 ---
@@ -187,6 +190,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-05 | Exclusive tag types are now single-choice tag types, and the others multiple-choice tag types (§1, 11.1, 11.5–11.7, 11.16, 11.18). A hand-applied tag type is marked single choice or multiple choice on its page, in the tag browse, and where its tags are applied (7.10). |
 | 2026-11-23 | 4.15: a tag's Share opens the device's share sheet on phones and copies the address on desktop. |
 | 2026-11-23 | 4.8: the Collection's owner and Editors keep the Collections crumb when they open it through its View Link, and the breadcrumb uses the site-wide style (design bible §27). 4.9: the breadcrumb always sits on its own line above the title. |
 | 2026-11-21 | 4.14–4.16, 4.18: Print settings sheets moves from its own Print menu into ⋯, so a Machine Group page's actions are Share and ⋯. 4.17: ⋯ holds Delete collection for the owner. 4.15: drops "other viewers see ⋯", since list-views 3.7 shows a lone entry as its own button. |
