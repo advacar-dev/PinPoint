@@ -15,9 +15,19 @@ import {
   AlertDialogTrigger,
 } from "~/components/ui/alert-dialog";
 import { UserX } from "lucide-react";
-import { errorMessage } from "~/lib/errors";
-import { removeInvitedUser } from "./actions";
+import { removeInvitedUser, type RemoveInvitedUserResult } from "./actions";
 import { toast } from "sonner";
+
+const REMOVE_ERROR_MESSAGES: Record<
+  Extract<RemoveInvitedUserResult, { ok: false }>["code"],
+  string
+> = {
+  UNAUTHORIZED: "Sign in again to remove this invitation.",
+  FORBIDDEN: "Only admins can remove invitations.",
+  VALIDATION: "This invitation could not be identified. Refresh the page.",
+  NOT_FOUND: "This invitation no longer exists. Refresh the page.",
+  SERVER: "The invitation could not be removed. Try again.",
+};
 
 interface RemoveInvitedUserButtonProps {
   userId: string;
@@ -32,12 +42,12 @@ export function RemoveInvitedUserButton({
 
   function handleRemove(): void {
     startTransition(async () => {
-      try {
-        await removeInvitedUser(userId);
+      const result = await removeInvitedUser(userId);
+      if (result.ok) {
         toast.success("Invitation removed successfully");
-      } catch (error) {
-        toast.error(errorMessage(error, "Failed to remove invitation"));
+        return;
       }
+      toast.error(REMOVE_ERROR_MESSAGES[result.code]);
     });
   }
 

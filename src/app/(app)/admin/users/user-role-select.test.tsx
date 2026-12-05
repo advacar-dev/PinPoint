@@ -46,7 +46,10 @@ describe("UserRoleSelect", () => {
   });
 
   it("updates another active user's role and shows success toast", async () => {
-    mockUpdateUserRole.mockResolvedValueOnce(undefined);
+    mockUpdateUserRole.mockResolvedValueOnce({
+      ok: true,
+      value: { userId: "u", role: "admin" },
+    });
     const user = userEvent.setup();
     render(
       <UserRoleSelect
@@ -76,7 +79,10 @@ describe("UserRoleSelect", () => {
   });
 
   it("passes userType='invited' when updating an invited user's role", async () => {
-    mockUpdateUserRole.mockResolvedValueOnce(undefined);
+    mockUpdateUserRole.mockResolvedValueOnce({
+      ok: true,
+      value: { userId: "u", role: "admin" },
+    });
     const user = userEvent.setup();
     render(
       <UserRoleSelect
@@ -103,9 +109,11 @@ describe("UserRoleSelect", () => {
   });
 
   it("surfaces action errors via toast.error", async () => {
-    mockUpdateUserRole.mockRejectedValueOnce(
-      new Error("Forbidden: Only admins can perform this action")
-    );
+    mockUpdateUserRole.mockResolvedValueOnce({
+      ok: false,
+      code: "FORBIDDEN",
+      message: "Only admins can change user roles.",
+    });
     const user = userEvent.setup();
     render(
       <UserRoleSelect
@@ -123,7 +131,7 @@ describe("UserRoleSelect", () => {
 
     await waitFor(() => {
       expect(mockToastError).toHaveBeenCalledWith(
-        "Forbidden: Only admins can perform this action"
+        "Only admins can change user roles."
       );
     });
     expect(mockToastSuccess).not.toHaveBeenCalled();

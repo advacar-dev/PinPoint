@@ -117,7 +117,8 @@ describe("Admin User Management Integration", () => {
     // Mock as Admin
     mockGetUser.mockResolvedValue({ data: { user: adminUser! } });
 
-    await updateUserRole(targetUser!.id, "admin");
+    const result = await updateUserRole(targetUser!.id, "admin");
+    expect(result.ok).toBe(true);
 
     const updatedProfile = await (
       await getTestDb()
@@ -131,9 +132,8 @@ describe("Admin User Management Integration", () => {
     // Mock as Admin
     mockGetUser.mockResolvedValue({ data: { user: adminUser! } });
 
-    await expect(updateUserRole(adminUser!.id, "member")).rejects.toThrow(
-      "Admins cannot demote themselves"
-    );
+    const result = await updateUserRole(adminUser!.id, "member");
+    expect(result).toMatchObject({ ok: false, code: "SELF_DEMOTION" });
 
     const profile = await (
       await getTestDb()
@@ -155,9 +155,8 @@ describe("Admin User Management Integration", () => {
     // Mock as Target User
     mockGetUser.mockResolvedValue({ data: { user: targetUser! } });
 
-    await expect(updateUserRole(adminUser!.id, "member")).rejects.toThrow(
-      "Forbidden: Only admins can perform this action"
-    );
+    const result = await updateUserRole(adminUser!.id, "member");
+    expect(result).toMatchObject({ ok: false, code: "FORBIDDEN" });
   });
 
   describe("inviteUser", () => {
@@ -378,7 +377,7 @@ describe("Admin User Management Integration", () => {
       );
     });
 
-    it("should throw error when resending fails", async () => {
+    it("should return EMAIL_FAILED when resending fails", async () => {
       mockGetUser.mockResolvedValue({ data: { user: adminUser! } });
       vi.mocked(sendInviteEmail).mockResolvedValueOnce({
         success: false,
@@ -396,9 +395,8 @@ describe("Admin User Management Integration", () => {
         })
         .returning();
 
-      await expect(resendInvite(ucUser.id)).rejects.toThrow(
-        "Failed to send invitation email"
-      );
+      const result = await resendInvite(ucUser.id);
+      expect(result).toMatchObject({ ok: false, code: "EMAIL_FAILED" });
     });
   });
 
@@ -453,7 +451,8 @@ describe("Admin User Management Integration", () => {
         })
         .returning();
 
-      await expect(removeInvitedUser(invited.id)).rejects.toThrow(/Forbidden/);
+      const result = await removeInvitedUser(invited.id);
+      expect(result).toMatchObject({ ok: false, code: "FORBIDDEN" });
 
       const dbUser = await (
         await getTestDb()
@@ -463,12 +462,11 @@ describe("Admin User Management Integration", () => {
       expect(dbUser).toBeDefined();
     });
 
-    it("should throw error if invited user not found", async () => {
+    it("should return NOT_FOUND if invited user not found", async () => {
       mockGetUser.mockResolvedValue({ data: { user: getAdminUser() } });
 
-      await expect(removeInvitedUser(randomUUID())).rejects.toThrow(
-        "Invited user not found"
-      );
+      const result = await removeInvitedUser(randomUUID());
+      expect(result).toMatchObject({ ok: false, code: "NOT_FOUND" });
     });
 
     it("should disassociate machine and issue references when removing invited user", async () => {

@@ -13,11 +13,18 @@ import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { sendInviteEmail } from "~/lib/email/invite";
 import { requireSiteUrl } from "~/lib/url";
-import { inviteUserSchema, updateUserRoleSchema } from "./schema";
+import {
+  invitedUserIdSchema,
+  inviteUserSchema,
+  updateUserRoleSchema,
+} from "./schema";
 import { log } from "~/lib/logger";
 import { serverActionError } from "~/lib/observability/report-error";
-import { errorMessage } from "~/lib/errors";
 import type { UserRole } from "~/lib/types";
+import {
+  createProtectedAction,
+  type ProtectedActionResult,
+} from "~/lib/actions";
 import { checkPermission, getAccessLevel } from "~/lib/permissions/helpers";
 import { type Result, ok, err } from "~/lib/result";
 
@@ -170,49 +177,25 @@ async function findAuthUserByEmail(
   throw new Error("Failed to verify email uniqueness against existing users");
 }
 
-async function verifyAdmin(userId: string): Promise<void> {
-  const currentUserProfile = await db.query.userProfiles.findFirst({
-    where: eq(userProfiles.id, userId),
-    columns: { role: true },
-  });
+export type UpdateUserRoleResult = ProtectedActionResult<
+  { userId: string; role: UserRole },
+  "SELF_DEMOTION"
+>;
 
-  if (
-    !checkPermission(
-      "admin.users.roles",
-      getAccessLevel(currentUserProfile?.role)
-    )
-  ) {
-    throw new Error("Forbidden: Only admins can perform this action");
-  }
-}
-
-export async function updateUserRole(
-  userId: string,
-  newRole: UserRole,
-  userType: "active" | "invited" = "active"
-): Promise<void> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    throw new Error("Unauthorized");
-  }
-
-  try {
-    await verifyAdmin(user.id);
-
-    // Validate input
-    const validated = updateUserRoleSchema.parse({ userId, newRole, userType });
-
+const updateUserRoleProtected = createProtectedAction({
+  actionName: "updateUserRole",
+  schema: updateUserRoleSchema,
+  permission: "admin.users.roles",
+  forbiddenMessage: "Only admins can change user roles.",
+  serverErrorMessage: "An unexpected error occurred while updating the role.",
+  handler: async (validated, { user }) => {
     // Constraint: Admin cannot demote themselves
     if (
       validated.userType === "active" &&
       validated.userId === user.id &&
       validated.newRole !== "admin" // permissions-audit-allow: self-demotion invariant
     ) {
-      throw new Error("Admins cannot demote themselves");
+      return err("SELF_DEMOTION", "Admins cannot demote themselves.");
     }
 
     if (validated.userType === "active") {
@@ -228,33 +211,16 @@ export async function updateUserRole(
     }
 
     revalidatePath("/admin/users");
-  } catch (error) {
-    // Allow specific validation/permission errors to pass through
-    if (
-      error instanceof Error &&
-      (error.message === "Unauthorized" ||
-        error.message.startsWith("Forbidden") ||
-        error.message === "Admins cannot demote themselves")
-    ) {
-      throw error;
-    }
+    return ok({ userId: validated.userId, role: validated.newRole });
+  },
+});
 
-    // Validation errors from Zod (if they propagate as Error)
-    if (error instanceof Error && error.constructor.name === "ZodError") {
-      throw error;
-    }
-
-    log.error(
-      {
-        action: "updateUserRole",
-        err: errorMessage(error, "Unknown"),
-      },
-      "Failed to update user role"
-    );
-    throw new Error("An unexpected error occurred while updating user role", {
-      cause: error,
-    });
-  }
+export async function updateUserRole(
+  userId: string,
+  newRole: UserRole,
+  userType: "active" | "invited" = "active"
+): Promise<UpdateUserRoleResult> {
+  return await updateUserRoleProtected({ userId, newRole, userType });
 }
 
 /**
@@ -418,27 +384,25 @@ export async function inviteUser(
   }
 }
 
-export async function removeInvitedUser(
-  userId: string
-): Promise<{ ok: boolean }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+export type RemoveInvitedUserResult = ProtectedActionResult<
+  { userId: string },
+  "NOT_FOUND"
+>;
 
-  if (!user) {
-    throw new Error("Unauthorized");
-  }
-
-  try {
-    await verifyAdmin(user.id);
-
+const removeInvitedUserProtected = createProtectedAction({
+  actionName: "removeInvitedUser",
+  schema: invitedUserIdSchema,
+  permission: "admin.users.roles",
+  forbiddenMessage: "Only admins can remove invitations.",
+  serverErrorMessage:
+    "An unexpected error occurred while removing the invitation.",
+  handler: async ({ userId }) => {
     const invited = await db.query.invitedUsers.findFirst({
       where: eq(invitedUsers.id, userId),
     });
 
     if (!invited) {
-      throw new Error("Invited user not found");
+      return err("NOT_FOUND", "Invited user not found.");
     }
 
     await db.transaction(async (tx) => {
@@ -456,52 +420,35 @@ export async function removeInvitedUser(
     });
 
     revalidatePath("/admin/users");
-    return { ok: true };
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.message === "Unauthorized" ||
-        error.message.startsWith("Forbidden") ||
-        error.message === "Invited user not found")
-    ) {
-      throw error;
-    }
+    return ok({ userId });
+  },
+});
 
-    log.error(
-      {
-        action: "removeInvitedUser",
-        userId,
-        err: errorMessage(error, "Unknown"),
-        stack: error instanceof Error ? error.stack : undefined,
-      },
-      "Remove invited user failed"
-    );
-    throw new Error(
-      "An unexpected error occurred while removing the invited user",
-      { cause: error }
-    );
-  }
+export async function removeInvitedUser(
+  userId: string
+): Promise<RemoveInvitedUserResult> {
+  return await removeInvitedUserProtected({ userId });
 }
 
-export async function resendInvite(userId: string): Promise<{ ok: boolean }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+export type ResendInviteResult = ProtectedActionResult<
+  { userId: string },
+  "NOT_FOUND" | "EMAIL_FAILED"
+>;
 
-  if (!user) {
-    throw new Error("Unauthorized");
-  }
-
-  try {
-    await verifyAdmin(user.id);
-
+const resendInviteProtected = createProtectedAction({
+  actionName: "resendInvite",
+  schema: invitedUserIdSchema,
+  permission: "admin.users.roles",
+  forbiddenMessage: "Only admins can resend invitations.",
+  serverErrorMessage:
+    "An unexpected error occurred while resending the invitation.",
+  handler: async ({ userId }, { user }) => {
     const invited = await db.query.invitedUsers.findFirst({
       where: eq(invitedUsers.id, userId),
     });
 
     if (!invited) {
-      throw new Error("Invited user not found");
+      return err("NOT_FOUND", "Invited user not found.");
     }
 
     // Security: Use configured site URL to prevent Host Header Injection
@@ -528,7 +475,7 @@ export async function resendInvite(userId: string): Promise<{ ok: boolean }> {
         },
         "Failed to resend invitation email"
       );
-      throw new Error("Failed to send invitation email");
+      return err("EMAIL_FAILED", "Failed to send invitation email.");
     }
 
     await db
@@ -537,29 +484,12 @@ export async function resendInvite(userId: string): Promise<{ ok: boolean }> {
       .where(eq(invitedUsers.id, userId));
 
     revalidatePath("/admin/users");
-    return { ok: true };
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.message === "Unauthorized" ||
-        error.message.startsWith("Forbidden") ||
-        error.message === "Invited user not found" ||
-        error.message === "Failed to send invitation email")
-    ) {
-      throw error;
-    }
+    return ok({ userId });
+  },
+});
 
-    log.error(
-      {
-        action: "resendInvite",
-        userId,
-        err: errorMessage(error, "Unknown"),
-        stack: error instanceof Error ? error.stack : undefined,
-      },
-      "Resend invite failed"
-    );
-    throw new Error("An unexpected error occurred while resending the invite", {
-      cause: error,
-    });
-  }
+export async function resendInvite(
+  userId: string
+): Promise<ResendInviteResult> {
+  return await resendInviteProtected({ userId });
 }

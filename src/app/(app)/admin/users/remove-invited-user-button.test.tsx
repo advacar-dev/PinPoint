@@ -44,7 +44,10 @@ describe("RemoveInvitedUserButton", () => {
   });
 
   it("calls removeInvitedUser and shows a success toast when confirmed", async () => {
-    mockRemoveInvitedUser.mockResolvedValueOnce({ ok: true });
+    mockRemoveInvitedUser.mockResolvedValueOnce({
+      ok: true,
+      value: { userId: "inv-1" },
+    });
     const user = userEvent.setup();
     render(<RemoveInvitedUserButton userId="inv-1" userName="Chip S" />);
 
@@ -62,10 +65,12 @@ describe("RemoveInvitedUserButton", () => {
     );
   });
 
-  it("shows an error toast when removeInvitedUser fails", async () => {
-    mockRemoveInvitedUser.mockRejectedValueOnce(
-      new Error("Invited user not found")
-    );
+  it("shows a readable error toast when removeInvitedUser returns an error", async () => {
+    mockRemoveInvitedUser.mockResolvedValueOnce({
+      ok: false,
+      code: "SERVER",
+      message: "An unexpected error occurred while removing the invitation.",
+    });
     const user = userEvent.setup();
     render(<RemoveInvitedUserButton userId="inv-1" userName="Chip S" />);
 
@@ -76,7 +81,9 @@ describe("RemoveInvitedUserButton", () => {
     await user.click(within(dialog).getByRole("button", { name: "Remove" }));
 
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith("Invited user not found");
+      expect(mockToastError).toHaveBeenCalledWith(
+        "The invitation could not be removed. Try again."
+      );
     });
     expect(mockToastSuccess).not.toHaveBeenCalled();
   });

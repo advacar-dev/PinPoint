@@ -3,10 +3,21 @@
 import type * as React from "react";
 import { useTransition } from "react";
 import { Button } from "~/components/ui/button";
-import { errorMessage } from "~/lib/errors";
 import { MailCheck } from "lucide-react";
-import { resendInvite } from "./actions";
+import { resendInvite, type ResendInviteResult } from "./actions";
 import { toast } from "sonner";
+
+const RESEND_ERROR_MESSAGES: Record<
+  Extract<ResendInviteResult, { ok: false }>["code"],
+  string
+> = {
+  UNAUTHORIZED: "Sign in again to resend this invitation.",
+  FORBIDDEN: "Only admins can resend invitations.",
+  VALIDATION: "This invitation could not be identified. Refresh the page.",
+  NOT_FOUND: "This invitation no longer exists. Refresh the page.",
+  EMAIL_FAILED: "The invitation email could not be sent. Try again.",
+  SERVER: "The invitation could not be resent. Try again.",
+};
 
 interface ResendInviteButtonProps {
   userId: string;
@@ -21,12 +32,12 @@ export function ResendInviteButton({
 
   function handleResend(): void {
     startTransition(async () => {
-      try {
-        await resendInvite(userId);
+      const result = await resendInvite(userId);
+      if (result.ok) {
         toast.success("Invitation resent successfully");
-      } catch (error) {
-        toast.error(errorMessage(error, "Failed to resend invitation"));
+        return;
       }
+      toast.error(RESEND_ERROR_MESSAGES[result.code]);
     });
   }
 
