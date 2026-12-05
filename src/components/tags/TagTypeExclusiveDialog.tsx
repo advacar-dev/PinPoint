@@ -32,8 +32,8 @@ interface TagTypeExclusiveDialogProps {
 }
 
 /**
- * Confirm making a tag type one per machine, or allowing more than one (spec
- * 11.7). Making it one per machine is blocked while any machine holds more
+ * Confirm making a tag type single choice or multiple choice (spec 11.7).
+ * Making it single choice is blocked while any machine holds more
  * than one of its tags: the dialog then lists them and offers only Close.
  */
 export function TagTypeExclusiveDialog({
@@ -94,8 +94,8 @@ export function TagTypeExclusiveDialog({
         <AlertDialogHeader className="place-items-start text-left">
           <AlertDialogTitle>
             {making
-              ? `Make ${name} one per machine?`
-              : `Allow more than one ${name} tag per machine?`}
+              ? `Make ${name} single choice?`
+              : `Make ${name} multiple choice?`}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {making
@@ -121,7 +121,7 @@ export function TagTypeExclusiveDialog({
           </AlertDialogCancel>
           {blocked ? null : (
             <Button type="button" onClick={confirm} loading={pending}>
-              {making ? "Make one per machine" : "Allow more than one"}
+              {making ? "Make single choice" : "Make multiple choice"}
             </Button>
           )}
         </AlertDialogFooter>

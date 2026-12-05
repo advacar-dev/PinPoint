@@ -35,7 +35,7 @@ interface PickerMachine {
 export interface TagMachinesEditor {
   tagId: string;
   tagName: string;
-  /** "Location · One per machine", or null for a tag with no tag type. */
+  /** "Location · Single choice", or null for a tag with no tag type. */
   context: string | null;
   allMachines: PickerMachine[];
   currentIds: string[];

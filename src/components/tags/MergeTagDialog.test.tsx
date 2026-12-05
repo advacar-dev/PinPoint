@@ -95,7 +95,11 @@ describe("MergeTagDialog", () => {
       within(dialog)
         .getAllByRole("group")
         .map((group) => group.getAttribute("label"))
-    ).toEqual(["Features", "Location · one per machine", "Other tags"]);
+    ).toEqual([
+      "Features · Multiple choice",
+      "Location · Single choice",
+      "Other tags",
+    ]);
     expect(
       within(dialog).getByRole("option", { name: "Shaker motor · 1 machine" })
     ).toBeInTheDocument();

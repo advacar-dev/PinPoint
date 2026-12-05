@@ -6,6 +6,7 @@ import { Trophy } from "lucide-react";
 
 import { Breadcrumb } from "~/components/layout/Breadcrumb";
 import { PageContainer } from "~/components/layout/PageContainer";
+import { PageHeader } from "~/components/layout/PageHeader";
 import { SettingsTagPageActions } from "~/components/settings-tags/SettingsTagPageActions";
 import { Badge } from "~/components/ui/badge";
 import { getViewer } from "~/lib/auth/viewer";
@@ -89,24 +90,20 @@ export default async function SettingsTagPage({
       <div className="space-y-5">
         <div className="space-y-1">
           <Breadcrumb section="settingsTags" />
-          <div className="flex items-end gap-3 border-b border-outline-variant pb-3">
-            <div className="flex min-w-0 flex-col gap-1">
-              <h1 className="text-balance text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">
-                {tag.name}
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                Settings tag · {setsOnMachinesPhrase(setCount, machineCount)}
-              </p>
-            </div>
-            <SettingsTagPageActions
-              printHref={settingsTagPrintHref(tag.slug, tag.machines)}
-              manage={
-                canManage
-                  ? { tagId: tag.id, name: tag.name, setCount, machineCount }
-                  : null
-              }
-            />
-          </div>
+          <PageHeader
+            title={tag.name}
+            subtitle={setsOnMachinesPhrase(setCount, machineCount)}
+            pageActions={
+              <SettingsTagPageActions
+                printHref={settingsTagPrintHref(tag.slug, tag.machines)}
+                manage={
+                  canManage
+                    ? { tagId: tag.id, name: tag.name, setCount, machineCount }
+                    : null
+                }
+              />
+            }
+          />
         </div>
 
         {tag.machines.length === 0 ? (
