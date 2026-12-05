@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Bazzite control service: live usage page and the game-mode switch (PP-4k0).
 
 Runs on Bazzite as froeht (systemd user unit ci-control.service) and listens
