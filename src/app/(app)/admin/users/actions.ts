@@ -8,6 +8,7 @@ import {
   invitedUsers,
   machines,
   issues,
+  timelineEventPeople,
 } from "~/server/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -415,6 +416,15 @@ const removeInvitedUserProtected = createProtectedAction({
         .update(issues)
         .set({ invitedReportedBy: null })
         .where(eq(issues.invitedReportedBy, userId));
+
+      // timeline_event_people.invited_id is ON DELETE RESTRICT (PP-tv9l), so
+      // the delete below fails unless these references are cleared first. The
+      // timeline rows stay; with both ids null the resolver renders the person
+      // as "Former user".
+      await tx
+        .update(timelineEventPeople)
+        .set({ invitedId: null })
+        .where(eq(timelineEventPeople.invitedId, userId));
 
       await tx.delete(invitedUsers).where(eq(invitedUsers.id, userId));
     });

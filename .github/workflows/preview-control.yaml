@@ -204,7 +204,7 @@ jobs:
           GIT_BRANCH: ${{ steps.pr.outputs.head_ref }}
         run: |
           existing="$(bash scripts/workflow/preview/sticky-comment.sh find "$PR_NUMBER")"
-          if ! printf '%s' "$existing" | grep -q 'Expires:'; then
+          if ! grep -q 'Expires:' <<<"$existing"; then
             bash scripts/workflow/preview/preview-status.sh none \
               | bash scripts/workflow/preview/sticky-comment.sh upsert "$PR_NUMBER" -
             exit 0
