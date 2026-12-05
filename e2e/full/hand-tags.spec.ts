@@ -364,7 +364,7 @@ test.describe("Tag type changes", () => {
       await assertNoA11yViolations(page);
 
       await page.setViewportSize({ width: 1024, height: 768 });
-      await select.selectOption({ label: toType });
+      await select.selectOption({ label: `${toType} · Multiple choice` });
       await dialog.getByRole("button", { name: "Move tag" }).click();
 
       // --- Lands on the new address and updates the breadcrumb ------------
