@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "PinPoint compatibility contract for bd (Beads CLI) and Dolt database engine, plus the GitHub CLI pin the cloud setup script installs",
-  "bd": "1.3.0",
-  "dolt": "2.3.5",
-  "gh": "2.102.0",
+  "bd": "1.3.4",
+  "dolt": "2.7.9",
+  "gh": "2.105.0",
   "cloudAssets": {
     "linux-amd64": {
-      "bdSha256": "2f92b904ecf35b607e44dc5c39229173af69c54f1183e8d709f1773540cdcf3b",
-      "doltSha256": "c49d4c3e004cf1581ba0d4a00c5023a26f84eb2ec15d5fe876eed36d5343f463",
-      "ghSha256": "bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386"
+      "bdSha256": "175c26904bde3ff9168d2282ff6b56f17b17f60c22fa5acb3dacc9fb3465303a",
+      "doltSha256": "f0967dfa540c029ccb0d38adc8f27ef2048abd8e33576c1ab8ea57961f57e08f",
+      "ghSha256": "79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f"
     }
   }
 }

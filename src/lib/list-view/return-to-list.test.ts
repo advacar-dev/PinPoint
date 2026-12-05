@@ -32,13 +32,19 @@ describe("return to a list (list-views §11)", () => {
   });
 
   it("falls back to the plain list when storage is unavailable", () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
+    const getItem = vi
+      .spyOn(window.Storage.prototype, "getItem")
+      .mockImplementation(() => {
+        throw new Error("blocked");
+      });
+    const setItem = vi
+      .spyOn(window.Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("blocked");
+      });
     expect(() => rememberListUrl("/m", "/m?q=x")).not.toThrow();
     expect(readListUrl("/m")).toBeNull();
+    expect(setItem).toHaveBeenCalled();
+    expect(getItem).toHaveBeenCalled();
   });
 });

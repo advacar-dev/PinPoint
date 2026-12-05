@@ -114,10 +114,10 @@ test.describe("Admin integrations page (member)", () => {
     expect(res.status()).toBe(200);
     const html = await res.text();
     expect(html).toContain("Access Denied");
-    // Rendered SSR HTML must show Forbidden, not the integrations card DOM.
-    // TODO(PP-gun8n): tighten to `!html.includes("discord-integration-card")`
-    // once AdminIntegrationsPage adds a page-level permission guard so Next.js
-    // parallel layout/page execution stops serializing its RSC Flight payload.
-    expect(html).not.toContain('data-testid="discord-integration-card"');
+    // Neither the SSR DOM nor the serialized RSC Flight payload may contain
+    // admin integration cards or stored integration settings (PP-gun8n).
+    expect(html).not.toContain("discord-integration-card");
+    expect(html).not.toContain("pinballmap-integration-card");
+    expect(html).not.toContain("26454");
   });
 });

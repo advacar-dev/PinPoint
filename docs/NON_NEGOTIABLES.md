@@ -171,8 +171,8 @@
 
 - **Severity:** Critical
 - **Why:** Prevent unauthorized access and data disclosure
-- **Do:** Verify authentication and enforce applicable authorization checks (via `checkPermission()` or domain resource predicates in `src/lib/permissions/`) in protected Server Actions, Route Handlers, and Server Components / page loaders
-- **Don't:** Skip auth or permission checks in protected routes or restricted server-rendered loaders
+- **Do:** Verify authentication and enforce applicable authorization checks (via `checkPermission()` or domain resource predicates in `src/lib/permissions/`) in protected Server Actions, Route Handlers, and Server Components / page loaders — including every `page.tsx` under an auth/permission-gating `layout.tsx`, because Next.js App Router executes layouts and pages in parallel
+- **Don't:** Skip auth or permission checks in protected routes or restricted server-rendered loaders, or rely on a parent `layout.tsx` returning `<Forbidden />` / calling `redirect()` to stop child `page.tsx` loaders from running and serializing their RSC Flight payload (PP-gun8n; enforced by `pnpm run audit:layout-pages`)
 
 **CORE-SEC-002:** Validate all inputs
 

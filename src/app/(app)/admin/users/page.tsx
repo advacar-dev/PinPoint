@@ -1,7 +1,11 @@
+import { redirect } from "next/navigation";
 import { getViewer } from "~/lib/auth/viewer";
 import type React from "react";
+import { Forbidden } from "~/components/errors/Forbidden";
 import { PageContainer } from "~/components/layout/PageContainer";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { checkPermission, getAccessLevel } from "~/lib/permissions/helpers";
+import { getLoginUrl } from "~/lib/url";
 import { InviteUserButton } from "./invite-user-button";
 import {
   Table,
@@ -95,10 +99,18 @@ function UserRow({
 }
 
 export default async function AdminUsersPage(): Promise<React.JSX.Element> {
-  const { userId } = await getViewer();
+  const { userId, role } = await getViewer();
 
+  // Next.js executes layout.tsx and page.tsx in parallel, so returning
+  // <Forbidden /> in AdminLayout does not prevent this page from running
+  // getUnifiedUsers({ includeEmails: true }) and leaking user emails in the
+  // RSC Flight payload (PP-gun8n, CORE-SEC-001, CORE-SEC-007).
   if (!userId) {
-    return <></>; // Layout handles redirect
+    redirect(getLoginUrl("/admin/users"));
+  }
+
+  if (!checkPermission("admin.access", getAccessLevel(role))) {
+    return <Forbidden role={role} />;
   }
 
   // Fetch all users (active and invited)
