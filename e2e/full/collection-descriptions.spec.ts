@@ -3,7 +3,8 @@
  *
  * Real-browser TipTap editor & CSS `line-clamp` / `ClampedDescription` overflow
  * journey (collections-and-tags 2.8, 4.7, 4.12): writes a long description in
- * the Edit dialog, verifies real-browser clamping ("Show more" -> "Show less")
+ * the Edit dialog, verifies real-browser clamping ("Show more" -> "Show less",
+ * and where Show more sits at the end of the last shown line)
  * and cross-tab visibility, and clears it.
  *
  * Validation, normalization, permissions, empty-description omission, and View
@@ -62,16 +63,41 @@ test.describe("Collection descriptions (PP-wqit.11)", () => {
     await expect(description).toContainText("tournament-ready");
     const showMore = description.getByRole("button", { name: "Show more" });
     await expect(showMore).toBeVisible();
+    // A line cut partway leads with "…" (4.12).
+    await expect(showMore).toHaveText("… Show more");
     await showMore.click();
-    await expect(
-      description.getByRole("button", { name: "Show less" })
-    ).toHaveAttribute("aria-expanded", "true");
+    const showLess = description.getByRole("button", { name: "Show less" });
+    await expect(showLess).toHaveAttribute("aria-expanded", "true");
+    await showLess.click();
+
+    // Short paragraphs: the last shown line ends its paragraph, so Show more
+    // follows that paragraph's text with no "…" (4.12).
+    await clickPageAction(page, "Edit collection…");
+    const paragraphs = dialog.getByRole("textbox", { name: "Description" });
+    await paragraphs.click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type(
+      "First line.\nSecond line.\nThird line.\nFourth line, hidden."
+    );
+    await dialog.getByTestId("collection-save").click();
+    await expect(dialog).toBeHidden();
+    const shortMore = description.getByRole("button", { name: "Show more" });
+    await expect(shortMore).toHaveText("Show more");
+    const thirdLineEnd = await description
+      .getByText("Third line.")
+      .evaluate((p) => {
+        const range = document.createRange();
+        range.selectNodeContents(p);
+        return range.getBoundingClientRect().right;
+      });
+    const shortMoreBox = await shortMore.boundingBox();
+    expect(shortMoreBox?.x).toBeCloseTo(thirdLineEnd, -1);
 
     // Shown across tabs, not just Overview.
     await page.getByTestId("collection-tab-issues").click();
     await expect(page).toHaveURL(/\/issues$/);
     await expect(page.getByTestId("collection-description")).toContainText(
-      "tournament-ready"
+      "Third line."
     );
 
     // Clearing the description removes it.
