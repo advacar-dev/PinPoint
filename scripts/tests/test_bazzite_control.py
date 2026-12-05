@@ -331,3 +331,16 @@ def test_a_switch_off_during_a_tick_is_not_undone(box, monkeypatch):
     monkeypatch.setattr(control, "game_mode", game_mode_then_switched_off)
     control.game_tick(None, 1010.0)
     assert not control.FLAG.exists()
+
+
+def test_a_tail_read_drops_the_fragment_it_starts_in(monkeypatch, tmp_path):
+    usage = tmp_path / "usage.csv"
+    now = control.time.time()
+    stamp = control.time.strftime("%Y-%m-%dT%H:%M:%S-0600", control.time.localtime(now))
+    usage.write_text(control.HEADER + _row(stamp, 11) * 50 + _row(stamp, 22))
+    monkeypatch.setattr(control, "USAGE", usage)
+    # Read only the last row and a bit: the read starts inside the row before it.
+    monkeypatch.setattr(control, "ROW_BYTES", len(_row(stamp, 22)) + 5)
+    monkeypatch.setattr(control, "SAMPLE_EVERY", 3600)
+    rows = control.usage_since(1).splitlines()[1:]
+    assert rows == [_row(stamp, 22).rstrip("\n")]

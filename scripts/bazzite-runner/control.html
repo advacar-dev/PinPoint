@@ -322,10 +322,10 @@ function drawAll() {
 $('window').addEventListener('change', loadUsage);
 let lastW = 0;
 new ResizeObserver(() => { const w = document.body.clientWidth; if (w !== lastW) { lastW = w; if (rows.length) drawAll(); } }).observe(document.body);
-loadState(); loadUsage(); lastUsage = Date.now();
+let lastUsage = Date.now();
+loadState(); loadUsage();
 setInterval(loadState, 5000);
 // Short windows refresh every 10 s; long ones change little between samples.
-let lastUsage = 0;
 setInterval(() => {
   const hours = +$('window').value;
   const every = hours <= 1 ? 10000 : hours <= 24 ? 60000 : 300000;

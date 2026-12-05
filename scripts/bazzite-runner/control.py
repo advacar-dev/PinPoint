@@ -477,8 +477,11 @@ def usage_since(hours: float) -> str:
     try:
         with USAGE.open("rb") as f:
             f.seek(0, os.SEEK_END)
-            f.seek(max(0, f.tell() - want))
+            start = max(0, f.tell() - want)
+            f.seek(start)
             lines = f.read().decode("utf-8", "replace").splitlines(keepends=True)
+        if start > 0:
+            lines = lines[1:]  # the read began mid-row; drop the fragment
     except OSError:
         return HEADER
     width = HEADER.count(",") + 1
