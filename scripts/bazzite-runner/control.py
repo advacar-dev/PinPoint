@@ -5,14 +5,16 @@ only on Bazzite's Tailscale address. Three loops share one process:
 
 - sampler: every 10 s, CPU and memory split by cgroup into the CI runner,
   crabbox (rootless Docker and its SSH sessions), desktop and other.
-- game watcher: reads Steam's gameprocess_log.txt and switches game mode on when
-  a game starts.
-- HTTP: the page, the usage CSV, the state, and the switch.
+- game watcher: reads Steam's gameprocess_log.txt, switches game mode on when a
+  game starts and off after a spell with none, and finishes a wind-down.
+- HTTP: the page, the usage CSV, the state, the switch and the ignore list.
 
-Game mode on stops the CI runner (both leases withdrawn at once, so new runs go
-to GitHub) and rootless Docker (crabbox's Supabase stacks and any remote dev
-stacks), and writes a flag file that crabbox-slot and ci-runner check before
-they touch Bazzite. Game mode off starts them again.
+Switching game mode on starts a wind-down: Bazzite takes no new work at once
+(both CI leases withdrawn, so new runs go to GitHub; crabbox-slot and ci-runner
+refuse, since they check the flag file), work already running gets until the
+deadline, and then the CI runner and rootless Docker (crabbox's Supabase stacks
+and any remote dev stacks) are stopped. "End everything now" skips the wait.
+Switching it off starts them again.
 """
 
 from __future__ import annotations
@@ -29,23 +31,23 @@ from pathlib import Path
 
 HOME = Path.home()
 STATE = Path(os.environ.get("CI_CONTROL_STATE", HOME / ".local/state/bazzite-ci"))
-FLAG = STATE / "game-mode"  # JSON {since, reason}; present = game mode on
-OVERRIDE = STATE / "game-override"  # turned off by hand while a game ran
+# Present while game mode is on: JSON {since, reason, deadline, stopped}.
+FLAG = STATE / "game-mode"
+OVERRIDE = STATE / "game-override"  # switched off by hand while a game ran
+IGNORED = STATE / "ignored-apps.json"  # Steam apps that are not games (Discord)
 USAGE = STATE / "usage.csv"
 HERE = Path(__file__).resolve().parent
 PAGE = HERE / "control.html"
 PORT = int(os.environ.get("CI_CONTROL_PORT", "8099"))
-STEAM_LOG = Path(
-    os.environ.get(
-        "CI_CONTROL_STEAM_LOG", HOME / ".local/share/Steam/logs/gameprocess_log.txt"
-    )
-)
-# What game mode does to CI that is mid-run: "drain" lets the runs already
-# there finish (about 6 minutes at most); "stop" cancels them at once.
-CI_ON_GAME = os.environ.get("CI_CONTROL_CI_ON_GAME", "drain")
+STEAM = Path(os.environ.get("CI_CONTROL_STEAM", HOME / ".local/share/Steam"))
+STEAM_LOG = STEAM / "logs/gameprocess_log.txt"
+WIND_DOWN_MIN = float(os.environ.get("CI_CONTROL_WIND_DOWN_MIN", "5"))
 # Minutes with no game running before game mode switches itself off; 0 = never.
-AUTO_OFF_MIN = float(os.environ.get("CI_CONTROL_AUTO_OFF_MIN", "0"))
+AUTO_OFF_MIN = float(os.environ.get("CI_CONTROL_AUTO_OFF_MIN", "15"))
 DRAIN_FLAG = Path(os.environ.get("GH_RUNNER_APP_DIR", "/etc/ghrunner/app")) / "drain"
+CG = Path("/sys/fs/cgroup")
+USER_SLICE = CG / "user.slice/user-1000.slice"
+MGR = USER_SLICE / "user@1000.service"
 KEEP_DAYS = 7
 SAMPLE_EVERY = 10
 HEADER = (
@@ -68,41 +70,85 @@ GONE = re.compile(r"AppID (\d+) no longer tracking PID (\d+)")
 REMOVED = re.compile(r"Remove (\d+) from running list")
 
 
-def tracked_games(lines, alive=lambda pid: Path(f"/proc/{pid}").exists()) -> set[str]:
-    """AppIDs Steam is tracking a live process for, from gameprocess_log lines.
+def pid_alive(pid: str) -> bool:
+    return Path(f"/proc/{pid}").exists()
 
-    Steam logs each process it adds to a game and each one it stops tracking,
-    then "Remove <appid> from running list" when the game ends. A crash or a
-    reboot can leave adds with no remove, so a game counts only while one of
+
+def tracked_apps(lines, alive=pid_alive) -> dict[str, list[str]]:
+    """AppID -> live tracked PIDs, from gameprocess_log lines.
+
+    Steam logs each process it adds to an app and each one it stops tracking,
+    then "Remove <appid> from running list" when the app ends. A crash or a
+    reboot can leave adds with no remove, so an app counts only while one of
     its tracked PIDs still exists.
     """
-    pids: dict[str, set[str]] = {}
+    pids: dict[str, list[str]] = {}
     for line in lines:
         if m := ADD.search(line):
-            pids.setdefault(m[1], set()).add(m[2])
+            pids.setdefault(m[1], []).append(m[2])
         elif m := GONE.search(line):
-            pids.get(m[1], set()).discard(m[2])
+            if m[2] in pids.get(m[1], []):
+                pids[m[1]].remove(m[2])
         elif m := REMOVED.search(line):
             pids.pop(m[1], None)
-    return {app for app, ps in pids.items() if any(alive(p) for p in ps)}
+    return {
+        app: live for app, ps in pids.items() if (live := [p for p in ps if alive(p)])
+    }
 
 
-def running_games() -> set[str]:
+def running_apps() -> dict[str, list[str]]:
     try:
         with STEAM_LOG.open("rb") as f:
             f.seek(0, os.SEEK_END)
             f.seek(max(0, f.tell() - 256 * 1024))
             text = f.read().decode("utf-8", "replace")
     except OSError:
+        return {}
+    return tracked_apps(text.splitlines())
+
+
+def ignored() -> set[str]:
+    try:
+        return set(json.loads(IGNORED.read_text()))
+    except (OSError, ValueError):
         return set()
-    return tracked_games(text.splitlines())
+
+
+def set_ignored(app: str, ignore: bool) -> None:
+    apps = ignored()
+    apps = apps | {app} if ignore else apps - {app}
+    IGNORED.write_text(json.dumps(sorted(apps)))
+
+
+def running_games() -> set[str]:
+    """Running Steam apps that count as games: everything not on the ignore list."""
+    return set(running_apps()) - ignored()
+
+
+def app_name(app: str, pids: list[str]) -> str:
+    """A Steam game's name from its manifest; a non-Steam app's (Discord added
+    to Steam) from one of its processes."""
+    try:
+        text = (STEAM / f"steamapps/appmanifest_{app}.acf").read_text(errors="replace")
+        if m := re.search(r'"name"\s+"([^"]+)"', text):
+            return m[1]
+    except OSError:
+        pass
+    for pid in pids:
+        try:
+            exe = Path(f"/proc/{pid}/exe").resolve().name
+            if exe and exe not in {"reaper", "pressure-vessel-wrap", "bash", "sh"}:
+                return exe
+        except OSError:
+            continue
+    return f"App {app}"
 
 
 # --- Actions ------------------------------------------------------------------
 
 
 def sh(*cmd: str) -> bool:
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=200)
     if r.returncode:
         log(f"{' '.join(cmd)}: exit {r.returncode}: {r.stderr.strip()[:200]}")
     return r.returncode == 0
@@ -113,6 +159,11 @@ def unit_active(unit: str, user: bool = False) -> bool:
     return subprocess.run(cmd, timeout=10).returncode == 0
 
 
+def crabbox_busy() -> bool:
+    """A crabbox job is running: it works in Tailscale SSH sessions (session-c*)."""
+    return any(USER_SLICE.glob("session-c*.scope"))
+
+
 def game_mode() -> dict | None:
     try:
         return json.loads(FLAG.read_text())
@@ -120,66 +171,115 @@ def game_mode() -> dict | None:
         return None
 
 
-def set_game_mode(on: bool, reason: str) -> None:
-    """Switch game mode. The flag is written first and removed last, so crabbox
-    and ci-runner refuse for the whole of a change."""
+def write_flag(gm: dict) -> None:
+    tmp = FLAG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(gm))
+    tmp.replace(FLAG)
+
+
+def start_game_mode(reason: str, now: float, at_once: bool = False) -> None:
+    """Take no new work at once; stop what is running at the deadline, or now."""
     with mode_lock:
-        if on:
-            if not game_mode():
-                FLAG.write_text(json.dumps({"since": time.time(), "reason": reason}))
-            log(f"game mode on ({reason})")
-            if CI_ON_GAME == "stop":
-                sh("systemctl", "stop", "gh-runner.service")
-            elif unit_active("gh-runner.service"):
-                # The supervisor withdraws both leases on its next poll, lets
-                # the runs already here finish, then exits.
+        gm = game_mode()
+        if not gm:
+            gm = {
+                "since": now,
+                "reason": reason,
+                "deadline": now + WIND_DOWN_MIN * 60,
+                "stopped": False,
+            }
+            write_flag(gm)  # crabbox-slot and ci-runner refuse from here on
+            log(
+                f"game mode on ({reason}); winding down until {time.strftime('%H:%M', time.localtime(gm['deadline']))}"
+            )
+            if unit_active("gh-runner.service"):
+                # The supervisor withdraws both leases on its next poll and lets
+                # the runs already here go on; it exits once they finish.
                 try:
                     DRAIN_FLAG.touch()
                 except OSError as err:
-                    log(f"drain flag: {err}; stopping the runner instead")
-                    sh("systemctl", "stop", "gh-runner.service")
-            sh("systemctl", "--user", "stop", "docker.service")
+                    log(f"drain flag: {err}")
+        if at_once and not gm["stopped"]:
+            gm["deadline"] = now
+            write_flag(gm)
+    finish_wind_down(now)
+
+
+def finish_wind_down(now: float) -> None:
+    """Stop the runner and Docker once nothing is left or the deadline passed."""
+    with mode_lock:
+        gm = game_mode()
+        if not gm or gm["stopped"]:
+            return
+        late = now >= gm["deadline"]
+        runner_up = unit_active("gh-runner.service")
+        if runner_up and late:
+            # The supervisor cancels what is left; PR runs are re-run on
+            # GitHub-hosted runners, and a merge-queue PR leaves the queue.
+            sh("systemctl", "stop", "gh-runner.service")
+            runner_up = False
+        if late or not crabbox_busy():
+            if unit_active("docker.service", user=True):
+                sh("systemctl", "--user", "stop", "docker.service")
+            docker_up = False
         else:
-            log(f"game mode off ({reason})")
-            sh("systemctl", "--user", "start", "docker.service")
-            # A supervisor still draining from game mode stops draining when the
-            # flag goes, and reopens its leases on the next poll.
-            DRAIN_FLAG.unlink(missing_ok=True)
-            if not unit_active("gh-runner.service"):
-                sh("systemctl", "start", "gh-runner.service")
-            FLAG.unlink(missing_ok=True)
+            docker_up = True
+        if not runner_up and not docker_up:
+            gm["stopped"] = True
+            write_flag(gm)
+            log("game mode: everything stopped")
+
+
+def end_game_mode(reason: str) -> None:
+    with mode_lock:
+        log(f"game mode off ({reason})")
+        sh("systemctl", "--user", "start", "docker.service")
+        # A supervisor still draining stops draining when the flag goes, and
+        # reopens its leases on its next poll.
+        DRAIN_FLAG.unlink(missing_ok=True)
+        if not unit_active("gh-runner.service"):
+            sh("systemctl", "start", "gh-runner.service")
+        FLAG.unlink(missing_ok=True)
 
 
 def state() -> dict:
-    gm = game_mode()
-    games = sorted(running_games())
+    apps = running_apps()
+    skip = ignored()
     return {
-        "game_mode": gm,
-        "games": games,
+        "game_mode": game_mode(),
+        "apps": [
+            {"id": a, "name": app_name(a, p), "ignored": a in skip}
+            for a, p in sorted(apps.items())
+        ],
         "runner": {
             "active": unit_active("gh-runner.service"),
             "draining": DRAIN_FLAG.exists(),
         },
         "docker": {"active": unit_active("docker.service", user=True)},
-        "ci_on_game": CI_ON_GAME,
+        "crabbox_busy": crabbox_busy(),
+        "wind_down_min": WIND_DOWN_MIN,
         "auto_off_min": AUTO_OFF_MIN,
         "now": time.time(),
     }
 
 
 def game_tick(idle_since: float | None, now: float) -> float | None:
-    """One look at Steam. Returns when the machine went idle (no game), or None."""
+    """One look at Steam and the wind-down. Returns when the last game ended."""
+    finish_wind_down(now)
     games = running_games()
     if games:
         if not OVERRIDE.exists() and not game_mode():
-            set_game_mode(True, f"Steam game {', '.join(sorted(games))}")
+            names = ", ".join(
+                app_name(a, running_apps().get(a, [])) for a in sorted(games)
+            )
+            start_game_mode(names, now)
         return None
-    OVERRIDE.unlink(missing_ok=True)  # the game it was turned off for has ended
+    OVERRIDE.unlink(missing_ok=True)  # the game it was switched off for has ended
     if not game_mode() or AUTO_OFF_MIN <= 0:
         return None
     idle_since = idle_since or now
     if now - idle_since >= AUTO_OFF_MIN * 60:
-        set_game_mode(False, f"no game for {AUTO_OFF_MIN:g} min")
+        end_game_mode(f"no game for {AUTO_OFF_MIN:g} min")
         return None
     return idle_since
 
@@ -196,9 +296,6 @@ def watch_games() -> None:
 
 # --- Sampler ------------------------------------------------------------------
 
-CG = Path("/sys/fs/cgroup")
-USER_SLICE = CG / "user.slice/user-1000.slice"
-MGR = USER_SLICE / "user@1000.service"
 NCPU = os.cpu_count() or 1
 
 
@@ -375,22 +472,46 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, b"not found", "text/plain")
 
     def do_POST(self):
+        """POST /api/game-mode {"on": bool, "now"?: bool} switches game mode;
+        "now" skips the wind-down. POST /api/ignore {"app": id, "ignore": bool}
+        marks a Steam app as not a game."""
         if why := request_ok("POST", self.headers, self.hosts):
             return self.send(403, why.encode(), "text/plain")
-        if self.path != "/api/game-mode":
-            return self.send(404, b"not found", "text/plain")
         try:
             body = json.loads(
                 self.rfile.read(int(self.headers.get("Content-Length", 0)))
             )
-            on = body["on"]
-        except (ValueError, KeyError, TypeError):
-            return self.send(400, b'expected {"on": true|false}', "text/plain")
-        if on is not True and on is not False:
-            return self.send(400, b'expected {"on": true|false}', "text/plain")
-        if not on and running_games():
-            OVERRIDE.touch()  # don't switch straight back on for this game
-        set_game_mode(on, "switched on the page" if on else "switched off on the page")
+        except ValueError:
+            return self.send(400, b"expected JSON", "text/plain")
+        if not isinstance(body, dict):
+            return self.send(400, b"expected a JSON object", "text/plain")
+        if self.path == "/api/game-mode":
+            on, now = body.get("on"), body.get("now", False)
+            if not isinstance(on, bool) or not isinstance(now, bool):
+                return self.send(
+                    400,
+                    b'expected {"on": true|false, "now"?: true|false}',
+                    "text/plain",
+                )
+            if on:
+                start_game_mode("switched on by hand", time.time(), at_once=now)
+            else:
+                if running_games():
+                    OVERRIDE.touch()  # don't switch straight back on for this game
+                end_game_mode("switched off by hand")
+        elif self.path == "/api/ignore":
+            app, ignore = body.get("app"), body.get("ignore")
+            if not (
+                isinstance(app, str) and app.isdigit() and isinstance(ignore, bool)
+            ):
+                return self.send(
+                    400,
+                    b'expected {"app": "<digits>", "ignore": true|false}',
+                    "text/plain",
+                )
+            set_ignored(app, ignore)
+        else:
+            return self.send(404, b"not found", "text/plain")
         self.send(200, json.dumps(state()).encode(), "application/json")
 
 
@@ -418,7 +539,7 @@ def main() -> int:
     threading.Thread(target=watch_games, daemon=True).start()
     server = ThreadingHTTPServer((ip, PORT), Handler)
     log(
-        f"serving http://{names[0] if names else ip}:{PORT} (bound to {ip}); CI on game: {CI_ON_GAME}, auto-off: {AUTO_OFF_MIN:g} min"
+        f"serving http://{names[0] if names else ip}:{PORT} (bound to {ip}); wind-down: {WIND_DOWN_MIN:g} min, auto-off: {AUTO_OFF_MIN:g} min"
     )
     server.serve_forever()
     return 0

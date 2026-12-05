@@ -50,6 +50,13 @@
   .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.15); font-variant-numeric: tabular-nums; }
   .note { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
   .err { color: var(--warn); }
+  .now { font: inherit; font-weight: 600; color: #fff; background: var(--warn); border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  .now:disabled { opacity: .5; cursor: wait; }
+  .controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .apps { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .apps li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .apps .ign { color: var(--muted); text-decoration: line-through; }
+  .link { font: inherit; font-size: 13px; color: var(--runner); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -61,7 +68,10 @@
       <h2>Game mode</h2>
       <p id="mode-text">Loading…</p>
     </div>
-    <button class="switch" id="switch" role="switch" aria-checked="false" aria-label="Game mode" disabled></button>
+    <div class="controls">
+      <button class="now" id="now" hidden>End everything now</button>
+      <button class="switch" id="switch" role="switch" aria-checked="false" aria-label="Game mode" disabled></button>
+    </div>
   </section>
 
   <section class="card status">
@@ -69,6 +79,12 @@
     <div><div class="label">Crabbox and Docker</div><div class="value" id="s-docker">—</div></div>
     <div><div class="label">Steam game</div><div class="value" id="s-game">—</div></div>
     <div><div class="label">CI VMs running</div><div class="value" id="s-vms">—</div></div>
+  </section>
+
+  <section class="card" id="apps-card" hidden>
+    <h2 style="font-size:16px;margin:0">Running through Steam</h2>
+    <p class="note">Anything Steam launches switches game mode on. Mark apps that aren't games, like Discord.</p>
+    <ul class="apps" id="apps"></ul>
   </section>
 
   <section class="card">
@@ -118,14 +134,56 @@ function renderState() {
   const sw = $('switch');
   sw.setAttribute('aria-checked', gm ? 'true' : 'false');
   sw.disabled = busy;
-  $('mode-text').textContent = gm
-    ? `On since ${ago(st.now - gm.since)} (${gm.reason}). CI goes to GitHub; crabbox is paused.`
-    : 'Off. Bazzite takes merge-queue CI and crabbox jobs.';
+  const winding = gm && !gm.stopped;
+  $('now').hidden = !winding;
+  $('now').disabled = busy;
+  if (!gm) {
+    $('mode-text').textContent = 'Off. Bazzite takes merge-queue CI and crabbox jobs.';
+  } else if (winding) {
+    const left = Math.max(0, Math.ceil((gm.deadline - st.now) / 60));
+    $('mode-text').textContent = `Winding down (${gm.reason}): no new CI or crabbox jobs; what is running stops in ${left} min at most.`;
+  } else {
+    const auto = st.auto_off_min > 0 ? ` Switches off ${st.auto_off_min} min after the last game ends.` : '';
+    $('mode-text').textContent = `On since ${ago(st.now - gm.since)} (${gm.reason}). CI goes to GitHub; crabbox and Docker are stopped.${auto}`;
+  }
   const r = st.runner;
   const runnerText = r.active ? (r.draining ? 'Finishing its last run' : 'Taking CI') : 'Off';
   $('s-runner').replaceChildren(dot(r.active ? (r.draining ? 'warn' : 'on') : ''), runnerText);
-  $('s-docker').replaceChildren(dot(st.docker.active ? 'on' : ''), st.docker.active ? 'Running' : 'Stopped');
-  $('s-game').replaceChildren(dot(st.games.length ? 'on' : ''), st.games.length ? `App ${st.games.join(', ')}` : 'None');
+  const dockerText = st.docker.active ? (st.crabbox_busy ? 'Running a job' : 'Running') : 'Stopped';
+  $('s-docker').replaceChildren(dot(st.docker.active ? 'on' : ''), dockerText);
+  const games = st.apps.filter((a) => !a.ignored);
+  $('s-game').replaceChildren(dot(games.length ? 'on' : ''), games.length ? games.map((a) => a.name).join(', ') : 'None');
+  $('apps-card').hidden = !st.apps.length;
+  $('apps').replaceChildren(...st.apps.map((a) => {
+    const li = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = a.name;
+    if (a.ignored) name.className = 'ign';
+    const b = document.createElement('button');
+    b.className = 'link';
+    b.textContent = a.ignored ? 'Count as a game' : 'Not a game';
+    b.addEventListener('click', () => post('/api/ignore', { app: a.id, ignore: !a.ignored }));
+    li.append(name, b);
+    return li;
+  }));
+}
+
+async function post(path, body) {
+  busy = true;
+  renderState();
+  try {
+    const res = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Bazzite-Control': '1' },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) st = await res.json();
+    else $('mode-text').textContent = `Failed: ${await res.text()}`;
+  } catch (e) {
+    $('mode-text').textContent = 'Failed to reach Bazzite.';
+  }
+  busy = false;
+  renderState();
 }
 
 function dot(cls) {
@@ -144,25 +202,17 @@ async function loadState() {
   }
 }
 
-$('switch').addEventListener('click', async () => {
+$('switch').addEventListener('click', () => {
   if (!st || busy) return;
   const on = !st.game_mode;
-  busy = true;
-  renderState();
   $('mode-text').textContent = on ? 'Switching game mode on…' : 'Switching game mode off…';
-  try {
-    const res = await fetch('/api/game-mode', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Bazzite-Control': '1' },
-      body: JSON.stringify({ on }),
-    });
-    if (res.ok) st = await res.json();
-    else $('mode-text').textContent = `Failed: ${await res.text()}`;
-  } catch (e) {
-    $('mode-text').textContent = 'Failed to reach Bazzite.';
-  }
-  busy = false;
-  renderState();
+  post('/api/game-mode', { on });
+});
+
+$('now').addEventListener('click', () => {
+  if (!st || busy) return;
+  $('mode-text').textContent = 'Stopping everything…';
+  post('/api/game-mode', { on: true, now: true });
 });
 
 const parseTs = d3.utcParse('%Y-%m-%dT%H:%M:%S%Z');

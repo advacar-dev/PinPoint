@@ -39,6 +39,18 @@ Jobs already running on a dead VM are failed by GitHub when the runner stops rep
 
 The token is a fine-grained PAT owned by minamaya, scoped to PinPoint, with Actions and Variables read/write and the organization's Self-hosted runners read/write. The org's Default runner group allows public repositories.
 
+## Game mode and the control page
+
+Bazzite is Tim's gaming PC. A control service (`control.py`, the user unit `ci-control.service`) runs on it and serves a page at `http://bazzite:8099`, bound to Bazzite's Tailscale address only, with live CPU and memory charts and the **Game mode** switch. A sampler in the same service records usage every 10 seconds, split into the CI runner, crabbox (rootless Docker and its SSH sessions), desktop and other, and keeps seven days in `~/.local/state/bazzite-ci/usage.csv`.
+
+- **Switching on** starts a 5-minute wind-down. Bazzite takes no new work at once: both leases close, so new runs go to GitHub, and `crabbox-slot` and `ci-runner on` refuse because the flag file `~/.local/state/bazzite-ci/game-mode` exists. Runs and crabbox jobs already there may finish. At the deadline, or as soon as nothing is left, the runner and rootless Docker stop. Stopping Docker also stops the `remote` Supabase dev stacks that Mac worktrees use.
+- **End everything now** on the page, or `ci-runner game now`, skips the wait. A merge-queue run still on Bazzite is cancelled and its PR leaves the queue; PR runs are re-run on GitHub-hosted runners.
+- **A Steam game switches it on by itself.** The service reads Steam's `logs/gameprocess_log.txt`, which tracks every app Steam launches, native, Proton or added to Steam. Apps that are not games (Discord) get a **Not a game** button on the page. Switching game mode off while a game runs keeps it off until that game ends.
+- **It switches itself off** 15 minutes after the last game ends (`CI_CONTROL_AUTO_OFF_MIN`, 0 to stay on). Docker and the runner start again.
+- **Agents never switch it off.** They ask Tim. `ci-runner game` shows the state without changing it.
+
+The page's writes need the `X-Bazzite-Control` header and a request to one of Bazzite's own names, so another site open in a browser on the tailnet cannot flip the switch. Settings go in `~/.config/bazzite-ci/env` on Bazzite: `CI_CONTROL_WIND_DOWN_MIN`, `CI_CONTROL_AUTO_OFF_MIN`.
+
 ## Operating it (from the Mac)
 
 ```bash
@@ -48,6 +60,8 @@ bash scripts/bazzite-runner/ci-runner.sh off --now     # stop at once; queued me
 bash scripts/bazzite-runner/ci-runner.sh prs on|off    # whether Tim's PR runs may use idle capacity
 bash scripts/bazzite-runner/ci-runner.sh status
 bash scripts/bazzite-runner/ci-runner.sh vmlogs [N]   # consoles of VMs that died early; N prints the Nth newest
+bash scripts/bazzite-runner/ci-runner.sh game [on|now|off]   # game mode: show it (agents), or switch it (Tim)
+bash scripts/bazzite-runner/ci-runner.sh control      # install or restart the control service
 bash scripts/bazzite-runner/ci-runner.sh deploy        # copy this directory to Bazzite, install the supervisor
 bash scripts/bazzite-runner/ci-runner.sh image         # rebuild the VM image
 ```
@@ -56,15 +70,16 @@ bash scripts/bazzite-runner/ci-runner.sh image         # rebuild the VM image
 
 ## Files
 
-| File                                                             | Where it lives on Bazzite                            | Owner                    |
-| ---------------------------------------------------------------- | ---------------------------------------------------- | ------------------------ |
-| `supervisor.py`                                                  | `/etc/ghrunner/app/supervisor.py` (env in `app/env`) | froeht; runs as ghrunner |
-| `gh-runner.service`, `ghrunner-egress.service`                   | `/etc/systemd/system/`                               | root                     |
-| `ghrunner-egress.nft`                                            | `/etc/ghrunner/`                                     | root                     |
-| `50-gh-runner.rules` (polkit: froeht may start/stop the service) | `/etc/polkit-1/rules.d/`                             | root                     |
-| `install.sh`                                                     | run once with sudo; idempotent                       |                          |
-| `build-golden.sh`, `golden-user-data.yaml.tmpl`                  | build `/var/lib/ghrunner-images/golden.qcow2`        | froeht                   |
-| `watchdog.py`                                                    | runs in `bazzite-watchdog.yaml` on GitHub            |                          |
-| `ci-runner.sh`                                                   | the Mac (`bash scripts/bazzite-runner/ci-runner.sh`) |                          |
+| File                                                             | Where it lives on Bazzite                                   | Owner                    |
+| ---------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------ |
+| `supervisor.py`                                                  | `/etc/ghrunner/app/supervisor.py` (env in `app/env`)        | froeht; runs as ghrunner |
+| `gh-runner.service`, `ghrunner-egress.service`                   | `/etc/systemd/system/`                                      | root                     |
+| `ghrunner-egress.nft`                                            | `/etc/ghrunner/`                                            | root                     |
+| `50-gh-runner.rules` (polkit: froeht may start/stop the service) | `/etc/polkit-1/rules.d/`                                    | root                     |
+| `install.sh`                                                     | run once with sudo; idempotent                              |                          |
+| `build-golden.sh`, `golden-user-data.yaml.tmpl`                  | build `/var/lib/ghrunner-images/golden.qcow2`               | froeht                   |
+| `watchdog.py`                                                    | runs in `bazzite-watchdog.yaml` on GitHub                   |                          |
+| `control.py`, `control.html`, `ci-control.service`               | `~/gh-runner/host/`; user unit in `~/.config/systemd/user/` | froeht                   |
+| `ci-runner.sh`                                                   | the Mac (`bash scripts/bazzite-runner/ci-runner.sh`)        |                          |
 
 QEMU and xorriso come from Homebrew, so nothing is layered onto the Bazzite image. Setup from scratch: `ci-runner deploy`, then `ssh -t bazzite-lan 'sudo bash ~/gh-runner/host/install.sh'` (it asks for the token), then `ci-runner image`, then `ci-runner on`.

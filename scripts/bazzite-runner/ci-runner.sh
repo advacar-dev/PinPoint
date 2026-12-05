@@ -11,7 +11,7 @@
 #   ci-runner deploy      copy this directory to Bazzite and install the supervisor
 #                         (takes effect at the next ci-runner on)
 #   ci-runner image       rebuild the runner VM image on Bazzite
-#   ci-runner game [on|off]  game mode: show it, or switch it (Tim's call; see below)
+#   ci-runner game [on|now|off]  game mode: show it, wind down (5 min), stop all now, or end it
 #   ci-runner control     install or restart the control service (page, game mode, sampler)
 #
 # Game mode stops the runner and crabbox's Docker so Tim can play. While it is on,
@@ -96,8 +96,12 @@ case "${1:-status}" in
     ;;
   game)
     case "${2:-}" in
-      on | off)
-        [ "$2" = on ] && body='{"on": true}' || body='{"on": false}'
+      on | now | off)
+        case "$2" in
+          on) body='{"on": true}' ;;
+          now) body='{"on": true, "now": true}' ;;
+          off) body='{"on": false}' ;;
+        esac
         curl -fsS -X POST -H 'Content-Type: application/json' -H 'X-Bazzite-Control: 1' \
           --data "$body" "$control/api/game-mode" >/dev/null
         echo "Game mode $2."
@@ -106,12 +110,14 @@ case "${1:-status}" in
         curl -fsS "$control/api/state" | python3 -c 'import json, sys
 s = json.load(sys.stdin)
 gm = s["game_mode"]
-print("game mode:", "on (" + gm["reason"] + ")" if gm else "off")
-print("steam game:", ", ".join(s["games"]) or "none")
-print("runner:", "draining" if s["runner"]["draining"] else "on" if s["runner"]["active"] else "off")
+phase = "off" if not gm else "on" if gm["stopped"] else "winding down"
+print("game mode:", phase + (" (" + gm["reason"] + ")" if gm else ""))
+print("steam:", ", ".join(a["name"] + (" (not a game)" if a["ignored"] else "") for a in s["apps"]) or "nothing running")
+r = s["runner"]
+print("runner:", ("draining" if r["draining"] else "on") if r["active"] else "off")
 print("docker:", "on" if s["docker"]["active"] else "off")'
         ;;
-      *) echo "usage: ci-runner game [on|off]" >&2; exit 2 ;;
+      *) echo "usage: ci-runner game [on|now|off]" >&2; exit 2 ;;
     esac
     ;;
   control)

@@ -4,7 +4,6 @@ request checks that keep the switch to Bazzite's own page (PP-4k0)."""
 from __future__ import annotations
 
 import importlib.util
-import json
 from pathlib import Path
 
 import pytest
@@ -27,23 +26,40 @@ STARTED = [
 ]
 
 
-def test_a_game_with_a_live_tracked_process_is_running():
-    assert control.tracked_games(STARTED, alive=lambda pid: True) == {"1174180"}
+def test_an_app_with_a_live_tracked_process_is_running():
+    assert control.tracked_apps(STARTED, alive=lambda pid: True) == {"1174180": ["101"]}
 
 
-def test_a_game_steam_removed_is_not_running():
+def test_an_app_steam_removed_is_not_running():
     lines = [*STARTED, "[2026-11-30 18:37:33] Remove 1174180 from running list"]
-    assert control.tracked_games(lines, alive=lambda pid: True) == set()
+    assert control.tracked_apps(lines, alive=lambda pid: True) == {}
 
 
-def test_a_game_whose_processes_are_gone_is_not_running():
+def test_an_app_whose_processes_are_gone_is_not_running():
     # A crash or reboot leaves adds with no remove; the PIDs no longer exist.
-    assert control.tracked_games(STARTED, alive=lambda pid: False) == set()
+    assert control.tracked_apps(STARTED, alive=lambda pid: False) == {}
 
 
-def test_only_still_tracked_pids_count():
-    alive = {"100"}.__contains__  # 100 was dropped from tracking; 101 is gone
-    assert control.tracked_games(STARTED, alive=alive) == set()
+def test_an_ignored_app_is_not_a_game(monkeypatch, tmp_path):
+    # Discord added to Steam is tracked like any game.
+    monkeypatch.setattr(control, "IGNORED", tmp_path / "ignored.json")
+    monkeypatch.setattr(
+        control, "running_apps", lambda: {"1174180": ["101"], "3141592653": ["7"]}
+    )
+    control.set_ignored("3141592653", True)
+    assert control.running_games() == {"1174180"}
+    control.set_ignored("3141592653", False)
+    assert control.running_games() == {"1174180", "3141592653"}
+
+
+def test_a_steam_game_is_named_from_its_manifest(monkeypatch, tmp_path):
+    monkeypatch.setattr(control, "STEAM", tmp_path)
+    (tmp_path / "steamapps").mkdir()
+    (tmp_path / "steamapps/appmanifest_1174180.acf").write_text(
+        '"AppState"\n{\n\t"appid"\t\t"1174180"\n\t"name"\t\t"Red Dead Redemption 2"\n}'
+    )
+    assert control.app_name("1174180", []) == "Red Dead Redemption 2"
+    assert control.app_name("999", []) == "App 999"
 
 
 # --- Requests -----------------------------------------------------------------
@@ -91,92 +107,121 @@ def box(monkeypatch, tmp_path):
     """Game-mode paths in tmp_path, a recorder for commands, and service state."""
     monkeypatch.setattr(control, "FLAG", tmp_path / "game-mode")
     monkeypatch.setattr(control, "OVERRIDE", tmp_path / "game-override")
+    monkeypatch.setattr(control, "IGNORED", tmp_path / "ignored.json")
     monkeypatch.setattr(control, "DRAIN_FLAG", tmp_path / "drain")
+    monkeypatch.setattr(control, "WIND_DOWN_MIN", 5)
+    monkeypatch.setattr(control, "AUTO_OFF_MIN", 15)
     monkeypatch.setattr(control, "log", lambda _msg: None)
+    monkeypatch.setattr(control, "running_apps", dict)
     services = {"gh-runner.service": True, "docker.service": True}
-    ran = []
+    world = {"crabbox_busy": False, "ran": [], "services": services}
 
     def sh(*cmd):
-        ran.append(" ".join(cmd))
-        unit = cmd[-1]
-        if "stop" in cmd:
-            services[unit] = False
-        if "start" in cmd:
-            services[unit] = True
+        world["ran"].append(" ".join(cmd))
+        services[cmd[-1]] = "start" in cmd
         return True
 
     monkeypatch.setattr(control, "sh", sh)
     monkeypatch.setattr(control, "unit_active", lambda unit, user=False: services[unit])
-    return {"ran": ran, "services": services, "tmp": tmp_path}
+    monkeypatch.setattr(control, "crabbox_busy", lambda: world["crabbox_busy"])
+    return world
 
 
-def test_game_mode_on_drains_the_runner_and_stops_docker(box, monkeypatch):
-    monkeypatch.setattr(control, "CI_ON_GAME", "drain")
-    control.set_game_mode(True, "test")
-    assert json.loads(control.FLAG.read_text())["reason"] == "test"
-    assert control.DRAIN_FLAG.exists()  # runs already there finish, then it exits
-    assert "systemctl --user stop docker.service" in box["ran"]
-    assert "systemctl stop gh-runner.service" not in box["ran"]
+def test_switching_on_takes_no_new_work_but_lets_running_work_go_on(box):
+    box["crabbox_busy"] = True
+    control.start_game_mode("test", 1000.0)
+    gm = control.game_mode()
+    assert gm["deadline"] == 1000.0 + 5 * 60 and not gm["stopped"]
+    assert control.DRAIN_FLAG.exists()  # leases withdrawn; runs already here go on
+    assert box["ran"] == []  # nothing stopped yet: a crabbox job is running
 
 
-def test_game_mode_on_can_stop_ci_at_once(box, monkeypatch):
-    monkeypatch.setattr(control, "CI_ON_GAME", "stop")
-    control.set_game_mode(True, "test")
+def test_docker_stops_at_once_when_no_crabbox_job_runs(box):
+    control.start_game_mode("test", 1000.0)
+    assert box["ran"] == ["systemctl --user stop docker.service"]
+    assert not control.game_mode()["stopped"]  # the runner is still draining
+
+
+def test_the_wind_down_ends_when_the_runner_has_drained(box):
+    control.start_game_mode("test", 1000.0)
+    box["services"]["gh-runner.service"] = False  # its last run finished
+    control.finish_wind_down(1100.0)
+    assert control.game_mode()["stopped"]
+
+
+def test_the_deadline_stops_whatever_is_still_running(box):
+    box["crabbox_busy"] = True
+    control.start_game_mode("test", 1000.0)
+    control.finish_wind_down(1000.0 + 5 * 60)
     assert "systemctl stop gh-runner.service" in box["ran"]
+    assert "systemctl --user stop docker.service" in box["ran"]
+    assert control.game_mode()["stopped"]
 
 
-def test_game_mode_off_starts_docker_and_the_runner(box):
-    control.set_game_mode(True, "test")
-    box["services"]["gh-runner.service"] = False  # the drain finished
-    control.set_game_mode(False, "test")
-    assert not control.FLAG.exists()
-    assert not control.DRAIN_FLAG.exists()
+def test_end_everything_now_skips_the_wait(box):
+    box["crabbox_busy"] = True
+    control.start_game_mode("test", 1000.0)
+    control.start_game_mode("test", 1010.0, at_once=True)
+    assert "systemctl stop gh-runner.service" in box["ran"]
+    assert control.game_mode()["stopped"]
+
+
+def test_switching_off_starts_docker_and_the_runner(box):
+    control.start_game_mode("test", 1000.0, at_once=True)
+    control.end_game_mode("test")
+    assert not control.FLAG.exists() and not control.DRAIN_FLAG.exists()
     assert box["ran"][-2:] == [
         "systemctl --user start docker.service",
         "systemctl start gh-runner.service",
     ]
 
 
-def test_game_mode_off_mid_drain_keeps_the_runner_instead_of_restarting_it(box):
-    control.set_game_mode(True, "test")  # still draining: the unit is active
-    control.set_game_mode(False, "test")
+def test_switching_off_mid_wind_down_keeps_the_runner_going(box):
+    control.start_game_mode("test", 1000.0)  # still draining: the unit is active
+    control.end_game_mode("test")
     assert not control.DRAIN_FLAG.exists()  # the supervisor reopens its leases
-    assert "systemctl start gh-runner.service" not in box["ran"]
     assert "systemctl stop gh-runner.service" not in box["ran"]
+    assert "systemctl start gh-runner.service" not in box["ran"]
 
 
 def test_a_steam_game_switches_game_mode_on(box, monkeypatch):
-    monkeypatch.setattr(control, "running_games", lambda: {"1174180"})
+    monkeypatch.setattr(control, "running_apps", lambda: {"1174180": ["101"]})
+    monkeypatch.setattr(control, "app_name", lambda app, pids: "Red Dead Redemption 2")
     assert control.game_tick(None, 1000.0) is None
-    assert "1174180" in control.game_mode()["reason"]
+    assert control.game_mode()["reason"] == "Red Dead Redemption 2"
 
 
-def test_a_game_turned_off_by_hand_stays_off_until_it_ends(box, monkeypatch):
-    monkeypatch.setattr(control, "running_games", lambda: {"1174180"})
+def test_an_ignored_app_does_not_switch_game_mode_on(box, monkeypatch):
+    monkeypatch.setattr(control, "running_apps", lambda: {"3141592653": ["7"]})
+    control.set_ignored("3141592653", True)
+    control.game_tick(None, 1000.0)
+    assert control.game_mode() is None
+
+
+def test_a_game_switched_off_by_hand_stays_off_until_it_ends(box, monkeypatch):
+    monkeypatch.setattr(control, "running_apps", lambda: {"1174180": ["101"]})
     control.OVERRIDE.touch()
     control.game_tick(None, 1000.0)
     assert control.game_mode() is None
-    monkeypatch.setattr(control, "running_games", set)
+    monkeypatch.setattr(control, "running_apps", dict)
     control.game_tick(None, 1010.0)
     assert not control.OVERRIDE.exists()  # the next game switches it on again
 
 
-def test_game_mode_stays_on_after_the_game_by_default(box, monkeypatch):
-    monkeypatch.setattr(control, "AUTO_OFF_MIN", 0)
-    monkeypatch.setattr(control, "running_games", set)
-    control.set_game_mode(True, "test")
-    assert control.game_tick(None, 1000.0) is None
-    assert control.game_mode()
-
-
-def test_game_mode_can_switch_itself_off_after_an_idle_spell(box, monkeypatch):
-    monkeypatch.setattr(control, "AUTO_OFF_MIN", 15)
-    monkeypatch.setattr(control, "running_games", set)
-    control.set_game_mode(True, "test")
-    since = control.game_tick(None, 1000.0)
-    assert since == 1000.0 and control.game_mode()
-    assert control.game_tick(since, 1000.0 + 15 * 60) is None
+def test_game_mode_switches_itself_off_15_minutes_after_the_last_game(box):
+    control.start_game_mode("test", 1000.0, at_once=True)
+    since = control.game_tick(None, 2000.0)
+    assert since == 2000.0 and control.game_mode()
+    assert control.game_tick(since, 2000.0 + 14 * 60) == since
+    assert control.game_tick(since, 2000.0 + 15 * 60) is None
     assert control.game_mode() is None
+
+
+def test_auto_off_can_be_disabled(box, monkeypatch):
+    monkeypatch.setattr(control, "AUTO_OFF_MIN", 0)
+    control.start_game_mode("test", 1000.0, at_once=True)
+    assert control.game_tick(None, 1e9) is None
+    assert control.game_mode()
 
 
 # --- Usage rows ---------------------------------------------------------------
