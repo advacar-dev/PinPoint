@@ -67,6 +67,7 @@
     <div>
       <h2>Game mode</h2>
       <p id="mode-text">Loading…</p>
+      <p id="msg" class="err" hidden></p>
     </div>
     <div class="controls">
       <button class="now" id="now" hidden>End everything now</button>
@@ -143,7 +144,7 @@ function renderState() {
     const left = Math.max(0, Math.ceil((gm.deadline - st.now) / 60));
     $('mode-text').textContent = `Winding down (${gm.reason}): no new CI or crabbox jobs; what is running stops in ${left} min at most.`;
   } else {
-    const auto = st.auto_off_min > 0 ? ` Switches off ${st.auto_off_min} min after the last game ends.` : '';
+    const auto = st.auto_off_min > 0 && gm.saw_game ? ` Switches off ${st.auto_off_min} min after the last game ends.` : '';
     $('mode-text').textContent = `On since ${ago(st.now - gm.since)} (${gm.reason}). CI goes to GitHub; crabbox and Docker are stopped.${auto}`;
   }
   const r = st.runner;
@@ -162,14 +163,22 @@ function renderState() {
     const b = document.createElement('button');
     b.className = 'link';
     b.textContent = a.ignored ? 'Count as a game' : 'Not a game';
-    b.addEventListener('click', () => post('/api/ignore', { app: a.id, ignore: !a.ignored }));
+    b.addEventListener('click', () => post('/api/ignore', { app: a.id, ignore: !a.ignored }, 'Saving…'));
     li.append(name, b);
     return li;
   }));
 }
 
-async function post(path, body) {
+// Transient and error text has its own line, which renderState never rewrites.
+function say(text, isError) {
+  $('msg').textContent = text;
+  $('msg').className = isError ? 'err' : 'note';
+  $('msg').hidden = !text;
+}
+
+async function post(path, body, pending) {
   busy = true;
+  say(pending, false);
   renderState();
   try {
     const res = await fetch(path, {
@@ -177,10 +186,10 @@ async function post(path, body) {
       headers: { 'Content-Type': 'application/json', 'X-Bazzite-Control': '1' },
       body: JSON.stringify(body),
     });
-    if (res.ok) st = await res.json();
-    else $('mode-text').textContent = `Failed: ${await res.text()}`;
+    if (res.ok) { st = await res.json(); say('', false); }
+    else say(`Failed: ${await res.text()}`, true);
   } catch (e) {
-    $('mode-text').textContent = 'Failed to reach Bazzite.';
+    say('Failed to reach Bazzite.', true);
   }
   busy = false;
   renderState();
@@ -198,21 +207,19 @@ async function loadState() {
     st = await res.json();
     renderState();
   } catch (e) {
-    $('mode-text').textContent = 'Lost contact with Bazzite.';
+    say('Lost contact with Bazzite.', true);
   }
 }
 
 $('switch').addEventListener('click', () => {
   if (!st || busy) return;
   const on = !st.game_mode;
-  $('mode-text').textContent = on ? 'Switching game mode on…' : 'Switching game mode off…';
-  post('/api/game-mode', { on });
+  post('/api/game-mode', { on }, on ? 'Switching game mode on…' : 'Switching game mode off…');
 });
 
 $('now').addEventListener('click', () => {
   if (!st || busy) return;
-  $('mode-text').textContent = 'Stopping everything…';
-  post('/api/game-mode', { on: true, now: true });
+  post('/api/game-mode', { on: true, now: true }, 'Stopping everything…');
 });
 
 const parseTs = d3.utcParse('%Y-%m-%dT%H:%M:%S%Z');

@@ -97,15 +97,23 @@ def tracked_apps(lines, alive=pid_alive) -> dict[str, list[str]]:
     }
 
 
+_log_cache: dict = {"key": None, "lines": []}
+
+
 def running_apps() -> dict[str, list[str]]:
+    """Read the whole log: a game's "adding PID" lines can be far back after
+    hours of play. It is reparsed only when its size or mtime changes; Steam
+    starts a new one (gameprocess_log.previous.txt) when Steam itself starts,
+    so a running game's lines are always in the current file."""
     try:
-        with STEAM_LOG.open("rb") as f:
-            f.seek(0, os.SEEK_END)
-            f.seek(max(0, f.tell() - 256 * 1024))
-            text = f.read().decode("utf-8", "replace")
+        st = STEAM_LOG.stat()
+        key = (st.st_size, st.st_mtime_ns)
+        if key != _log_cache["key"]:
+            text = STEAM_LOG.read_bytes().decode("utf-8", "replace")
+            _log_cache.update(key=key, lines=text.splitlines())
     except OSError:
         return {}
-    return tracked_apps(text.splitlines())
+    return tracked_apps(_log_cache["lines"], alive=lambda pid: pid_alive(pid))
 
 
 def ignored() -> set[str]:
@@ -178,16 +186,29 @@ def write_flag(gm: dict) -> None:
     tmp.replace(FLAG)
 
 
-def start_game_mode(reason: str, now: float, at_once: bool = False) -> None:
-    """Take no new work at once; stop what is running at the deadline, or now."""
+def start_game_mode(
+    reason: str, now: float, at_once: bool = False, trigger: str = "manual"
+) -> None:
+    """Take no new work at once; stop what is running at the deadline, or now.
+
+    The flag records what was running before, so switching off restores that
+    and not more: a runner Tim had switched off with `ci-runner off` stays off.
+    """
     with mode_lock:
         gm = game_mode()
         if not gm:
+            runner_on = unit_active("gh-runner.service") and not DRAIN_FLAG.exists()
             gm = {
                 "since": now,
                 "reason": reason,
+                "trigger": trigger,  # "steam" or "manual"
+                "saw_game": trigger == "steam",
                 "deadline": now + WIND_DOWN_MIN * 60,
                 "stopped": False,
+                "restore": {
+                    "runner": runner_on,
+                    "docker": unit_active("docker.service", user=True),
+                },
             }
             write_flag(gm)  # crabbox-slot and ci-runner refuse from here on
             log(
@@ -232,14 +253,19 @@ def finish_wind_down(now: float) -> None:
 
 
 def end_game_mode(reason: str) -> None:
+    """Bring back what was running before game mode, and only that."""
     with mode_lock:
+        gm = game_mode() or {}
+        restore = gm.get("restore", {"runner": True, "docker": True})
         log(f"game mode off ({reason})")
-        sh("systemctl", "--user", "start", "docker.service")
-        # A supervisor still draining stops draining when the flag goes, and
-        # reopens its leases on its next poll.
-        DRAIN_FLAG.unlink(missing_ok=True)
-        if not unit_active("gh-runner.service"):
-            sh("systemctl", "start", "gh-runner.service")
+        if restore["docker"]:
+            sh("systemctl", "--user", "start", "docker.service")
+        if restore["runner"]:
+            # A supervisor still draining stops draining when the flag goes,
+            # and reopens its leases on its next poll.
+            DRAIN_FLAG.unlink(missing_ok=True)
+            if not unit_active("gh-runner.service"):
+                sh("systemctl", "start", "gh-runner.service")
         FLAG.unlink(missing_ok=True)
 
 
@@ -269,14 +295,22 @@ def game_tick(idle_since: float | None, now: float) -> float | None:
     finish_wind_down(now)
     games = running_games()
     if games:
-        if not OVERRIDE.exists() and not game_mode():
+        gm = game_mode()
+        if not gm and not OVERRIDE.exists():
             names = ", ".join(
                 app_name(a, running_apps().get(a, [])) for a in sorted(games)
             )
-            start_game_mode(names, now)
+            start_game_mode(names, now, trigger="steam")
+        elif gm and not gm.get("saw_game"):
+            with mode_lock:
+                gm["saw_game"] = True
+                write_flag(gm)
         return None
     OVERRIDE.unlink(missing_ok=True)  # the game it was switched off for has ended
-    if not game_mode() or AUTO_OFF_MIN <= 0:
+    gm = game_mode()
+    # Switched on by hand with no Steam game (a non-Steam game, a long job):
+    # stay on until switched off, unless a Steam game has run since.
+    if not gm or AUTO_OFF_MIN <= 0 or not gm.get("saw_game"):
         return None
     idle_since = idle_since or now
     if now - idle_since >= AUTO_OFF_MIN * 60:

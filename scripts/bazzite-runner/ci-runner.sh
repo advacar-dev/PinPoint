@@ -97,6 +97,15 @@ case "${1:-status}" in
   game)
     case "${2:-}" in
       on | now | off)
+        # Ending game mode, or cutting the wind-down short, is Tim's call: it
+        # needs an answer typed at a terminal, which agent shells do not have.
+        if [ "$2" != on ]; then
+          if ! { printf 'Type yes to %s game mode: ' "$([ "$2" = off ] && echo end || echo stop everything in)" >/dev/tty &&
+            read -r answer </dev/tty; } 2>/dev/null || [ "$answer" != yes ]; then
+            echo "ci-runner game $2 needs Tim at a terminal. Agents: ask Tim." >&2
+            exit 3
+          fi
+        fi
         case "$2" in
           on) body='{"on": true}' ;;
           now) body='{"on": true, "now": true}' ;;

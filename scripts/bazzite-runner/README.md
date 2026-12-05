@@ -46,10 +46,10 @@ Bazzite is Tim's gaming PC. A control service (`control.py`, the user unit `ci-c
 - **Switching on** starts a 5-minute wind-down. Bazzite takes no new work at once: both leases close, so new runs go to GitHub, and `crabbox-slot` and `ci-runner on` refuse because the flag file `~/.local/state/bazzite-ci/game-mode` exists. Runs and crabbox jobs already there may finish. At the deadline, or as soon as nothing is left, the runner and rootless Docker stop. Stopping Docker also stops the `remote` Supabase dev stacks that Mac worktrees use.
 - **End everything now** on the page, or `ci-runner game now`, skips the wait. A merge-queue run still on Bazzite is cancelled and its PR leaves the queue; PR runs are re-run on GitHub-hosted runners.
 - **A Steam game switches it on by itself.** The service reads Steam's `logs/gameprocess_log.txt`, which tracks every app Steam launches, native, Proton or added to Steam. Apps that are not games (Discord) get a **Not a game** button on the page. Switching game mode off while a game runs keeps it off until that game ends.
-- **It switches itself off** 15 minutes after the last game ends (`CI_CONTROL_AUTO_OFF_MIN`, 0 to stay on). Docker and the runner start again.
-- **Agents never switch it off.** They ask Tim. `ci-runner game` shows the state without changing it.
+- **It switches itself off** 15 minutes after the last Steam game ends (`CI_CONTROL_AUTO_OFF_MIN`, 0 to stay on). Switched on by hand with no Steam game, for a non-Steam game or a long job, it stays on until switched off. Switching off brings back only what was running before game mode: a runner already stopped with `ci-runner off` stays stopped.
+- **Agents never switch it off.** They ask Tim. `ci-runner game` shows the state without changing it; `ci-runner game off` and `game now` ask for a typed `yes` at a terminal, which agent shells do not have.
 
-The page's writes need the `X-Bazzite-Control` header and a request to one of Bazzite's own names, so another site open in a browser on the tailnet cannot flip the switch. Settings go in `~/.config/bazzite-ci/env` on Bazzite: `CI_CONTROL_WIND_DOWN_MIN`, `CI_CONTROL_AUTO_OFF_MIN`.
+The service is a user unit, so it starts at boot only because Bazzite has lingering on (`loginctl enable-linger froeht`). The page's writes need the `X-Bazzite-Control` header and a request to one of Bazzite's own names, so another site open in a browser on the tailnet cannot flip the switch. Settings go in `~/.config/bazzite-ci/env` on Bazzite: `CI_CONTROL_WIND_DOWN_MIN`, `CI_CONTROL_AUTO_OFF_MIN`.
 
 ## Operating it (from the Mac)
 

@@ -1,6 +1,7 @@
 [Unit]
 Description=Bazzite control page, game mode and usage sampler (PP-4k0)
-After=network-online.target
+# A user unit starts at boot only with lingering on (loginctl enable-linger
+# froeht), which Bazzite has. control.py waits for the Tailscale address itself.
 
 [Service]
 # A user unit (froeht): it stops and starts rootless Docker and, through the

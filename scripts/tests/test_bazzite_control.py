@@ -184,6 +184,56 @@ def test_switching_off_mid_wind_down_keeps_the_runner_going(box):
     assert "systemctl start gh-runner.service" not in box["ran"]
 
 
+def test_switching_off_restores_only_what_was_running_before(box):
+    # Tim had switched the runner off with `ci-runner off` before playing.
+    box["services"]["gh-runner.service"] = False
+    control.start_game_mode("test", 1000.0, at_once=True)
+    control.end_game_mode("test")
+    assert "systemctl start gh-runner.service" not in box["ran"]
+    assert "systemctl --user start docker.service" in box["ran"]
+
+
+def test_a_drained_runner_counts_as_off_before_game_mode(box):
+    control.DRAIN_FLAG.touch()  # `ci-runner off` still finishing its runs
+    control.start_game_mode("test", 1000.0)
+    assert control.game_mode()["restore"]["runner"] is False
+
+
+def test_switched_on_by_hand_with_no_game_it_stays_on(box):
+    control.start_game_mode("test", 1000.0, at_once=True)
+    assert control.game_tick(None, 1000.0) is None
+    assert control.game_tick(None, 1000.0 + 60 * 60) is None
+    assert control.game_mode()
+
+
+def test_switched_on_by_hand_then_a_game_ends_it_switches_off(box, monkeypatch):
+    control.start_game_mode("test", 1000.0, at_once=True)
+    monkeypatch.setattr(control, "running_apps", lambda: {"1174180": ["101"]})
+    control.game_tick(None, 1010.0)
+    assert control.game_mode()["saw_game"]
+    monkeypatch.setattr(control, "running_apps", dict)
+    since = control.game_tick(None, 2000.0)
+    assert control.game_tick(since, 2000.0 + 15 * 60) is None
+    assert control.game_mode() is None
+
+
+def test_the_whole_log_is_read_and_reparsed_only_when_it_changes(monkeypatch, tmp_path):
+    log = tmp_path / "gameprocess_log.txt"
+    filler = "[2026-11-30 17:45:00] AppID 1174180 something else\n" * 20000
+    log.write_text(STARTED[1] + "\n" + filler)  # the add is far back
+    monkeypatch.setattr(control, "STEAM_LOG", log)
+    monkeypatch.setattr(control, "pid_alive", lambda pid: True)
+    monkeypatch.setattr(control, "_log_cache", {"key": None, "lines": []})
+    assert control.running_apps() == {"1174180": ["101"]}
+    reads = []
+    real = control.Path.read_bytes
+    monkeypatch.setattr(
+        control.Path, "read_bytes", lambda self: reads.append(self) or real(self)
+    )
+    control.running_apps()
+    assert reads == []  # unchanged: served from the cache
+
+
 def test_a_steam_game_switches_game_mode_on(box, monkeypatch):
     monkeypatch.setattr(control, "running_apps", lambda: {"1174180": ["101"]})
     monkeypatch.setattr(control, "app_name", lambda app, pids: "Red Dead Redemption 2")
@@ -209,7 +259,7 @@ def test_a_game_switched_off_by_hand_stays_off_until_it_ends(box, monkeypatch):
 
 
 def test_game_mode_switches_itself_off_15_minutes_after_the_last_game(box):
-    control.start_game_mode("test", 1000.0, at_once=True)
+    control.start_game_mode("test", 1000.0, at_once=True, trigger="steam")
     since = control.game_tick(None, 2000.0)
     assert since == 2000.0 and control.game_mode()
     assert control.game_tick(since, 2000.0 + 14 * 60) == since
@@ -219,7 +269,7 @@ def test_game_mode_switches_itself_off_15_minutes_after_the_last_game(box):
 
 def test_auto_off_can_be_disabled(box, monkeypatch):
     monkeypatch.setattr(control, "AUTO_OFF_MIN", 0)
-    control.start_game_mode("test", 1000.0, at_once=True)
+    control.start_game_mode("test", 1000.0, at_once=True, trigger="steam")
     assert control.game_tick(None, 1e9) is None
     assert control.game_mode()
 
