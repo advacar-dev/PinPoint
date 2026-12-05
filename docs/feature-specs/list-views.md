@@ -2,16 +2,17 @@
 
 **Status: draft.**
 
-**What this document is.** The requirements every PinPoint List View shares: the Machines list, the Issues list, and the Collection and Tag tabs that show them. Each List Host's own spec adds its fields, filters, rows, and Built-in Views. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
+**What this document is.** The requirements every PinPoint List View shares: the Machines list, the Issues list, the Collection and Tag tabs that show them, and the admin Users list. Each List Host's own spec adds its fields, filters, rows, and Built-in Views. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** `docs/feature-specs/machine-views.md` and `docs/feature-specs/issues-list.md` (the two List Hosts), `docs/feature-specs/widgets.md` (Summary Widgets on a List Host), `pinpoint-design-bible` §5 (List Page archetype). Epic PP-jb9v.
+**Related records.** `docs/feature-specs/machine-views.md`, `docs/feature-specs/issues-list.md`, and `docs/feature-specs/users-list.md` (the List Hosts), `docs/feature-specs/widgets.md` (Summary Widgets on a List Host), `pinpoint-design-bible` §5 (List Page archetype). Epic PP-jb9v.
 
 ---
 
 ## 1. Concepts
 
 - **List View** — the one shared list framework: page layout, search, filters, list header, rows, pagination, URL state, and Saved Views. It knows nothing about machines or issues.
-- **List Host** — a list built on List View. Machine View (machine-views) and Issue View (issues-list) are the List Hosts. A host defines its fields, filters, sorts, row presentation, Page Presets, and Built-in Views.
+- **List Host** — a list built on List View. Machine View (machine-views), Issue View (issues-list), and User View (users-list) are the List Hosts. A host defines its fields, filters, sorts, Row Layout, Page Presets, and Built-in Views.
+- **Row Layout** — how a List Host shows its records: **Two-Line Rows** (§6.4) or a **Table** (§6.5), one line per record under a row of column headers. Each host's spec names its Row Layout.
 - **View Scope** — the authoritative set of records a route may show, supplied by that route. Filtering can narrow a scope but never widen it.
 - **Page Preset** — a route-owned configuration defining a host's default filters, sorting, and page size.
 - **Surface** — a place where a List View appears: Machines, Issues, or one tab of one individual Collection or Tag. Every Collection or Tag tab is its own Surface.
@@ -33,7 +34,7 @@
 - **2.1** Machines, Issues, and every Collection and Tag tab that lists machines or issues use List View rather than separate toolbars, pagers, or URL handling.
 - **2.2** A List View shows exactly the records in the scope its route supplies; the feature that owns each group defines its membership. No URL parameter can widen a scope.
 - **2.3** Each host keeps its own query pipeline; List View defines behavior, not where filtering runs. Filtering, sorting, and pagination are server-side, and the browser receives only the current page, the filtered total, Summary Widget counts, validated view state, and the filter options it needs.
-- **2.4** Every List Host's rows are two lines, the same at every screen size, on the shared row structure of §6.4.
+- **2.4** Each List Host shows its records in the Row Layout its spec names. Two-Line Rows are the same at every screen size; a Table shows on desktop only (§7.13).
 
 ---
 
@@ -74,7 +75,7 @@
 - **5.3** Save offers Save changes and Save as new. Save view saves the current View Configuration as a new Saved View.
 - **5.4** Discard changes returns to the Applied View's configuration at page 1.
 - **5.5** The List Header shows the sort control, a compact pager (range, previous, next), and Display, an icon button with the sliders icon at every width. Export, when a host offers it, is a page action in ⋯ (§3.7), never in the List Header.
-- **5.6** Display holds page size, and Sort once the List Header folds it in (8.17). No List Host offers columns or a choice of displayed fields.
+- **5.6** Display holds page size, and Sort once the List Header folds it in (8.17). No List Host offers a choice of displayed fields or columns; a Table's columns are the ones its host names.
 - **5.7** Page sizes are 25, 50, and 100; 25 is the default everywhere.
 - **5.8** View tabs are quiet pills with the Applied View's pill filled, so they never read as a page's own tabs.
 
@@ -86,6 +87,9 @@
 - **6.2** The compact pager in the List Header and the pager below the list always show the same page.
 - **6.3** Pages are numbered from 1; a page past the end shows the last page.
 - **6.4** Machine rows and issue rows share one row structure: a leading dot column, then line 1, then line 2 starting past the dot, with a left group and a group anchored to the right end of the line. Each host names what each part holds (machine-views §5.14, issues-list §3.3).
+- **6.5** A Table shows a header row naming each column, then one line per record. Its host names the columns and their order.
+- **6.6** When a host offers actions on a record, its Table's last column is headed Actions and holds a ⋯ button on every line. ⋯ opens a menu titled with the record's name, holding that record's actions.
+- **6.7** A Table column its host makes sortable has a header button. Choosing it sorts by that column; choosing it again reverses the direction. The sorted column's header shows the direction, and the List Header's sort control always shows the same sort.
 
 ---
 
@@ -103,6 +107,7 @@
 - **7.10** The phone List Header stays at the top of the screen, directly under the app header, while the title row and Summary Widgets scroll away and the rows scroll beneath it.
 - **7.11** A List View follows design-bible §3: nothing full-width is pinned above the tab bar.
 - **7.12** When the phone List Header's search field would be narrower than 175px, it shows as a search icon button with the field's accessible name instead. Tapping it opens the field across the whole List Header, covering the view button and Filters, with a close button that clears the search; the field stays open while it holds text.
+- **7.13** Below the md breakpoint a Table host shows its records as Two-Line Rows (§6.4), with the parts its spec names; ⋯ stays at the end of each row.
 
 ---
 
@@ -127,6 +132,7 @@
 - **8.19** Last, the Applied View's tab name truncates.
 - **8.20** _Retired 2026-11-15._ No List Host has a table (machine-views §5.2), so nothing scrolls sideways. Number kept so older citations don't dangle.
 - **8.21** A row line that does not fit drops fields in the order its host defines: issue rows per issues-list §3.9, machine rows per machine-views §5.10.
+- **8.25** When a Table does not fit its list box, its columns drop in the order its host defines. The first column and the Actions column never drop.
 - **8.22** Below the md breakpoint the phone layout of §7 applies: search moves into the List Header (§7.3), sort, filters, and page size move into the Filters sheet (§7.5), the pager follows the list (§7.8), and the List Header sticks to the top while the page header scrolls away (§7.10).
 - **8.23** Below 390px wide, a Collection or Tag page's header tightens the space above its title and below its tabs from 12px to 4px.
 - **8.24** No List View width between 320px and 1440px scrolls the page horizontally.
@@ -143,6 +149,7 @@
 - **9.6** `view` names the Applied View. It never changes the configuration a URL shows, and a viewer who does not own the named Saved View ignores it.
 - **9.7** List View updates the URL in place without adding a history entry for each keystroke or filter change, and without scrolling the page.
 - **9.8** _Retired 2026-11-15._ No List Host has sort headers; sorting is the List Header's sort control (§5.5). Number kept so older citations don't dangle.
+- **9.9** A Table's sort headers (§6.7) set the same `sort` and `dir` as the sort control.
 
 ---
 
@@ -184,6 +191,7 @@
 - **12.4** The result count is announced politely after the results change.
 - **12.5** Pinned bars never cover the focused element; the page scroll padding accounts for them.
 - **12.6** Pinned phone bars respect the device safe area.
+- **12.7** A Table is exposed as a table with column headers, and its sorted column exposes its sort direction.
 
 ---
 
@@ -197,6 +205,7 @@ _None — the current implementation matches this spec._
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-05 | A List Host names its Row Layout: Two-Line Rows or a Table (§1, 2.4). Tables add column headers, an Actions column with a per-record ⋯ menu, and sortable column headers that share the sort control's state and URL (6.5–6.7, 9.9); they show as Two-Line Rows on phones (7.13), drop columns in the host's order when narrow (8.25), and are exposed as tables (12.7). The admin Users list joins as User View (users-list). |
 | 2026-11-23 | View options is renamed Display, an icon button with the sliders icon at every width (§1, 5.5, 5.6, 12.1); when the List Header is crowded and the compact pager is gone, Sort moves into Display (8.17). |
 | 2026-11-23 | 8.9 retired: the breadcrumb always sits above the title (collections-and-tags 4.9), so it no longer moves; 8.8's example names the description step instead. |
 | 2026-11-21 | 3.8, 8.11: icon-only page actions are borderless; labeled ones stay outlined. 8.12: on Collection and Tag pages only Share folds, since Print moved into ⋯ (collections-and-tags 4.16). 3.7: an action that would be ⋯'s only entry shows as its own button while there is room. 3.10, 8.11–8.13: ⋯ reads "More" instead of "Actions". 12.1: page actions and ⋯ are keyboard-operable. |
