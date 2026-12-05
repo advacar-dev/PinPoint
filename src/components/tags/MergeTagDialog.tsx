@@ -25,6 +25,7 @@ import {
   mergeSummary,
   wouldHoldTwoMessage,
 } from "~/lib/tags/messages";
+import { tagTypeWithChoice } from "~/lib/tags/choice";
 import type { TagConflictMachine } from "~/lib/tags/types";
 
 interface MergeTagDialogProps {
@@ -37,9 +38,7 @@ interface MergeTagDialogProps {
 
 function groupLabel(group: TagMergeGroup): string {
   if (group.typeName === null) return "Other tags";
-  return group.exclusive
-    ? `${group.typeName} · one per machine`
-    : group.typeName;
+  return tagTypeWithChoice(group.typeName, group.exclusive);
 }
 
 function mergeHelp(typeName: string): string {

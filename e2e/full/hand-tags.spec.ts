@@ -75,7 +75,7 @@ test.describe("Hand-applied tags", () => {
       await expect(typeDialog).toBeVisible();
       await assertNoA11yViolations(page);
       await typeDialog.getByLabel("Name").fill(typeName);
-      await typeDialog.getByLabel("One per machine").check();
+      await typeDialog.getByLabel("Single choice").check();
       await typeDialog.getByRole("button", { name: "Add tag type" }).click();
       await expect(typeDialog).toBeHidden();
 
@@ -86,7 +86,7 @@ test.describe("Hand-applied tags", () => {
       await expect(
         page.getByRole("heading", { level: 1, name: typeName })
       ).toBeVisible();
-      await expect(page.getByText("One per machine").first()).toBeVisible();
+      await expect(page.getByText(/ · Single choice$/).first()).toBeVisible();
 
       // --- Tag type page: Add tag -----------------------------------------
       await clickPageAction(page, "Add tag");
@@ -345,7 +345,7 @@ test.describe("Tag type changes", () => {
 
       // --- Blocked exclusive conflict dialog fits 320px and passes axe ----
       await select.selectOption({
-        label: `${exclusiveType} · one per machine`,
+        label: `${exclusiveType} · Single choice`,
       });
       await expect(dialog.getByRole("alert")).toHaveText(
         `1 machine would hold two ${exclusiveType} tags`

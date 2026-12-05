@@ -19,6 +19,7 @@ import type {
   TagMove,
   TagMoveDestination,
 } from "~/app/(app)/c/tags/[type]/[slug]/_data";
+import { tagTypeWithChoice } from "~/lib/tags/choice";
 import { nameTakenMessage, wouldHoldTwoMessage } from "~/lib/tags/messages";
 import type { TagConflictMachine } from "~/lib/tags/types";
 
@@ -44,9 +45,7 @@ function optionLabel(
   const name =
     destination.id === null
       ? "No type"
-      : destination.exclusive
-        ? `${destination.name} · one per machine`
-        : destination.name;
+      : tagTypeWithChoice(destination.name, destination.exclusive);
   return current ? `${name} (current)` : name;
 }
 

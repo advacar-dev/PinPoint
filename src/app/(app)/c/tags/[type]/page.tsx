@@ -3,12 +3,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Breadcrumb } from "~/components/layout/Breadcrumb";
 import { PageContainer } from "~/components/layout/PageContainer";
-import { AutomaticBadge } from "~/components/tags/AutomaticBadge";
-import { ExclusiveBadge } from "~/components/tags/ExclusiveBadge";
+import { PageHeader } from "~/components/layout/PageHeader";
 import { TagList } from "~/components/tags/TagList";
 import { TagTypePageActions } from "~/components/tags/TagTypePageActions";
 import { getViewer } from "~/lib/auth/viewer";
 import { checkPermission, getAccessLevel } from "~/lib/permissions/helpers";
+import { tagCountPhrase, tagTypeChoiceLabel } from "~/lib/tags/choice";
 import { listTags } from "~/lib/tags/tags";
 import type { TagGroup } from "~/lib/tags/types";
 import { getExclusiveConflicts } from "./_data";
@@ -74,32 +74,28 @@ export default async function TagTypePage({
       <div className="space-y-6">
         <div className="space-y-1">
           <Breadcrumb section="tags" />
-          {/* Title, badge, then the page actions in the room left, where
-              they lose labels and fold rather than wrap (design-bible §26). */}
-          <div className="flex min-h-11 items-center gap-x-3 border-b border-outline-variant pb-2">
-            <h1 className="min-w-0 text-balance text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">
-              {typeLabel(group)}
-            </h1>
-            {group.kind === "automatic" ? (
-              <AutomaticBadge />
-            ) : group.type.exclusive ? (
-              <ExclusiveBadge />
-            ) : null}
-            {managed ? (
-              <TagTypePageActions
-                tagTypeId={managed.type.id}
-                name={managed.type.name}
-                tagCount={managed.tags.length}
-                exclusive={managed.type.exclusive}
-                exclusiveConflicts={conflicts}
-              />
-            ) : null}
-          </div>
-          {group.kind === "automatic" ? (
-            <p className="pt-1 text-sm text-muted-foreground">
-              {group.type.source}
-            </p>
-          ) : null}
+          {/* One header for tag type and settings tag pages: the title,
+              the page actions level with it, and one line under it saying
+              what kind of tag type this is (spec 7.8, 7.10). */}
+          <PageHeader
+            title={typeLabel(group)}
+            subtitle={
+              group.kind === "automatic"
+                ? `Automatic · ${group.type.source}`
+                : `${tagCountPhrase(group.tags.length)} · ${tagTypeChoiceLabel(group.type.exclusive)}`
+            }
+            pageActions={
+              managed ? (
+                <TagTypePageActions
+                  tagTypeId={managed.type.id}
+                  name={managed.type.name}
+                  tagCount={managed.tags.length}
+                  exclusive={managed.type.exclusive}
+                  exclusiveConflicts={conflicts}
+                />
+              ) : null
+            }
+          />
         </div>
         {group.tags.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">

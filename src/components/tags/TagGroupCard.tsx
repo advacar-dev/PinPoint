@@ -1,8 +1,8 @@
 import type React from "react";
 import Link from "next/link";
-import { AutomaticBadge } from "~/components/tags/AutomaticBadge";
-import { ExclusiveBadge } from "~/components/tags/ExclusiveBadge";
 import { TagChip } from "~/components/tags/TagChip";
+import { TagTypeMarker } from "~/components/tags/TagTypeMarker";
+import { tagTypeChoiceLabel } from "~/lib/tags/choice";
 import type { TagGroup } from "~/lib/tags/types";
 
 /** Stable key and heading for one browse group. */
@@ -37,9 +37,10 @@ export function TagGroupCard({
             {group.kind === "automatic" ? group.type.label : group.type.name}
           </Link>
         )}
-        {group.kind === "automatic" ? <AutomaticBadge /> : null}
-        {group.kind === "hand" && group.type.exclusive ? (
-          <ExclusiveBadge />
+        {group.kind === "automatic" ? (
+          <TagTypeMarker label="Automatic" />
+        ) : group.kind === "hand" ? (
+          <TagTypeMarker label={tagTypeChoiceLabel(group.type.exclusive)} />
         ) : null}
       </h2>
       {group.tags.length === 0 ? (

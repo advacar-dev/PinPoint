@@ -34,7 +34,7 @@ type TagTypeDialog = "add" | "rename" | "exclusive" | "delete";
 /**
  * A hand-applied tag type's page actions, for technicians and admins (spec
  * 11.7–11.9, 11.12; design-bible §26): Add tag, the page's create action,
- * then ⋯ holding Rename, the one-per-machine change, and Delete.
+ * then ⋯ holding Rename, the single/multiple choice switch, and Delete.
  */
 export function TagTypePageActions({
   tagTypeId,
@@ -80,9 +80,7 @@ export function TagTypePageActions({
             { key: "rename", label: "Rename…", onSelect: openDialog("rename") },
             {
               key: "exclusive",
-              label: exclusive
-                ? "Allow more than one per machine"
-                : "Make one per machine",
+              label: exclusive ? "Make multiple choice" : "Make single choice",
               onSelect: openDialog("exclusive"),
             },
           ],

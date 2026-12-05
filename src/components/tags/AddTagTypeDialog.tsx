@@ -4,7 +4,6 @@ import type React from "react";
 import { useEffect, useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -17,6 +16,20 @@ import {
 import { Label } from "~/components/ui/label";
 import { TagNameField } from "~/components/tags/TagNameField";
 import { createTagTypeAction } from "~/app/(app)/c/tags/actions";
+import { tagTypeChoiceLabel } from "~/lib/tags/choice";
+
+const CHOICES = [
+  {
+    value: "multiple",
+    exclusive: false,
+    hint: "A machine can hold any number of its tags.",
+  },
+  {
+    value: "single",
+    exclusive: true,
+    hint: "A machine holds at most one of its tags.",
+  },
+] as const;
 
 interface AddTagTypeDialogProps {
   /** Opens from the Tags page's Add tag type… action (spec 11.12). */
@@ -111,24 +124,39 @@ function AddTagTypeForm({
         onChange={onNameChange}
         errorId={error === null ? undefined : `${id}-error`}
       />
-      <div className="flex items-start gap-3">
-        <Checkbox
-          id={`${id}-exclusive`}
-          checked={exclusive}
-          onCheckedChange={(checked) => onExclusiveChange(checked === true)}
-          aria-describedby={`${id}-exclusive-hint`}
-          className="mt-0.5"
-        />
-        <div className="flex flex-col gap-1">
-          <Label htmlFor={`${id}-exclusive`}>One per machine</Label>
-          <p
-            id={`${id}-exclusive-hint`}
-            className="text-xs text-muted-foreground"
-          >
-            A machine can hold only one of its tags.
-          </p>
-        </div>
-      </div>
+      {/* Single or multiple choice (spec 11.1, 7.10); multiple is the
+          default, as an unconstrained type is the safer starting point. */}
+      <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
+        <legend className="mb-2 text-sm font-medium">Tags per machine</legend>
+        {CHOICES.map((choice) => {
+          const inputId = `${id}-${choice.value}`;
+          return (
+            <div key={choice.value} className="flex items-start gap-3">
+              <input
+                id={inputId}
+                type="radio"
+                name={`${id}-choice`}
+                value={choice.value}
+                checked={exclusive === choice.exclusive}
+                onChange={() => onExclusiveChange(choice.exclusive)}
+                aria-describedby={`${inputId}-hint`}
+                className="mt-0.5 size-4 shrink-0 accent-primary [color-scheme:dark]"
+              />
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={inputId}>
+                  {tagTypeChoiceLabel(choice.exclusive)}
+                </Label>
+                <p
+                  id={`${inputId}-hint`}
+                  className="text-xs text-muted-foreground"
+                >
+                  {choice.hint}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+      </fieldset>
       {error !== null ? (
         <p
           id={`${id}-error`}

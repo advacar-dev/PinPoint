@@ -15,7 +15,8 @@ import {
   createTagAction,
   setMachineTagAction,
 } from "~/app/(app)/c/tags/actions";
-import { ExclusiveBadge } from "~/components/tags/ExclusiveBadge";
+import { TagTypeMarker } from "~/components/tags/TagTypeMarker";
+import { tagTypeChoiceLabel } from "~/lib/tags/choice";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
@@ -484,7 +485,9 @@ function TagEditorPanel({
             <fieldset key={key} className="m-0 min-w-0 border-0 p-0 pt-3">
               <legend className="flex items-center gap-1.5 px-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                 {group.name}
-                {group.exclusive ? <ExclusiveBadge /> : null}
+                {group.typeId !== null ? (
+                  <TagTypeMarker label={tagTypeChoiceLabel(group.exclusive)} />
+                ) : null}
               </legend>
               {group.tags.map((tag) => {
                 const inputId = `${id}-tag-${tag.id}`;
