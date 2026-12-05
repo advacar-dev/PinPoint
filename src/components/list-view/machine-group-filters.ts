@@ -22,8 +22,8 @@ interface MachineGroupFilterInput<Option> {
 
 /**
  * The Tag filter (collections-and-tags 12.2–12.3): every tag, under its tag
- * type's heading in the tag browse's order, with a search box. Headings only
- * label their group; a person selects tags. Any List Host whose rows are
+ * type's heading in the tag browse's order, with a search box. A heading
+ * opens or closes its group and never selects it; a person selects tags. Any List Host whose rows are
  * machines, or belong to one, uses this same control.
  */
 export function buildTagFilter({
@@ -43,7 +43,7 @@ export function buildTagFilter({
     id: "tag",
     label,
     options: listOptions,
-    groupHeadings: "label",
+    groupHeadings: "collapse",
     searchPlaceholder: "Search tags",
     selected,
     valueLabel: describeSelection(selected, listOptions),

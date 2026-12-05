@@ -56,12 +56,14 @@ describe("FilterPicker option groups (list-views §4.4)", () => {
   });
 });
 
-describe("FilterPicker label-only group headings (collections-and-tags 12.2)", () => {
-  const tagFilter = (): ListOptionsFilterModel =>
+describe("FilterPicker collapsible group headings (collections-and-tags 12.2)", () => {
+  const tagFilter = (
+    overrides: Partial<ListOptionsFilterModel> = {}
+  ): ListOptionsFilterModel =>
     optionsFilter({
       id: "tag",
       label: "Tag",
-      groupHeadings: "label",
+      groupHeadings: "collapse",
       searchPlaceholder: "Search tags",
       options: [
         {
@@ -83,31 +85,53 @@ describe("FilterPicker label-only group headings (collections-and-tags 12.2)", (
           groupLabel: "Room",
         },
       ],
+      ...overrides,
     });
 
-  it("names each group without offering to select it", () => {
-    render(<FilterPicker filter={tagFilter()} variant="popover" />);
-    expect(screen.getByRole("group", { name: "Room" })).toBeInTheDocument();
+  it("starts collapsed and opens a group from its heading without selecting it", async () => {
+    const filter = tagFilter();
+    render(<FilterPicker filter={filter} variant="popover" />);
+    const room = screen.getByRole("button", { name: "Room" });
+    expect(room).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+
+    await userEvent.click(room);
+    expect(room).toHaveAttribute("aria-expanded", "true");
     expect(
-      screen.queryByRole("checkbox", { name: /Room, all/ })
-    ).not.toBeInTheDocument();
-    expect(screen.getAllByRole("checkbox").map((box) => box.id)).toHaveLength(
-      3
+      screen
+        .getAllByRole("checkbox")
+        .map((box) => box.closest("label")?.textContent)
+    ).toEqual(["Front room", "Back room"]);
+    expect(filter.onChange).not.toHaveBeenCalled();
+  });
+
+  it("opens a group holding a selection and says how many are selected", () => {
+    render(
+      <FilterPicker
+        filter={tagFilter({ selected: ["front-room"] })}
+        variant="sheet"
+      />
+    );
+    expect(
+      screen.getByRole("button", { name: "Room, 1 selected" })
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Type" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
     );
   });
 
-  it("narrows tags by name and keeps each match under its heading", async () => {
+  it("shows a search's matches in every group, collapsed or not", async () => {
     render(<FilterPicker filter={tagFilter()} variant="sheet" />);
     await userEvent.type(screen.getByRole("searchbox"), "front");
-    expect(screen.getByRole("group", { name: "Room" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("group", { name: "Type" })
-    ).not.toBeInTheDocument();
     expect(
       screen.getByRole("checkbox", { name: "Front room" })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("checkbox", { name: "Back room" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Type" })
     ).not.toBeInTheDocument();
   });
 });

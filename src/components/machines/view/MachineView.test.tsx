@@ -1232,7 +1232,7 @@ describe("MachineView", () => {
     });
   });
 
-  it("offers every tag under its tag type and writes the tag parameter (collections-and-tags 12.2)", async () => {
+  it("offers every tag under its collapsible tag type and writes the tag parameter (collections-and-tags 12.2)", async () => {
     const user = userEvent.setup();
     renderView();
 
@@ -1243,6 +1243,7 @@ describe("MachineView", () => {
         .getAllByRole("group")
         .map((group) => group.getAttribute("aria-label"))
     ).toEqual(["Manufacturer", "Type", "Room"]);
+    await user.click(within(options).getByRole("button", { name: "Room" }));
     await user.click(
       within(options).getByRole("checkbox", { name: "Front room" })
     );

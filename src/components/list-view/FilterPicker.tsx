@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { parsePlausibleDay } from "~/lib/list-view/url-state";
@@ -103,6 +103,26 @@ function OptionsPicker({
   const [query, setQuery] = React.useState("");
   const searchId = React.useId();
   const selected = new Set(filter.selected);
+  // Collapsible groups open where a selection already is, so a person sees
+  // what they picked (collections-and-tags 12.2).
+  const [openGroups, setOpenGroups] = React.useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        filter.options.flatMap((option) =>
+          option.group !== undefined && selected.has(option.value)
+            ? [option.group]
+            : []
+        )
+      )
+  );
+  const searching = query.trim().length > 0;
+  const toggleGroup = (group: string): void =>
+    setOpenGroups((current) => {
+      const next = new Set(current);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
   const shortcuts = (filter.shortcuts ?? []).filter((option) =>
     matches(option, query)
   );
@@ -232,26 +252,26 @@ function OptionsPicker({
         {groupOptions(options).map((section) =>
           section.group === null ? (
             section.options.map(renderOption)
-          ) : filter.groupHeadings === "label" ? (
-            // A heading that only names its group (collections-and-tags
-            // 12.2): the options sit at the heading's own indent.
-            <div
+          ) : filter.groupHeadings === "collapse" ? (
+            <CollapsibleGroup
               key={`group-${section.group}`}
-              role="group"
-              aria-label={section.label}
-              className="flex flex-col"
+              id={`${searchId}-group-${section.group}`}
+              label={section.label}
+              // A search shows its matches whatever is collapsed.
+              open={searching || openGroups.has(section.group)}
+              selectedCount={
+                filter.options.filter(
+                  (option) =>
+                    option.group === section.group && selected.has(option.value)
+                ).length
+              }
+              variant={variant}
+              onToggle={() => {
+                if (section.group !== null) toggleGroup(section.group);
+              }}
             >
-              <p
-                aria-hidden="true"
-                className={cn(
-                  "text-[11px] font-bold tracking-wider text-muted-foreground uppercase",
-                  variant === "sheet" ? "pt-3 pb-1" : "px-3 pt-2 pb-1"
-                )}
-              >
-                {section.label}
-              </p>
               {section.options.map(renderOption)}
-            </div>
+            </CollapsibleGroup>
           ) : (
             <div
               key={`group-${section.group}`}
@@ -286,6 +306,68 @@ function OptionsPicker({
         {shortcuts.length === 0 && options.length === 0 ? (
           <p className="px-3 py-2 text-sm text-muted-foreground">No matches</p>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A group whose heading shows or hides its options and never selects them
+ * (collections-and-tags 12.2). The heading says how many of the group's
+ * options are selected, so a collapsed group still shows its selection.
+ */
+function CollapsibleGroup({
+  id,
+  label,
+  open,
+  selectedCount,
+  variant,
+  onToggle,
+  children,
+}: {
+  id: string;
+  label: string;
+  open: boolean;
+  selectedCount: number;
+  variant: "popover" | "sheet";
+  onToggle: () => void;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <div role="group" aria-label={label} className="flex flex-col">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={onToggle}
+        className={cn(
+          "flex w-full cursor-pointer items-center gap-2 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase",
+          variant === "sheet"
+            ? "min-h-11 border-b border-border"
+            : "min-h-9 rounded-sm px-3 hover:bg-muted"
+        )}
+      >
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 transition-transform motion-reduce:transition-none",
+            open && "rotate-90"
+          )}
+        />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {selectedCount > 0 ? (
+          <span className="shrink-0 font-semibold tracking-normal text-primary normal-case">
+            <span className="sr-only">{`, ${selectedCount} selected`}</span>
+            <span aria-hidden="true">{selectedCount} selected</span>
+          </span>
+        ) : null}
+      </button>
+      <div
+        id={id}
+        hidden={!open}
+        className={cn("flex flex-col", variant === "sheet" ? "pl-7" : "pl-4")}
+      >
+        {children}
       </div>
     </div>
   );

@@ -56,10 +56,12 @@ export interface ListOptionsFilterModel extends ListFilterBase {
   searchPlaceholder?: string | undefined;
   /**
    * What a group's heading does: `select` (the default) selects or clears
-   * the whole group, as Status's do; `label` only names the group, as the
-   * Tag filter's tag types do (collections-and-tags 12.2).
+   * the whole group, as Status's do; `collapse` shows or hides the group's
+   * options and never selects them, as the Tag filter's tag types do
+   * (collections-and-tags 12.2). Collapsed groups start closed unless they
+   * hold a selected option, and a search shows matches in every group.
    */
-  groupHeadings?: "select" | "label" | undefined;
+  groupHeadings?: "select" | "collapse" | undefined;
   selected: readonly string[];
   onChange: (values: string[]) => void;
 }
