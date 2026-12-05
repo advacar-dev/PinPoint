@@ -1,0 +1,156 @@
+# Agent Hooks & Process — Feature Spec
+
+**Status: draft.**
+
+**What this document is.** The requirements for the hooks, guards, permissions, instructions, and host process automation that govern AI coding agents working on PinPoint across the repository, personal dotfiles, and installed plugins. No implementation detail — scripts, hook adapters, and harness configs carry that. It describes the intended final state only; where Claude Code, Antigravity, the repository, dotfiles, Huddle, or agent memories differ today lives solely in the Known divergences table. Each requirement is numbered for citation. When configuration and spec disagree, either the configuration is fixed or this document gets amended — never silently neither.
+
+**Related records.** `AGENTS.md`, `docs/feature-specs/pr-lifecycle-monitoring.md`, `docs/NON_NEGOTIABLES.md` (`CORE-SEC-010`), `dotfiles` skill, `huddle` skill, `crabbox` skill, `spec-driven-development` skill.
+
+---
+
+## 1. Concepts
+
+Ten independent nouns.
+
+- **Harness** — an interactive AI coding client run against repositories on Tim's machines: **Claude Code** and **Antigravity**. Each harness has its own hook events, payload schema, sandbox, and permission mechanism, but enforces the same behavioral rules.
+- **Configuration scope** — the ownership layer where a rule, hook, or tool belongs: **global** (portable personal process and rules in dotfiles), **machine** (host-specific in dotfiles, such as 16 GB Mac guards or launchd services), **machine-local** (untracked per-host harness settings), **repository** (PinPoint codebase truth and anything CI or remote cloud agents require), or **plugin** (an independently versioned bundle installed into each harness).
+- **Guard** — a blocking check that prevents a forbidden or unsafe action before it executes, or prevents an invalid commit or push. A guard is either a **hard block** (denied unconditionally) or a **confirmation gate** (requires explicit human approval).
+- **Nudge** — a non-blocking, fail-open reminder injected into agent context at a lifecycle boundary. A nudge never blocks a tool call or fails a session start.
+- **Hook** — a lifecycle handler triggered by a harness event (session start, prompt or invocation, pre-tool, post-tool, compaction, worktree create/remove, stop) or by Git (pre-commit, pre-push, post-commit, post-checkout, post-merge).
+- **Permission rule** — a harness-native allow, ask, or deny rule over tool calls or shell command prefixes. Acts as an accident speed bump alongside guards, not a security boundary against shell indirection.
+- **Compute offload** — running heavy validation suites (integration, Supabase integration, smoke, E2E, full unit runs, or DB resets) remotely on Bazzite against the local uncommitted tree via Crabbox instead of competing for the Mac's 16 GB RAM.
+- **Worktree slot** — a host-allocated isolation index that assigns non-colliding Next.js and Supabase ports to a linked Git worktree while keeping the root checkout pristine and read-only on `main`.
+- **Huddle** — the per-repository inter-session coordination channel stored in Beads, enabling parallel sessions across harnesses to announce scope, read recent merges and active branches, and filter their own echoes.
+- **Prototype mode** — an opt-in, local-only UI/UX exploration state marked at the worktree root that relaxes presentation rigor while blocking commits and pushes until cleaned up.
+
+---
+
+## 2. Scope ownership & instruction hygiene
+
+- **2.1** Personal workflow, local multi-session agent process, cross-repo safety guards, communication norms, shared skills, toolchain pins, Husky initialization, and the Huddle trusted-repository registry live in dotfiles; PinPoint holds codebase truth, domain/feature specs, and anything required by CI or remote cloud agents (which do not have access to private dotfiles).
+- **2.2** Host-specific guards and services — the 16 GB Mac memory-pressure gate, Crabbox offload config, Mac shell startup, the Mac Huddle leader service, and scheduled orphan worktree reclamation — live in the macOS dotfiles package so Linux hosts and CI never receive laptop-only guards.
+- **2.3** Machine-local harness settings (credentials-adjacent config, host-local sandbox overrides, UI preferences, plugin caches) stay untracked outside dotfiles and free of contradictory or duplicate rules.
+- **2.4** Behavioral rules that apply to both harnesses live in shared `AGENTS.md` files (global or repository-level), and both harnesses auto-import the global shared instructions automatically; per-harness wrappers (`CLAUDE.md`, `GEMINI.md`) hold only harness-specific mechanics (tool names, UI commands, local settings caveats).
+- **2.5** Every always-loaded rule file stays under Antigravity's 24,000-byte per-file limit (measured after includes expand) so neither harness silently truncates instructions; detailed procedures and repo-specific exceptions (such as spec-PR self-merge in the `spec-driven-development` skill) live in on-demand skills rather than always-loaded rules.
+- **2.6** Global shared instructions carry Tim's cross-harness collaboration and Git norms: ask questions in prose rather than using any harness's interactive question-widget tool (`AskUserQuestion`, `ask_question`), keep replies short with one bold question placed last, close code-tied Beads only after the PR merges, prototype new or restructured UI visually before implementation (feeding into the UI sign-off gate), never modify `main` directly without explicit permission unless a repository or skill declares a standing exception, and keep every repository's root checkout on pristine, up-to-date `main` (all work in linked worktrees).
+- **2.7** Custom skills live in the shared dotfiles skills directory (global) or the repository skills directory (project) and are discovered by both harnesses without duplicate copies; third-party skills install directly into the shared global skills directory without polluting tracked repositories.
+- **2.8** Tracked dotfiles and repository hook configurations never contain literal secrets or tokens.
+- **2.9** The global toolchain manager pins shared runtime tools (`node`, `python`, `bd`, `dolt`, and project-idiomatic `pnpm`), fails closed rather than auto-downloading during agent or hook execution, and pre-trusts owned repository roots and Antigravity's worktree root so freshly created worktrees never fail with trust errors.
+- **2.10** Dotfiles packages are validated in worktrees using a disposable simulation target and deployed only from the canonical dotfiles checkout so home-directory symlinks never point into temporary worktrees.
+
+---
+
+## 3. Harness parity & failure posture
+
+- **3.1** Claude Code and Antigravity enforce the same behavioral guards, confirmation gates, workflow nudges, Beads attribution, and Huddle coordination, adapting only event mapping and payload/response format to each harness's native contract. Third-party harness-specific plugins (such as `security-guidance` and `typescript-lsp`) sit outside the parity requirement.
+- **3.2** Shared guard logic lives in a single authoritative module invoked by thin per-harness adapters rather than duplicated rule tables that drift apart.
+- **3.3** Security and safety guards fail closed: when a guard cannot load its rule module, receives malformed input, or throws unexpectedly, it blocks the tool call rather than silently allowing it.
+- **3.4** Workflow nudges, diagnostic checks, and the host memory-pressure gate fail open: an error or timeout in a nudge or resource probe never wedges a session or stalls startup.
+- **3.5** Every hook that calls external tools or reads state outside memory runs under a bounded timeout shorter than the harness's hook timeout so a slow dependency degrades cleanly instead of causing the harness to discard all hook output.
+- **3.6** Hooks use only current, non-deprecated harness response fields (such as Antigravity's `systemMessage` instead of deprecated `ephemeralMessage`) so injected context and tool decisions remain reliable across harness updates.
+
+---
+
+## 4. Command, repository & production safety guards
+
+- **4.1** Shell-command guards block `grep` and `find` in command position across both harnesses and direct the agent to `rg` and `fd`.
+- **4.2** Shell-command guards block permission and ownership mutations (`chmod`, `chown`, `chgrp`, and `git update-index --chmod`) and direct the agent to ask Tim to run them.
+- **4.3** Shell-command guards block system-wide destructive or cross-session commands: `shutdown`, `reboot`, `mkfs`, `pkill`, `killall`, `supabase db push`, `supabase projects delete`, `supabase stop --all`, and `gh issue|repo delete`.
+- **4.4** Shell-command guards block `psql` invocations targeting any non-local host, expanding inline and environment variables before checking, while allowing local database connections.
+- **4.5** On the 16 GB Mac, shell-command guards hard-block local `preflight` invocations and direct the agent to run `pnpm run check` locally and offload heavy test suites to Crabbox (with CI covering full preflight on push).
+- **4.6** Every prod-mutating Supabase CLI verb beyond `db push` (`db reset`, `db remote commit`, `migration repair`, `branches delete`) and every prod-mutating Supabase MCP write tool (`execute_sql`, `apply_migration`, `deploy_edge_function`, `create_edge_function_secret`, `pause_project`, `restore_project`, `create_project`, `delete_branch`, `merge_branch`, `rebase_branch`, `reset_branch`, `create_branch`) requires explicit human confirmation (`CORE-SEC-010`) that cannot be permanently bypassed by a cached "Always Allow" click where the harness supports non-cacheable prompts; read-only Supabase inspection tools stay unprompted.
+- **4.7** Both harnesses block unauthorized merge channels — `gh pr merge --admin`, `gh pr update-branch --rebase`, raw GitHub API merge/auto-merge calls, raw `pending_deployments` approvals, and MCP pull-request merge/auto-merge tools — and block `gh pr checkout` / `gh pr co` / `gh co` so worktrees are never stranded on throwaway branches.
+- **4.8** Destructive Git history and filesystem commands (`rm -rf`, `docker rm`, `docker volume rm`, `kill`, `git rebase`, `git reset --hard`, `git clean`, `git branch -D`, `git push --force`) require explicit human confirmation across both harnesses.
+- **4.9** Switching branches or detaching HEAD in PinPoint's root checkout is blocked before execution by a pre-tool guard in both harnesses and alarmed after execution by a Git `post-checkout` hook; file restores (`git checkout -- <paths>`, `git restore`) and branch switches inside linked worktrees remain allowed.
+- **4.10** Routine safe PinPoint workflow commands — `pnpm run dev:stop`, `approve-ui.sh`, `pr-screenshots.mjs`, `pr-watch.py`, `gh pr update-branch` (without `--rebase`), and `gh pr merge` (after explicit user instruction, never `--admin`) — remain frictionless without prompting on safe invocations.
+
+---
+
+## 5. Resource & host-capacity protection (16 GB Mac)
+
+- **5.1** Before executing a heavy local runner (`pnpm run build`, `test:integration`, `test:integration:supabase`, `smoke`, `e2e*`, `playwright test`, or `vitest run` not positively confined to the cheap `unit` project or `src/test/unit/`), a pre-tool gate checks macOS memory pressure and available RAM.
+- **5.2** The memory-pressure gate uses macOS kernel pressure level (`1` normal, `2` warning, `4` critical) and available RAM (`free + inactive`): critical pressure or `< 800 MB` free hard-blocks immediately; warning pressure or `800 MB–2 GB` free polls every 10 seconds for up to 5 minutes before hard-blocking; normal pressure with `>= 2 GB` free proceeds immediately. Swap used is informational only and never blocks.
+- **5.3** Passing an inline `FORCE_MEM_PRECHECK=skip` override bypasses the memory probe for that single command and surfaces a Crabbox offload reminder whenever the command has a Crabbox job equivalent and Crabbox is installed.
+- **5.4** When the memory-pressure gate blocks or reminds on a command with a Crabbox equivalent, it names the exact `crabbox-slot job run <job>` command(s) and instructs the agent to split mixed unit-and-integration Vitest runs.
+- **5.5** The memory-pressure gate and host concurrency slots pass through transparently in CI and on non-macOS hosts.
+- **5.6** Expensive local PinPoint commands share host-wide concurrency slots on macOS (1 heavy slot for static checks, full unit suite, builds, integration, E2E, and screenshots; 2 dev slots for Next.js dev servers) and exit cleanly with offload guidance if waiting exceeds the timeout.
+- **5.7** Parallel orchestration on the 16 GB Mac stays within strict local concurrency limits: at most two executors running local work at once, at most one dev server and Supabase stack active at a time (stopped immediately when done), and no executor brief requests local `pnpm run test` or `pnpm run build` (full unit, integration, E2E, and DB-reset suites route through `crabbox-slot` in the background).
+
+---
+
+## 6. Git & worktree lifecycle
+
+- **6.1** PinPoint's root checkout stays permanently on pristine, up-to-date `main` and is treated as read-only; all branch work happens in linked worktrees.
+- **6.2** Fresh worktrees start from current `origin/main`: the Mac background Huddle service fast-forwards the clean root checkout every 60 seconds, and harnesses with a native worktree-create hook also fetch `origin/main` first (falling back to local `HEAD` offline) and roll back partial state if setup fails.
+- **6.3** On every branch checkout in a worktree, the Git `post-checkout` hook runs Beads' `post-checkout` hook (resolving global `bd` safely before project trust) and allocates an isolated worktree slot generating read-only Supabase and environment config with non-colliding ports and a pinned Supabase `project_id`.
+- **6.4** Explicit worktree removal runs the unified teardown script, which stops the worktree's pinned Supabase stack, removes its volumes, removes and prunes the Git worktree, and releases its slot.
+- **6.5** A scheduled Mac host job periodically runs orphan-only reclamation (`--orphans-only`) to automatically release slot entries and Supabase containers, networks, and volumes whose worktree directory is already gone from disk, so worktrees deleted directly by Antigravity, subagents, or crashes never leak resources.
+- **6.6** Live worktrees still on disk are never deleted automatically in the background; they are reclaimed explicitly after merge (`--apply --branch <branch>`) and audited by a dry-run `SessionStart` nudge in both harnesses at most once every 6 hours (never reporting unreadable GitHub or Docker state as zero).
+- **6.7** The Git `pre-commit` hook blocks direct commits to `main`, blocks commits while prototype mode or disposable prototype routes exist, runs `lint-staged`, typecheck, and format checks, and runs the Beads `pre-commit` hook without force-staging Beads exports.
+- **6.8** The Git `pre-push` hook runs the Beads `pre-push` hook and performs a bounded, non-blocking Dolt remote push in embedded mode (skipping server mode); the Git `post-merge` hook runs the Beads `post-merge` hook.
+
+---
+
+## 7. Workflow nudges & context injection
+
+- **7.1** On interactive session start (skipping dispatched subagents), a chores hook queries the `weekly-chore` bead with a short timeout and injects a one-line nudge only when the bead is past its `defer_until` timestamp and neither `in_progress` nor `closed`.
+- **7.2** On session start in both harnesses, a guard-stack canary inspects the active harness's configuration and warns loudly if any wired hook script is missing from disk or any required merge-deny or prod-Supabase-ask rule has been dropped.
+- **7.3** On session start and on every user turn while a worktree's `.prototype-mode` marker exists, a hook injects a compact reminder of prototype-mode rules and the active design question so the mode survives compaction and restarts.
+- **7.4** After a `git commit` whose cumulative branch diff against `origin/main` touches a UI path (sharing the same path list as the `UI Approval` CI check), a non-blocking nudge in both harnesses reminds the agent to capture screenshots at the three review viewports and obtain Tim's visual sign-off before E2E work.
+- **7.5** There is no post-push local-preflight reminder, no orphaned Tone reminder hook, and no `i-have-adhd` plugin hook; post-push verification relies on CI and Crabbox offload (§4.5, §5.7).
+- **7.6** On session start (and compaction where supported), Beads context priming (`bd prime`, which includes persistent Beads memories) runs automatically in both harnesses — natively via the Beads plugin in Claude Code and via a thin `SessionStart` `systemMessage` wrapper in Antigravity.
+- **7.7** Antigravity injects a concise AI memory lookup reminder once at `SessionStart` using `systemMessage` (never on every invocation) so Antigravity remembers to check Claude's auto-memory store without paying per-turn token overhead; Claude Code needs no equivalent because it loads its own auto-memory natively.
+- **7.8** Interactive-only nudges skip dispatched subagents so ephemeral subagents do not receive human-session prompts or chores nags.
+
+---
+
+## 8. Inter-session coordination (Huddle)
+
+- **8.1** Huddle hooks ship via a single shared plugin installed in both harnesses and activate only inside repositories listed in the personal trusted-repository registry whose remote matches the configured GitHub remote; everywhere else they exit silently.
+- **8.2** On session start in a registered repository (excluding subagents), Huddle injects the local git work digest (recent merges to `main` and active branches, computed locally without network or LLM calls), recent coordination activity, and — when the session is unregistered — an identity registration notice derived from the workspace label, bead, or task.
+- **8.3** On subsequent turns (and throttled post-tool checks in Claude Code), Huddle polls the active daily bead's comments, filters out the session's own em-dash-signed posts, and emits a bounded quiet-session nudge when a session has gone silent long enough that added scope might be unreported.
+- **8.4** After a PR is created via either the `gh pr create` CLI or a GitHub MCP tool in either harness, a fail-open post-tool hook automatically announces `Opened PR #N` (with bead ID and title when available) to the active daily bead once per PR.
+- **8.5** Dispatched subagents are excluded from Huddle session-start/poll injection and are refused identity registration so they can never overwrite a parent session's attribution; a session ID already registered to one name cannot be silently rebound without `--force`.
+- **8.6** A background host service (not any agent hook) owns periodic Git fetches, fast-forwarding clean canonical checkouts on `main`, Beads Dolt push/pull sync, and posting `Merged PR #N` announcements from the single designated leader machine.
+
+---
+
+## 9. Beads actor attribution
+
+- **9.1** Every agent-initiated `bd` write in either harness is attributed to the session's registered Huddle name (resolved lazily at each `bd` call), falling back to the harness name (`Claude` or `Antigravity`) and never silently falling through to Tim's `git config user.name`.
+- **9.2** Actor attribution does not break permission or auto-mode approval (using session environment wrapping in Claude Code and deterministic pre-tool argument injection in Antigravity).
+
+---
+
+## 10. Sandbox, script entrypoints & runtime environment
+
+- **10.1** Non-interactive agent shells inherit mise's shim directory first on `PATH` and the Mac's PinPoint remote-Supabase environment defaults via `.zshenv`, while interactive TTY shells finish with full `mise activate zsh`; interactive shells without a TTY keep shims so directory-aware tool resolution works inside captured agent environments.
+- **10.2** Agent-invoked workflow scripts that touch shared host state outside a worktree (such as Huddle rotation and identity registration) are directly executable (`0755`) and invoked by direct script path with no `bash` or `python3` wrapper, so harnesses can auto-approve those exact scripts by prefix rather than widening sandbox permissions or approving arbitrary shell wrappers.
+- **10.3** Where core tools legitimately access shared host state outside a linked worktree (`bd` accessing the root `.beads` database, linked-worktree Git resolving the root `.git` common dir, and `heavy-run.sh` managing host concurrency slots), each harness documents and configures the minimal required allowance without opening unrelated host paths.
+
+---
+
+## Known divergences
+
+| § | Requirement | Code today | Resolution |
+| :-- | :-- | :-- | :-- |
+| 2.1, 2.4, 2.5, 2.6 | Local/personal process lives in dotfiles; shared behavioral rules live in `AGENTS.md` auto-imported by both harnesses; every always-loaded rule file stays under Antigravity's 24 KB cap; spec-PR self-merge lives in `spec-driven-development` skill | PinPoint `AGENTS.md` is 37.5 KB (Antigravity silently truncates the bottom 13.7 KB); neither global `CLAUDE.md` nor `GEMINI.md` auto-imports `~/.agents/AGENTS.md`; behavioral rules are split across `all/.gemini/GEMINI.md`, `all/.claude/CLAUDE.md`, repo `CLAUDE.md`, and Claude memories; `all/.claude/CLAUDE.md` carries stale pre-commit, first-100-lines, and Python-subprocess rules; ask-in-prose is in `CLAUDE.md` only. | Move personal/local process into `~/dotfiles`, wire auto-imports in `CLAUDE.md` and `GEMINI.md`, move spec-PR self-merge to `spec-driven-development` skill, promote `"Shipped"` vocabulary + `issue-tracker.md` pointer to PinPoint `AGENTS.md`, and trim PinPoint `AGENTS.md` under 24 KB |
+| 2.3 | Machine-local settings stay clean and non-contradictory | `~/.claude/settings.json` allows `Bash(gh pr checkout:*)` globally while PinPoint denies it, duplicates `autoMode.environment` blocks, duplicates `PINPOINT_SUPABASE_BACKEND` env vars already in `mac/.zshenv`, and still enables `i-have-adhd`. | Clean up `~/.claude/settings.json` and remove `i-have-adhd` (plus `mac/.gemini/config/skills/i-have-adhd`) |
+| 3.1, 4.6–4.9 | Antigravity enforces the four PinPoint safety-guard groups (`CORE-SEC-010` prod-Supabase non-bypassable confirmation including `create_edge_function_secret`, merge-channel/checkout denies, destructive Git/system confirmations, and root-checkout branch-switch blocker) | Not yet merged on `main` (implemented in subagent branch `.agents/hooks.json` + `scripts/hooks/antigravity-safety-guard.cjs`; still needs `"force_ask"` for `CORE-SEC-010` and `create_edge_function_secret` added to both `.claude/settings.json` and Antigravity). | Finalize `"force_ask"` + `create_edge_function_secret` in both harnesses and land the PR after this spec merges |
+| 3.6, 7.7 | Hooks use non-deprecated `systemMessage`; Antigravity memory reminder runs once at `SessionStart` | `all/.gemini/config/hooks.json` runs `remind-memory.cjs` on every `PreInvocation` using deprecated `ephemeralMessage`; `~/Code/huddle/lib/huddle-antigravity-adapter.cjs` also emits deprecated `ephemeralMessage`. | Move `remind-memory.cjs` to `SessionStart` and migrate both scripts to `systemMessage` |
+| 5.3, 5.4 | Memory-pressure gate prints `crabbox-slot`, surfaces `FORCE_MEM_PRECHECK=skip` reminders in both harnesses, and has no dead shims | `mac/.claude/hooks/mem-precheck.sh` prints `crabbox job run` instead of `crabbox-slot job run`; `all/.gemini/config/hooks/remind-crabbox.cjs` remains as a legacy shim; Antigravity `FORCE_MEM_PRECHECK=skip` passes reminder text in `reason` on `allow` (needs verification). | Fix `mem-precheck.sh`, retire `remind-crabbox.cjs`, and verify Antigravity `skip` reminder visibility |
+| 5.7 | 16 GB Mac parallel orchestration caps (max 2 local executors, 1 dev server, Crabbox for full suites) apply to both harnesses | Recorded only in Claude memories (`feedback_subagents_use_crabbox`, `feedback_one_heavy_local_process`); invisible to Antigravity. | Fold into shared global/process instructions and prune duplicate memory text |
+| 6.5, 6.6 | Host-scheduled `--orphans-only` auto-reap clears deleted worktrees; 6-hourly dry-run `SessionStart` nudge runs in both harnesses | `worktree_reap.py` has no `--orphans-only` flag or macOS `launchd` schedule yet; `session-start-worktree-reap.sh` is wired only in `.claude/settings.json`. | Add `--orphans-only` mode + macOS LaunchAgent in dotfiles, and wire the 6-hourly `SessionStart` nudge into Antigravity |
+| 7.1–7.4, 7.6 | Weekly chores nag, guard-stack canary, prototype-mode reminder, `bd prime`, and post-commit UI screenshot reminder run in both harnesses | All five run only in Claude Code today; `verify-guard-stack.cjs` checks only `.claude/settings.json`; Antigravity lacks `.agents/hooks.json` entries for `SessionStart`/`PreInvocation` nudges and `bd prime`; Antigravity `PostToolUse` cannot inject context for the UI screenshot reminder. | Wire `SessionStart`/`PreInvocation` nudges and a `bd prime` `systemMessage` wrapper in Antigravity, extend guard-stack canary to cover `.agents/hooks.json`, and unify the UI screenshot reminder (Git `post-commit` or Antigravity `PreInvocation`) |
+| 7.5 | No post-push local-preflight reminder, no orphaned Tone reminder, and no `i-have-adhd` plugin | `.claude/hooks/preflight-reminder.sh` still runs in Claude Code (contradicting the Mac preflight block); `~/.claude/settings.json` still runs the orphaned Tone reminder; `i-have-adhd` is still enabled in Claude Code and symlinked in `mac/.gemini/config/skills/`. | Delete `preflight-reminder.sh` and its hook entry, remove the Tone hook from `~/.claude/settings.json`, and remove `i-have-adhd` |
+| 8.4 | Antigravity PR creates auto-announce `Opened PR #N` to Huddle | `~/Code/huddle/lib/huddle-antigravity-adapter.cjs` reads `tool_name`/`tool_input` instead of `toolCall.name`/`toolCall.args` (and Antigravity `PostToolUse` provides no stdout); `huddle-pr-announce.sh` only matches `Bash` and `mcp__github__create_pull_request`. | Fix `huddle-antigravity-adapter.cjs` and `huddle-pr-announce.sh` in `~/Code/huddle` |
+| 9.1, 9.2 | Antigravity attributes `bd` writes to the session's Huddle name (fallback `Antigravity`) | Only Claude Code wires `.claude/hooks/beads-actor-env.cjs` (`$CLAUDE_ENV_FILE`); Antigravity `bd` writes fall through to Tim's `git config user.name` unless `--actor` is passed manually. | Add an Antigravity `PreToolUse` hook using `overwrite` to prepend `BEADS_ACTOR` on `bd` invocations |
+| 10.2, 10.3 | Directly executable Huddle scripts (`0755`, no `bash` wrapper) and clean Antigravity allowances for `bd`, `.git`, and `heavy-run.sh` | `huddle-rotate.sh` is `0755` and invoked directly, but `huddle-whoami.sh` is `0644` and invoked via `bash …` in the registration notice; Antigravity's standard sandbox blocks `bd`, linked-worktree `.git`, and `~/.local/state/pinpoint`. | Make `huddle-whoami.sh` `0755` and update the Huddle notice to invoke it directly; configure Antigravity's PinPoint allowances for shared host state |
+
+---
+
+## Changelog
+
+| Date | Amendment |
+| :-- | :-- |
+| 2026-12-05 | Initial draft populated from PinPoint, dotfiles, Huddle, Claude Code, and Antigravity hook and process configurations, plus Claude and Beads memory audit. |
