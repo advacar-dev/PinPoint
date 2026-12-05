@@ -45,7 +45,7 @@ def _run(
     branch="feat/x",
     actor="timothyfroehlich",
     trigger=None,
-    head="minamaya/PinPoint",
+    head="advacar-dev/PinPoint",
     created="2026-11-22T22:59:00Z",
 ):
     return {

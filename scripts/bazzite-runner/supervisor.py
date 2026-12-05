@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ephemeral KVM runners for minamaya/PinPoint on Bazzite (PP-4k0).
+"""Ephemeral KVM runners for advacar-dev/PinPoint on Bazzite (PP-4k0).
 
 Runs as the unprivileged `ghrunner` user under gh-runner.service. Each queued
 job that targets `pinpoint-run-<run id>` gets one fresh VM: a qcow2 overlay on
@@ -39,7 +39,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-OWNER = "minamaya"
+OWNER = "advacar-dev"
 REPO = "PinPoint"
 FULL = f"{OWNER}/{REPO}"
 ALLOWED_ACTOR = os.environ.get("GH_RUNNER_ALLOWED_AUTHOR", "timothyfroehlich")

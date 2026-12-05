@@ -37,7 +37,7 @@ Jobs already running on a dead VM are failed by GitHub when the runner stops rep
 - **No credential enters a VM.** The token lives in `/etc/ghrunner/token` (root only) and reaches the supervisor through systemd's `LoadCredential`. A VM gets only its one-job JIT config.
 - **The supervisor serves only allowed runs.** It cancels any queued job that asks for a self-hosted or `pinpoint-run-` label from a run it does not serve, since a PR can edit its own workflow's `runs-on`.
 
-The token is a fine-grained PAT owned by minamaya, scoped to PinPoint, with Actions and Variables read/write and the organization's Self-hosted runners read/write. The org's Default runner group allows public repositories.
+The token is a fine-grained PAT owned by advacar-dev, scoped to PinPoint, with Actions and Variables read/write and the organization's Self-hosted runners read/write. The org's Default runner group allows public repositories.
 
 ## Operating it (from the Mac)
 

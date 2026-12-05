@@ -16,7 +16,7 @@
 # ubuntu-latest. See scripts/bazzite-runner/README.md.
 set -euo pipefail
 
-repo=minamaya/PinPoint
+repo=advacar-dev/PinPoint
 host=${BAZZITE_HOST:-bazzite}
 
 case "${1:-status}" in
