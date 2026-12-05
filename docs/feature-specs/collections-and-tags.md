@@ -63,7 +63,7 @@
 - **4.9** The breadcrumb sits on its own line above the title at every width.
 - **4.10** The page actions sit at the right end of the row holding the Overview, Issues, and Timeline tabs, on every tab and at every width.
 - **4.11** At and above the md breakpoint a Collection's description sits beside the title in a column 280px to 560px wide, and moves under the title when that column cannot get 280px. Below the md breakpoint it always sits under the title.
-- **4.12** A description shows at most three lines, or two below the md breakpoint. Longer text ends its last shown line with an inline "… Show more" control that shows the rest, and Show less then returns it to its clamped length.
+- **4.12** A description shows at most three lines, or two below the md breakpoint. Longer text ends its last shown line with an inline "… Show more" control that shows the rest, without the "…" when that line ends its paragraph, list item, or heading, and Show less then returns it to its clamped length.
 - **4.13** Below 390px wide the header's spacing above the title and below the tabs tightens from 12px to 4px.
 - **4.14** A Machine Group page's actions are, in order, Share and ⋯ (list-views §3.7), the same on every tab; 4.15 says who sees Share.
 - **4.15** On a Collection, Share opens the sharing controls for its View Link and Editors (3.3–3.7) and appears only to the owner (3.8). On a tag, Share is available to everyone and shares the tag page's address: on phones it opens the device's share sheet, and on desktop it copies the address.
@@ -189,6 +189,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-05 | 4.12: a description's last shown line that ends its paragraph, list item, or heading takes "Show more" without the "…". |
 | 2026-12-05 | Exclusive tag types are now single-choice tag types, and the others multiple-choice tag types (§1, 11.1, 11.5–11.7, 11.16, 11.18). A hand-applied tag type is marked single choice or multiple choice on its page, in the tag browse, and where its tags are applied (7.10). |
 | 2026-11-23 | 4.15: a tag's Share opens the device's share sheet on phones and copies the address on desktop. |
 | 2026-11-23 | 4.8: the Collection's owner and Editors keep the Collections crumb when they open it through its View Link, and the breadcrumb uses the site-wide style (design bible §27). 4.9: the breadcrumb always sits on its own line above the title. |

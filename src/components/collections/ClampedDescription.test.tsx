@@ -70,7 +70,8 @@ describe("ClampedDescription", () => {
 
   describe("placing Show more at the end of the last shown line (4.12)", () => {
     // A 400px-wide box clamped to two 21px lines, text 17px tall per line,
-    // and a third line the clamp hides. Show more's label is 80px wide.
+    // and a third line the clamp hides. "Show more" is 80px wide and the
+    // "… " before it 10px.
     const BOX = { left: 0, top: 0, width: 400 };
     const line = (top: number, right: number): DOMRect =>
       ({
@@ -82,7 +83,8 @@ describe("ClampedDescription", () => {
         height: 17,
       }) as DOMRect;
 
-    function mockLines(lastShownRight: number): void {
+    /** Lays out each text node, by its text, on the given line boxes. */
+    function mockLines(lines: Record<string, DOMRect[]>): void {
       mockLayout(200, 42);
       vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
         21
@@ -91,7 +93,11 @@ describe("ClampedDescription", () => {
         HTMLElement.prototype,
         "getBoundingClientRect"
       ).mockImplementation(function (this: HTMLElement) {
-        const width = this.closest("button") ? 80 : BOX.width;
+        const width = this.closest("button")
+          ? this.textContent === "Show more"
+            ? 80
+            : 10
+          : BOX.width;
         return {
           ...BOX,
           width,
@@ -102,12 +108,9 @@ describe("ClampedDescription", () => {
       });
       Object.defineProperty(Range.prototype, "getClientRects", {
         configurable: true,
-        value: () => [
-          line(2, 400),
-          line(23, lastShownRight),
-          // Hidden below the clamp: its far-right end must not count.
-          line(44, 390),
-        ],
+        value(this: Range) {
+          return lines[this.startContainer.textContent ?? ""] ?? [];
+        },
       });
     }
 
@@ -115,23 +118,50 @@ describe("ClampedDescription", () => {
       Reflect.deleteProperty(Range.prototype, "getClientRects");
     });
 
-    it("follows a last shown line that ends short, such as a paragraph's end", () => {
-      mockLines(120);
+    it("leads with … at a last shown line whose text continues below the clamp", () => {
+      // The second line wraps early before a long word on the hidden third.
+      mockLines({
+        "A long description.": [line(2, 400), line(23, 120), line(44, 390)],
+      });
       render(<ClampedDescription>A long description.</ClampedDescription>);
 
       const more = screen.getByRole("button", { name: "Show more" });
       expect(more).toHaveStyle({ left: "120px", top: "21px" });
       expect(more).toHaveClass("bg-background");
+      expect(more).toHaveTextContent("… Show more");
+    });
+
+    it("drops the … when the last shown line ends its paragraph", () => {
+      mockLines({
+        "First paragraph.": [line(2, 400)],
+        "Second paragraph.": [line(23, 120)],
+        // Hidden below the clamp: its far-right end must not count.
+        "Third paragraph.": [line(44, 390)],
+      });
+      render(
+        <ClampedDescription>
+          <p>First paragraph.</p>
+          <p>Second paragraph.</p>
+          <p>Third paragraph.</p>
+        </ClampedDescription>
+      );
+
+      const more = screen.getByRole("button", { name: "Show more" });
+      expect(more).toHaveStyle({ left: "120px" });
+      expect(more).toHaveTextContent(/^Show more$/);
     });
 
     it("covers the end of a last shown line that runs to the box's edge", () => {
-      mockLines(390);
+      mockLines({
+        "A long description.": [line(2, 400), line(23, 390), line(44, 390)],
+      });
       render(<ClampedDescription>A long description.</ClampedDescription>);
 
-      // 400 wide, less the 24px fade and the 80px label.
+      // 400 wide, less the 24px fade and the 90px "… Show more".
       const more = screen.getByRole("button", { name: "Show more" });
-      expect(more).toHaveStyle({ left: "296px" });
+      expect(more).toHaveStyle({ left: "286px" });
       expect(more).not.toHaveClass("bg-background");
+      expect(more).toHaveTextContent("… Show more");
     });
   });
 });

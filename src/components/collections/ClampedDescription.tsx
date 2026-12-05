@@ -23,48 +23,73 @@ interface Placement {
   top: number;
   /** The last shown line runs under it, so the text fades out beneath it. */
   fade: boolean;
+  /** The shown text stops partway, so the control leads with "…". */
+  ellipsis: boolean;
+}
+
+/** The rich-text elements whose end is a natural place for text to stop. */
+const BLOCKS = "p, li, h1, h2, h3, h4, h5, h6, blockquote, pre";
+
+const hasText = (node: Node): boolean => Boolean(node.textContent?.trim());
+
+/** Whether `node` is the last text inside its paragraph, list item, or heading. */
+function endsItsBlock(node: Node, root: HTMLElement): boolean {
+  const block = node.parentElement?.closest(BLOCKS) ?? root;
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  walker.currentNode = node;
+  for (let next = walker.nextNode(); next; next = walker.nextNode()) {
+    if (hasText(next)) return false;
+  }
+  return true;
 }
 
 /**
  * The right end and vertical middle of the last line the clamp shows, from
  * the text's own line boxes, so it holds for rich text: a short last line (a
- * paragraph's or list item's end), a heading, a wrapped link. Null when the
- * browser can't report line boxes.
+ * paragraph's or list item's end), a heading, a wrapped link. `endsBlock` says
+ * that line ends its paragraph, list item, or heading, so nothing on it was
+ * cut. Null when the browser can't report line boxes.
  */
 function lastShownLine(
   el: HTMLElement
-): { right: number; middle: number } | null {
+): { right: number; middle: number; endsBlock: boolean } | null {
   if (typeof Range === "undefined" || !("getClientRects" in Range.prototype)) {
     return null;
   }
   const shownBottom = el.getBoundingClientRect().top + el.clientHeight;
   const range = document.createRange();
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  const rects: DOMRect[] = [];
+  const shown: { rect: DOMRect; node: Node; lastOfNode: boolean }[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.textContent?.trim()) continue;
+    if (!hasText(node)) continue;
     range.selectNodeContents(node);
-    for (const rect of range.getClientRects()) {
+    const rects = [...range.getClientRects()];
+    rects.forEach((rect, i) => {
       // A line the clamp hides starts at or below the box's bottom edge.
       if (rect.width > 0 && rect.top + rect.height / 2 < shownBottom) {
-        rects.push(rect);
+        shown.push({ rect, node, lastOfNode: i === rects.length - 1 });
       }
-    }
+    });
   }
-  if (rects.length === 0) return null;
-  const bottom = Math.max(...rects.map((r) => r.bottom));
-  const line = rects.filter((r) => r.bottom >= bottom - r.height / 2);
-  const top = Math.min(...line.map((r) => r.top));
+  if (shown.length === 0) return null;
+  const bottom = Math.max(...shown.map(({ rect }) => rect.bottom));
+  const line = shown.filter(
+    ({ rect }) => rect.bottom >= bottom - rect.height / 2
+  );
+  const top = Math.min(...line.map(({ rect }) => rect.top));
+  const end = line.reduce((a, b) => (b.rect.right >= a.rect.right ? b : a));
   return {
-    right: Math.max(...line.map((r) => r.right)),
+    right: end.rect.right,
     middle: (top + bottom) / 2,
+    endsBlock: end.lastOfNode && endsItsBlock(end.node, el),
   };
 }
 
 /**
  * A Collection's description in its header (spec collections-and-tags 4.7,
  * 4.12): clamped to three lines, or two below the md breakpoint. Longer
- * text ends its last shown line with an inline "… Show more"; expanded, a
+ * text ends its last shown line with an inline "… Show more", without the
+ * "…" when that line ends its paragraph, list item, or heading; expanded, a
  * Show less under the text returns it to its clamped length. A link inside
  * the clamped text that takes keyboard focus shows the whole text, so focus
  * never lands on a hidden link; a pointer click on a shown link does not.
@@ -86,6 +111,11 @@ export function ClampedDescription({ children }: Props): React.JSX.Element {
   const [placement, setPlacement] = useState<Placement | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
+  const ellipsisRef = useRef<HTMLSpanElement>(null);
+  // The "… " lead's width, kept from a render that showed it (the first
+  // always does), so a placement that drops it can still size one that adds
+  // it back.
+  const ellipsisWidth = useRef(0);
   // Set when a toggle is pressed, so the toggle that replaces it takes focus.
   const toggled = useRef(false);
 
@@ -111,14 +141,23 @@ export function ClampedDescription({ children }: Props): React.JSX.Element {
         setPlacement(null);
         return;
       }
+      if (ellipsisRef.current) {
+        ellipsisWidth.current =
+          ellipsisRef.current.getBoundingClientRect().width;
+      }
       const box = el.getBoundingClientRect();
-      const labelWidth = label.getBoundingClientRect().width;
+      const textWidth = label.getBoundingClientRect().width;
       const end = line.right - box.left;
-      const fits = end + GAP_PX + labelWidth <= box.width;
+      // A line that ends its paragraph, list item, or heading lost nothing,
+      // so it takes a bare "Show more" — unless the control has to cover it.
+      const bareFits = line.endsBlock && end + GAP_PX + textWidth <= box.width;
+      const width = textWidth + ellipsisWidth.current;
+      const fits = bareFits || end + GAP_PX + width <= box.width;
       setPlacement({
-        left: fits ? end : box.width - FADE_PX - labelWidth,
+        left: fits ? end : box.width - FADE_PX - width,
         top: line.middle - box.top - button.offsetHeight / 2,
         fade: !fits,
+        ellipsis: !bareFits,
       });
     };
     measure();
@@ -170,9 +209,12 @@ export function ClampedDescription({ children }: Props): React.JSX.Element {
               : "bg-background pl-1"
           )}
         >
-          <span ref={labelRef}>
-            <span aria-hidden="true">… </span>Show more
-          </span>
+          {(placement?.ellipsis ?? true) ? (
+            <span ref={ellipsisRef} aria-hidden="true">
+              …{" "}
+            </span>
+          ) : null}
+          <span ref={labelRef}>Show more</span>
         </button>
       ) : null}
       {overflows && expanded ? (
