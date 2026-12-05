@@ -45,13 +45,20 @@ FULL = f"{OWNER}/{REPO}"
 ALLOWED_ACTOR = os.environ.get("GH_RUNNER_ALLOWED_AUTHOR", "timothyfroehlich")
 SCOPE = os.environ.get("GH_RUNNER_SCOPE", "org")  # org | repo
 RUNNER_GROUP_ID = int(os.environ.get("GH_RUNNER_GROUP_ID", "1"))
-MAX_RUNS = int(os.environ.get("GH_RUNNER_MAX_RUNS", "2"))  # runs admitted at once
+# Runs admitted at once. One: four VMs fit exactly one run's heavy jobs, so a
+# second merge-queue entry finishes sooner on GitHub-hosted runners than
+# waiting here for VMs.
+MAX_RUNS = int(os.environ.get("GH_RUNNER_MAX_RUNS", "1"))
 # PR runs only fill an otherwise idle machine, so a merge-queue run always has room.
 PR_RUNS = int(os.environ.get("GH_RUNNER_PR_RUNS", "1"))
-MAX_VMS = int(os.environ.get("GH_RUNNER_MAX_VMS", "5"))
-# VMs that PR runs may hold together, so a merge-queue run that arrives finds
-# room at once: a PR run admitted while Bazzite was idle took all five once.
-PR_VMS = int(os.environ.get("GH_RUNNER_PR_VMS", str(max(1, MAX_VMS - 2))))
+# Every routed job is the 4 vCPU / 8 GB size; four VMs use 32 GB of the unit's
+# 40 GB MemoryMax, and Bazzite has 8 CPU threads.
+MAX_VMS = int(os.environ.get("GH_RUNNER_MAX_VMS", "4"))
+# VMs that PR runs may hold together. A PR run is admitted only while Bazzite
+# is idle, and the merge-queue lease closes while it is here, so it may use
+# every VM; lower this to hold VMs back for a merge-queue run that arrives
+# while a lease change is still in flight.
+PR_VMS = int(os.environ.get("GH_RUNNER_PR_VMS", str(MAX_VMS)))
 HEAVY = ("4", os.environ.get("GH_RUNNER_HEAVY_MEM", "8G"))
 LIGHT = ("2", os.environ.get("GH_RUNNER_LIGHT_MEM", "3G"))
 HEAVY_SUFFIX = "-l"  # ci.yml marks the build, integration and E2E jobs with it

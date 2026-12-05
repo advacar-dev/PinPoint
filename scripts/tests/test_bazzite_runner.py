@@ -243,7 +243,14 @@ def test_a_booting_vm_counts_toward_its_label_only():
         supervisor.vms.clear()
 
 
-def test_pr_runs_leave_room_for_the_merge_queue(monkeypatch):
+def test_pr_runs_may_use_every_vm_by_default():
+    # One run at a time: a PR run is admitted only while Bazzite is idle.
+    assert supervisor.PR_VMS == supervisor.MAX_VMS
+
+
+def test_pr_vm_cap_leaves_room_for_the_merge_queue(monkeypatch):
+    monkeypatch.setattr(supervisor, "MAX_VMS", 5)
+    monkeypatch.setattr(supervisor, "PR_VMS", 3)
     pr = _run(run_id=1)
     queue = _run(run_id=2, event="merge_group", branch="gh-readonly-queue/main/pr-9-a")
     pr_jobs = [_job(["pinpoint-run-1-l"], job_id=i) for i in (10, 11, 12, 13, 14)]
@@ -591,10 +598,11 @@ def _ci_jobs():
 
 
 HEAVY_JOBS = {"static", "test-integration", "test-e2e-smoke", "test-e2e-full-chromium"}
-LIGHT_JOBS = {"changes", "linters", "ci-gate"}
+# Short jobs stay hosted: a VM's boot wait is longer than they save on Bazzite.
+HOSTED_JOBS = {"changes", "linters", "ci-gate", "test-e2e-comprehensive"}
 
 
-@pytest.mark.parametrize("job", sorted(HEAVY_JOBS | LIGHT_JOBS))
+@pytest.mark.parametrize("job", sorted(HEAVY_JOBS))
 def test_ci_job_routes_by_lease_and_fails_over(job):
     runs_on = " ".join(_ci_jobs()[job]["runs-on"].split())
     assert runs_on.startswith("${{ github.run_attempt == 1 "), (
@@ -614,21 +622,22 @@ def test_ci_job_routes_by_lease_and_fails_over(job):
         "github.event.pull_request.head.repo.full_name == github.repository" in runs_on
     )
     assert runs_on.endswith("|| 'ubuntu-latest' }}")
-    label = "pinpoint-run-{0}-l" if job in HEAVY_JOBS else "pinpoint-run-{0}"
-    assert f"format('{label}', github.run_id)" in runs_on
+    assert "format('pinpoint-run-{0}-l', github.run_id)" in runs_on
 
 
 def test_every_routed_ci_job_uses_the_same_expression():
     jobs = _ci_jobs()
-    shapes = {
-        " ".join(jobs[name]["runs-on"].replace("{0}-l", "{0}").split())
-        for name in HEAVY_JOBS | LIGHT_JOBS
-    }
+    shapes = {" ".join(jobs[name]["runs-on"].split()) for name in HEAVY_JOBS}
     assert len(shapes) == 1
 
 
-def test_push_only_comprehensive_job_stays_hosted():
-    assert _ci_jobs()["test-e2e-comprehensive"]["runs-on"] == "ubuntu-latest"
+@pytest.mark.parametrize("job", sorted(HOSTED_JOBS))
+def test_short_and_push_only_jobs_stay_hosted(job):
+    assert _ci_jobs()[job]["runs-on"] == "ubuntu-latest"
+
+
+def test_every_ci_job_is_either_routed_or_hosted():
+    assert set(_ci_jobs()) == HEAVY_JOBS | HOSTED_JOBS
 
 
 def test_watchdog_skips_while_bazzite_is_off_and_runs_hosted():
