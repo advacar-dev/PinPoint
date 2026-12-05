@@ -63,10 +63,11 @@ function lastShownLine(
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (!hasText(node)) continue;
     range.selectNodeContents(node);
-    const rects = [...range.getClientRects()];
+    // Zero-width rects (collapsed whitespace) are not text on a line.
+    const rects = [...range.getClientRects()].filter(({ width }) => width > 0);
     rects.forEach((rect, i) => {
       // A line the clamp hides starts at or below the box's bottom edge.
-      if (rect.width > 0 && rect.top + rect.height / 2 < shownBottom) {
+      if (rect.top + rect.height / 2 < shownBottom) {
         shown.push({ rect, node, lastOfNode: i === rects.length - 1 });
       }
     });
@@ -129,13 +130,21 @@ export function ClampedDescription({ children }: Props): React.JSX.Element {
     // Measure only while clamped; expanded, the toggle must stay to collapse.
     const el = ref.current;
     if (!el || expanded) return;
+    // A measure queued before Show more expanded the text (fonts.ready) must
+    // not run on the expanded box, where nothing overflows.
+    let active = true;
     const measure = (): void => {
+      if (!active) return;
       const over = el.scrollHeight > el.clientHeight + 1;
       setOverflows(over);
       const button = toggleRef.current;
       const label = labelRef.current;
       // Show more renders once overflow is known; this effect re-runs then.
-      if (!over || !button || !label) return;
+      if (!over) {
+        setPlacement(null);
+        return;
+      }
+      if (!button || !label) return;
       const line = lastShownLine(el);
       if (!line) {
         setPlacement(null);
@@ -166,7 +175,10 @@ export function ClampedDescription({ children }: Props): React.JSX.Element {
     // A web font that finishes loading after the first measure moves the
     // line ends without resizing the box.
     if ("fonts" in document) void document.fonts.ready.then(measure);
-    return () => observer.disconnect();
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
   }, [expanded, children, overflows]);
 
   const fade = placement?.fade ?? true;

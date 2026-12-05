@@ -83,15 +83,20 @@ test.describe("Collection descriptions (PP-wqit.11)", () => {
     await expect(dialog).toBeHidden();
     const shortMore = description.getByRole("button", { name: "Show more" });
     await expect(shortMore).toHaveText("Show more");
-    const thirdLineEnd = await description
-      .getByText("Third line.")
+    // Three lines show on md and wider, two below (4.12).
+    const lastShown =
+      (page.viewportSize()?.width ?? 1280) >= 768
+        ? "Third line."
+        : "Second line.";
+    const lastShownEnd = await description
+      .getByText(lastShown)
       .evaluate((p) => {
         const range = document.createRange();
         range.selectNodeContents(p);
         return range.getBoundingClientRect().right;
       });
     const shortMoreBox = await shortMore.boundingBox();
-    expect(shortMoreBox?.x).toBeCloseTo(thirdLineEnd, -1);
+    expect(shortMoreBox?.x).toBeCloseTo(lastShownEnd, -1);
 
     // Shown across tabs, not just Overview.
     await page.getByTestId("collection-tab-issues").click();

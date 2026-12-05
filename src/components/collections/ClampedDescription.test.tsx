@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -53,6 +53,35 @@ describe("ClampedDescription", () => {
       "aria-expanded",
       "false"
     );
+  });
+
+  it("keeps Show less after a font load that finishes once the text is expanded", async () => {
+    mockLayout(200, 60);
+    let fontsLoaded = (): void => undefined;
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: {
+        ready: new Promise<void>((resolve) => {
+          fontsLoaded = resolve;
+        }),
+      },
+    });
+    try {
+      render(<ClampedDescription>A long description.</ClampedDescription>);
+      await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+      // Expanded, the box no longer overflows.
+      mockLayout(60, 60);
+      fontsLoaded();
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(
+        screen.getByRole("button", { name: "Show less" })
+      ).toBeInTheDocument();
+    } finally {
+      Reflect.deleteProperty(document, "fonts");
+    }
   });
 
   it("keeps keyboard focus on the toggle as it switches between Show more and Show less", async () => {
@@ -134,7 +163,8 @@ describe("ClampedDescription", () => {
     it("drops the … when the last shown line ends its paragraph", () => {
       mockLines({
         "First paragraph.": [line(2, 400)],
-        "Second paragraph.": [line(23, 120)],
+        // A trailing zero-width rect (collapsed whitespace) is not text.
+        "Second paragraph.": [line(23, 120), { ...line(23, 120), width: 0 }],
         // Hidden below the clamp: its far-right end must not count.
         "Third paragraph.": [line(44, 390)],
       });
