@@ -687,10 +687,21 @@ def forget_finished_runs() -> None:
 
 
 def cleanup_stale() -> None:
-    """Remove VMs and offline runners left by a previous supervisor."""
+    """Remove VMs and offline runners left by a previous supervisor.
+
+    The runner cleanup is best effort: a GitHub error here must not stop the
+    supervisor from starting (a 404 during the org rename did, leaving Bazzite
+    off). Left-over offline runners do no harm, since each VM's runner has a
+    name of its own, and the next start removes them.
+    """
     shutil.rmtree(JOBS, ignore_errors=True)
     JOBS.mkdir(mode=0o700, parents=True)
-    for runner in api("GET", f"{runners_path()}?per_page=100")["runners"]:
+    try:
+        runners = api("GET", f"{runners_path()}?per_page=100")["runners"]
+    except (urllib.error.URLError, OSError, KeyError) as err:
+        log(f"listing stale runners: {err}; starting anyway")
+        return
+    for runner in runners:
         if runner["name"].startswith(NAME_PREFIX) and not runner["busy"]:
             delete_runner(runner["id"])
 
@@ -824,12 +835,15 @@ def main() -> int:
     os.umask(0o077)  # seed ISOs, overlays and logs too; the unit sets UMask= as well
     signal.signal(signal.SIGTERM, on_term)
     signal.signal(signal.SIGINT, on_term)
+    # Exit codes for systemd's Restart=on-failure: a missing image cannot fix
+    # itself (2, listed in RestartPreventExitStatus); a drain flag means Bazzite
+    # was switched off on purpose (0). Anything that crashes exits 1 and restarts.
     if not GOLDEN.exists():
-        log(f"missing {GOLDEN}")
-        return 1
+        log(f"missing {GOLDEN}; build it with ci-runner image")
+        return 2
     if DRAIN_FLAG.exists():
         log(f"{DRAIN_FLAG} is present; remove it to start (ci-runner on does)")
-        return 1
+        return 0
     cleanup_stale()
     log(
         f"serving {FULL}: merge queue up to {MAX_RUNS} runs, {ALLOWED_ACTOR}'s PRs up to {PR_RUNS},"
