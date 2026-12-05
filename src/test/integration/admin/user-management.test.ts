@@ -6,7 +6,9 @@ import {
   userProfiles,
   machines,
   issues,
+  timelineEventPeople,
 } from "~/server/db/schema";
+import { createMachineTimelineEvent } from "~/lib/timeline/machine-events";
 import { eq } from "drizzle-orm";
 import {
   updateUserRole,
@@ -514,6 +516,55 @@ describe("Admin User Management Integration", () => {
         where: eq(issues.id, issue.id),
       });
       expect(updatedIssue?.invitedReportedBy).toBeNull();
+    });
+
+    // timeline_event_people.invited_id is ON DELETE RESTRICT; removing an
+    // invited user who appears on a timeline event used to fail the delete.
+    it("should keep timeline events and clear their invited reference when removing invited user", async () => {
+      mockGetUser.mockResolvedValue({ data: { user: getAdminUser() } });
+      const db = await getTestDb();
+
+      const [invited] = await db
+        .insert(invitedUsers)
+        .values({
+          firstName: "Timeline",
+          lastName: "Owner",
+          email: "timeline-owner@test.com",
+        })
+        .returning();
+
+      const machine = createTestMachine({
+        initials: "RTL",
+        name: "Remove Timeline Pinball",
+      });
+      await db.insert(machines).values(machine);
+
+      const eventId = await createMachineTimelineEvent(machine.id, {
+        sourceType: "lifecycle",
+        tag: "lifecycle",
+        eventData: { kind: "owner_set" },
+        people: [{ role: "to_owner", invitedId: invited.id }],
+      });
+
+      const result = await removeInvitedUser(invited.id);
+      expect(result.ok).toBe(true);
+
+      const refs = await db
+        .select()
+        .from(timelineEventPeople)
+        .where(eq(timelineEventPeople.eventId, eventId));
+      expect(refs).toEqual([
+        expect.objectContaining({
+          role: "to_owner",
+          userId: null,
+          invitedId: null,
+        }),
+      ]);
+
+      const dbUser = await db.query.invitedUsers.findFirst({
+        where: eq(invitedUsers.id, invited.id),
+      });
+      expect(dbUser).toBeUndefined();
     });
   });
 });
