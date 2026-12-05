@@ -7,6 +7,10 @@ export const updateUserRoleSchema = z.object({
   userType: z.enum(["active", "invited"]),
 });
 
+export const invitedUserIdSchema = z.object({
+  userId: z.string().uuid(),
+});
+
 export const inviteUserSchema = z.object({
   // `.trim()` is load-bearing: without it a single space passed `min(1)` and
   // landed in the DB as a blank name (PP-if48).
