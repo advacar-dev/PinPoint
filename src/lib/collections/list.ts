@@ -1,4 +1,5 @@
-import { and, asc, count, eq } from "drizzle-orm";
+import { cache } from "react";
+import { and, asc, count, eq, inArray, or } from "drizzle-orm";
 import { db, type DbTransaction } from "~/server/db";
 import {
   collections,
@@ -113,3 +114,38 @@ export async function getSharedWithMe(
     ownerName: r.ownerName,
   }));
 }
+
+/**
+ * My Collections by id and name (collections-and-tags 5.1): the ones `userId`
+ * owns or is an Editor of, by name. Nothing for an anonymous visitor (5.5).
+ * Request-deduped: a list's Saved Views and the list itself both read it.
+ */
+export const getMyCollectionOptions = cache(
+  async (
+    tx: DbTransaction,
+    userId: string | null
+  ): Promise<{ id: string; name: string }[]> => {
+    if (userId === null) return [];
+    return tx
+      .select({ id: collections.id, name: collections.name })
+      .from(collections)
+      .where(
+        or(
+          eq(collections.ownerId, userId),
+          inArray(
+            collections.id,
+            tx
+              .select({ id: collectionCollaborators.collectionId })
+              .from(collectionCollaborators)
+              .where(
+                and(
+                  eq(collectionCollaborators.userId, userId),
+                  eq(collectionCollaborators.role, "editor")
+                )
+              )
+          )
+        )
+      )
+      .orderBy(asc(collections.name), asc(collections.id));
+  }
+);

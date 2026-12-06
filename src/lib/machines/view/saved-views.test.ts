@@ -17,6 +17,8 @@ const savedView: MachineViewSavedViewSummary = {
     status: ["needs_service", "unplayable"],
     severity: [],
     owner: [],
+    tag: [],
+    collection: [],
     sort: "playability",
     dir: "desc",
     pageSize: 50,
