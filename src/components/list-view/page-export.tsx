@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { downloadCsv } from "~/lib/export/download-csv";
 import type { Result } from "~/lib/result";
@@ -20,8 +20,15 @@ const SetPageExportContext = React.createContext<
   ((value: PageExport | null) => void) | null
 >(null);
 
+/** Where a list's Print issues goes: its Print options page (issues-list 9.1). */
+const PagePrintContext = React.createContext<string | null>(null);
+const SetPagePrintContext = React.createContext<
+  ((href: string | null) => void) | null
+>(null);
+
 /**
- * Carries a list's Export up to the page actions that hold it in ⋯. A page
+ * Carries a list's Export and Print issues up to the page actions that hold
+ * them in ⋯. A page
  * whose actions sit outside its list (a Collection or Tag page header)
  * wraps both; a List View that draws its own title row wraps itself.
  */
@@ -31,11 +38,16 @@ export function PageExportProvider({
   children: React.ReactNode;
 }): React.JSX.Element {
   const [value, setValue] = React.useState<PageExport | null>(null);
+  const [printHref, setPrintHref] = React.useState<string | null>(null);
   return (
     <SetPageExportContext.Provider value={setValue}>
-      <PageExportContext.Provider value={value}>
-        {children}
-      </PageExportContext.Provider>
+      <SetPagePrintContext.Provider value={setPrintHref}>
+        <PageExportContext.Provider value={value}>
+          <PagePrintContext.Provider value={printHref}>
+            {children}
+          </PagePrintContext.Provider>
+        </PageExportContext.Provider>
+      </SetPagePrintContext.Provider>
     </SetPageExportContext.Provider>
   );
 }
@@ -57,6 +69,35 @@ export function RegisterPageExport({
     return () => setValue(null);
   }, [setValue, value]);
   return null;
+}
+
+/**
+ * Offers a list's Print issues to the nearest PageExportProvider while
+ * mounted; null offers none. Without a provider it does nothing.
+ */
+export function RegisterPagePrint({ href }: { href: string | null }): null {
+  const setHref = React.useContext(SetPagePrintContext);
+  React.useEffect(() => {
+    if (!setHref) return undefined;
+    setHref(href);
+    return () => setHref(null);
+  }, [setHref, href]);
+  return null;
+}
+
+/** The ⋯ entry for the page's Print issues, or null when it offers none. */
+export function usePagePrintEntry(): PageMenuEntry | null {
+  const href = React.useContext(PagePrintContext);
+  if (href === null) return null;
+  return {
+    key: "print",
+    label: "Print issues",
+    // As ⋯'s only entry it shows as a Print button (list-views §3.7).
+    icon: Printer,
+    buttonLabel: "Print",
+    testId: "print-issues-button",
+    href,
+  };
 }
 
 /**

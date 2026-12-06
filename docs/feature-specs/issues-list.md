@@ -139,8 +139,7 @@
 
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
-| 4.3, 4.9, 7.1 | There are no Machine tag or Machine collection Secondary Filters and no `tag` or `collection` parameters; the Secondary Filters are Created, Updated, Frequency, Machine owner, Reporter, and Watching. | PP-wqit.15 |
-| §9 | Printing is not built. | PP-w87dy |
+| 4.3, 4.9, 7.1, 9.4 | There are no Machine tag or Machine collection Secondary Filters, print filters, or `tag` and `collection` parameters; the Secondary Filters are Created, Updated, Frequency, Machine owner, Reporter, and Watching. | PP-wqit.15 |
 
 ---
 

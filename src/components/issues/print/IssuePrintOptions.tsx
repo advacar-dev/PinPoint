@@ -1,0 +1,530 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
+import { Button } from "~/components/ui/button";
+import { savePrintIssueDefaultsAction } from "~/app/(print)/issues/print/actions";
+import { formatDateTime } from "~/lib/dates";
+import type { IssuePrintData } from "~/lib/issues/print/load";
+import {
+  canonical,
+  PRINT_SETTINGS_PARAM,
+  samePrintSettings,
+  type PrintFilterKey,
+  type PrintFilters,
+  type PrintSettings,
+} from "~/lib/issues/print/settings";
+import {
+  buildPrintSplits,
+  orderParts,
+  previewPages,
+  type PrintSplit,
+} from "~/lib/issues/print/sheets";
+import { cn } from "~/lib/utils";
+import {
+  PageFooterStyle,
+  SheetGroup,
+  SheetHeader,
+  type SheetFooterText,
+} from "./IssueSheet";
+import {
+  emptyPrintFilter,
+  listFilterIds,
+  listFilterParts,
+  printFilterModels,
+  printFilterParts,
+  type FilterPart,
+} from "./print-filters";
+import { PrintOptionsPanel, type SaveState } from "./PrintOptionsPanel";
+import "./issue-print.css";
+
+/** A Letter page in CSS pixels, as the preview draws it. */
+const PAGE_WIDTH = 816;
+const PAGE_HEIGHT = 1056;
+
+function pluralIssues(count: number): string {
+  return `${count} ${count === 1 ? "issue" : "issues"}`;
+}
+
+interface SheetContext {
+  splits: readonly PrintSplit[];
+  settings: PrintSettings;
+  kicker: (split: PrintSplit) => string | null;
+  title: (split: PrintSplit) => string;
+  filters: readonly FilterPart[];
+  order: readonly { name: string; value: string }[];
+  idWidth: number;
+  now: Date;
+}
+
+/** The count of the whole group a preview page's part belongs to. */
+function groupCount(split: PrintSplit, heading: string | null): number {
+  return (
+    split.sections.find((section) => section.heading === heading)?.issues
+      .length ?? 0
+  );
+}
+
+/** One preview page at Letter size (issues-list 9.19). */
+function PreviewSheet({
+  context,
+  page,
+  pageNumber,
+  pageCount,
+  footer,
+}: {
+  context: SheetContext;
+  page: ReturnType<typeof previewPages>[number];
+  pageNumber: number;
+  pageCount: number;
+  footer: SheetFooterText;
+}): React.JSX.Element {
+  const split = context.splits[page.split];
+  return (
+    <div className="issue-sheet issue-sheet--page">
+      {split && page.isStart ? (
+        <SheetHeader
+          kicker={context.kicker(split)}
+          title={context.title(split)}
+          count={split.count}
+          filters={context.filters}
+          order={context.order}
+        />
+      ) : null}
+      <div className="issue-sheet__body">
+        {split
+          ? page.sections.map((section, index) => (
+              <SheetGroup
+                key={`${section.heading ?? ""}-${index}`}
+                section={section}
+                count={groupCount(split, section.heading)}
+                settings={context.settings}
+                idWidth={context.idWidth}
+                now={context.now}
+              />
+            ))
+          : null}
+        {split && split.count === 0 ? (
+          <p className="issue-sheet__empty">No matching issues</p>
+        ) : null}
+      </div>
+      <footer className="issue-sheet__footer">
+        <span>{footer.printed}</span>
+        <span>
+          {footer.address} · Page {pageNumber} of {pageCount}
+        </span>
+      </footer>
+    </div>
+  );
+}
+
+/** What goes to the printer: every split, each from a new page (9.20). */
+function PrintFlow({ context }: { context: SheetContext }): React.JSX.Element {
+  return (
+    <div className="issue-print__flow" aria-hidden="true">
+      {context.splits.map((split, index) => (
+        <section
+          key={split.title ?? index}
+          className="issue-sheet issue-sheet--flow"
+        >
+          <SheetHeader
+            kicker={context.kicker(split)}
+            title={context.title(split)}
+            count={split.count}
+            filters={context.filters}
+            order={context.order}
+          />
+          <div className="issue-sheet__body">
+            {split.sections.map((section, sectionIndex) => (
+              <SheetGroup
+                key={`${section.heading ?? ""}-${sectionIndex}`}
+                section={section}
+                count={section.issues.length}
+                settings={context.settings}
+                idWidth={context.idWidth}
+                now={context.now}
+              />
+            ))}
+            {split.count === 0 ? (
+              <p className="issue-sheet__empty">No matching issues</p>
+            ) : null}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** A preview page scaled to the width it is shown at. */
+function ScaledPage({
+  width,
+  children,
+}: {
+  width: number | null;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const scale = width === null ? 1 : Math.min(1, width / PAGE_WIDTH);
+  return (
+    <div
+      className="issue-print__scaled"
+      style={{
+        width: Math.round(PAGE_WIDTH * scale),
+        height: Math.round(PAGE_HEIGHT * scale),
+      }}
+    >
+      <div style={{ transform: `scale(${scale})`, transformOrigin: "0 0" }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Watches an element's content width, for scaling the preview. A callback
+ * ref, so it follows an element that mounts later, such as the phone preview.
+ */
+function useContentWidth(): [
+  (element: HTMLElement | null) => void,
+  number | null,
+] {
+  const [element, setElement] = React.useState<HTMLElement | null>(null);
+  const [width, setWidth] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    if (!element) return undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [setElement, width];
+}
+
+function Pager({
+  page,
+  pageCount,
+  onPage,
+  compact,
+}: {
+  page: number;
+  pageCount: number;
+  onPage: (page: number) => void;
+  compact: boolean;
+}): React.JSX.Element {
+  return (
+    <nav aria-label="Preview pages" className="flex items-center gap-1">
+      <Button
+        type="button"
+        variant="ghost"
+        size={compact ? "icon" : "sm"}
+        className={compact ? "size-11" : undefined}
+        aria-label={compact ? "Previous page" : undefined}
+        disabled={page === 0}
+        onClick={() => onPage(page - 1)}
+      >
+        <ChevronLeft className="size-4" aria-hidden="true" />
+        {compact ? null : "Previous"}
+      </Button>
+      <span
+        aria-live="polite"
+        className="min-w-24 text-center text-sm font-semibold whitespace-nowrap"
+      >
+        Page {page + 1} of {pageCount}
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size={compact ? "icon" : "sm"}
+        className={compact ? "size-11" : undefined}
+        aria-label={compact ? "Next page" : undefined}
+        disabled={page >= pageCount - 1}
+        onClick={() => onPage(page + 1)}
+      >
+        {compact ? null : "Next"}
+        <ChevronRight className="size-4" aria-hidden="true" />
+      </Button>
+    </nav>
+  );
+}
+
+/**
+ * Print options (issues-list §9): the panel, a preview of the pages, and the
+ * pages themselves for the browser's print dialog. Every change is kept in
+ * the address, so a reload or a shared link opens the same choices.
+ */
+export function IssuePrintOptions({
+  data,
+}: {
+  data: IssuePrintData;
+}): React.JSX.Element {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [settings, setSettings] = React.useState<PrintSettings>(data.settings);
+  const [saved, setSaved] = React.useState<PrintSettings | null>(data.saved);
+  const [saveState, setSaveState] = React.useState<SaveState>("idle");
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [page, setPage] = React.useState(0);
+  const [phoneView, setPhoneView] = React.useState<"options" | "preview">(
+    "options"
+  );
+  const [, startTransition] = React.useTransition();
+  const [deskRef, deskWidth] = useContentWidth();
+  const [phoneRef, phoneWidth] = useContentWidth();
+  const [host, setHost] = React.useState("");
+  React.useEffect(() => setHost(window.location.host), []);
+
+  const now = React.useMemo(() => new Date(data.now), [data.now]);
+  const listHref = `${data.list.path}${data.listQuery ? `?${data.listQuery}` : ""}`;
+
+  const update = React.useCallback(
+    (next: PrintSettings, refetch: boolean): void => {
+      setSettings(next);
+      setPage(0);
+      if (saveState === "error") setSaveState("idle");
+      const query = new URLSearchParams(data.listQuery);
+      query.set(PRINT_SETTINGS_PARAM, JSON.stringify(canonical(next)));
+      const href = `${pathname}?${query.toString()}`;
+      if (refetch) {
+        // Print filters change which issues print, so the server reloads them.
+        startTransition(() => router.replace(href, { scroll: false }));
+      } else {
+        window.history.replaceState(null, "", href);
+      }
+    },
+    [data.listQuery, pathname, router, saveState]
+  );
+
+  const changeSettings = (patch: Partial<PrintSettings>): void =>
+    update({ ...settings, ...patch }, false);
+  const changeFilters = (filters: PrintFilters): void =>
+    update({ ...settings, filters }, true);
+
+  const listParts = React.useMemo(
+    () => listFilterParts(data.listState, data.options, data.signedIn),
+    [data.listState, data.options, data.signedIn]
+  );
+  const { added, addable } = printFilterModels({
+    filters: settings.filters,
+    options: data.options,
+    signedIn: data.signedIn,
+    listIds: listFilterIds(listParts),
+    onChange: (patch) => changeFilters({ ...settings.filters, ...patch }),
+  });
+
+  const splits = React.useMemo(
+    () => buildPrintSplits(data.issues, settings, data.tagTypes, now),
+    [data.issues, settings, data.tagTypes, now]
+  );
+  const pages = React.useMemo(
+    () => previewPages(splits, settings),
+    [splits, settings]
+  );
+  const shownPage = Math.min(page, pages.length - 1);
+  const empty = data.issues.length === 0;
+  const countLine = empty
+    ? "No matching issues"
+    : `${pluralIssues(data.issues.length)} · ${pages.length} ${pages.length === 1 ? "page" : "pages"}`;
+
+  const context: SheetContext = {
+    splits,
+    settings,
+    kicker: (split) => (split.title === null ? data.list.kind : data.list.name),
+    title: (split) => split.title ?? data.list.name,
+    filters: [...listParts, ...printFilterParts(added)],
+    order: orderParts(settings, data.tagTypes),
+    idWidth: Math.max(4, ...data.issues.map((issue) => issue.id.length)),
+    now,
+  };
+  const footer: SheetFooterText = {
+    printed: `Printed ${formatDateTime(now)}`,
+    address: `${host}${data.list.path}`,
+  };
+
+  const isSaved = saved !== null && samePrintSettings(settings, saved);
+  const save = (): void => {
+    setSaveState("saving");
+    setSaveError(null);
+    void savePrintIssueDefaultsAction(canonical(settings)).then((result) => {
+      if (result.ok) {
+        setSaved(settings);
+        setSaveState("idle");
+      } else {
+        setSaveState("error");
+        setSaveError(result.message);
+      }
+    });
+  };
+  const print = (): void => {
+    if (!empty) window.print();
+  };
+
+  const panel = (
+    <PrintOptionsPanel
+      settings={settings}
+      onSettingsChange={changeSettings}
+      listParts={listParts}
+      added={added}
+      addable={addable}
+      onAddFilter={(key: PrintFilterKey) =>
+        changeFilters({ ...settings.filters, ...emptyPrintFilter(key) })
+      }
+      onRemoveFilter={(key: PrintFilterKey) => {
+        const { [key]: _removed, ...rest } = settings.filters;
+        changeFilters(rest);
+      }}
+      tagTypes={data.tagTypes}
+      signedIn={data.signedIn}
+      isSaved={isSaved}
+      saveState={saveState}
+      saveError={saveError}
+      onSave={save}
+    />
+  );
+  const countId = React.useId();
+  const printButton = (
+    layout: string,
+    className?: string
+  ): React.JSX.Element => (
+    <Button
+      type="button"
+      onClick={print}
+      aria-disabled={empty}
+      aria-describedby={`${countId}-${layout}`}
+      className={cn("h-11 md:h-9", empty && "opacity-50", className)}
+    >
+      <Printer className="size-4" aria-hidden="true" />
+      Print
+    </Button>
+  );
+  const count = (layout: string): React.JSX.Element => (
+    <p
+      id={`${countId}-${layout}`}
+      aria-live="polite"
+      className="text-sm font-semibold"
+    >
+      {countLine}
+    </p>
+  );
+  const preview = (width: number | null): React.JSX.Element | null => {
+    const current = pages[shownPage];
+    if (!current) return null;
+    return (
+      <ScaledPage width={width}>
+        <PreviewSheet
+          context={context}
+          page={current}
+          pageNumber={shownPage + 1}
+          pageCount={pages.length}
+          footer={footer}
+        />
+      </ScaledPage>
+    );
+  };
+
+  return (
+    <main id="main-content" className="issue-print">
+      <PageFooterStyle footer={footer} />
+
+      {/* Desktop: the panel beside the preview. */}
+      <div className="issue-print__screen hidden h-full md:flex">
+        <aside className="flex w-80 shrink-0 flex-col border-r border-border bg-card">
+          <div className="flex-1 overflow-y-auto p-6">
+            <h1 className="mb-4 text-lg font-bold">Print issues</h1>
+            {panel}
+          </div>
+          <div className="flex flex-col gap-2 border-t border-border p-6 pt-4">
+            {count("desk")}
+            <div className="flex gap-2">
+              {printButton("desk", "flex-1")}
+              <Button asChild variant="outline" className="h-9 flex-1">
+                <Link href={listHref}>Cancel</Link>
+              </Button>
+            </div>
+          </div>
+        </aside>
+        <section
+          aria-label="Print preview"
+          className="flex min-w-0 flex-1 flex-col items-center gap-3 overflow-y-auto bg-muted/40 px-6 pt-4 pb-8"
+        >
+          <Pager
+            page={shownPage}
+            pageCount={pages.length}
+            onPage={setPage}
+            compact={false}
+          />
+          <div ref={deskRef} className="flex w-full justify-center">
+            {preview(deskWidth)}
+          </div>
+        </section>
+      </div>
+
+      {/* Phone: the options, with the preview a step away (9.19). */}
+      <div className="issue-print__screen h-full overflow-y-auto md:hidden">
+        {phoneView === "options" ? (
+          <div className="flex flex-col gap-4 p-4">
+            <div className="flex items-center gap-2">
+              <Button asChild variant="ghost" className="-ml-3 h-11">
+                <Link href={listHref}>
+                  <ChevronLeft className="size-4" aria-hidden="true" />
+                  Cancel
+                </Link>
+              </Button>
+            </div>
+            <h1 className="text-xl font-bold">Print issues</h1>
+            <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
+              {count("phone")}
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 flex-1"
+                  onClick={() => setPhoneView("preview")}
+                >
+                  Preview
+                </Button>
+                {printButton("phone", "flex-1")}
+              </div>
+            </div>
+            {panel}
+          </div>
+        ) : (
+          <section
+            aria-label="Print preview"
+            className="flex flex-col gap-3 p-4"
+          >
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                className="-ml-3 h-11"
+                onClick={() => setPhoneView("options")}
+              >
+                <ChevronLeft className="size-4" aria-hidden="true" />
+                Options
+              </Button>
+              <div className="ml-auto">
+                <Pager
+                  page={shownPage}
+                  pageCount={pages.length}
+                  onPage={setPage}
+                  compact
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              {count("phone")}
+              {printButton("phone")}
+            </div>
+            <div ref={phoneRef} className="w-full">
+              {preview(phoneWidth)}
+            </div>
+          </section>
+        )}
+      </div>
+
+      <PrintFlow context={context} />
+    </main>
+  );
+}
