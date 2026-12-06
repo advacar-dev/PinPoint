@@ -1,4 +1,4 @@
-import { orderHandTags } from "./groups";
+import { orderHandTags, UNTYPED_GROUP_NAME } from "./groups";
 import type { TagGroup } from "./types";
 
 /**
@@ -27,9 +27,6 @@ export interface TagEditorGroup {
   exclusive: boolean;
   tags: TagEditorTag[];
 }
-
-/** The legend of the group of tags that have no tag type. */
-export const UNTYPED_GROUP_NAME = "Other tags";
 
 /**
  * The editor's groups in browse order (spec 11.14): hand-applied tag types by

@@ -63,7 +63,7 @@
 - **4.9** The breadcrumb sits on its own line above the title at every width.
 - **4.10** The page actions sit at the right end of the row holding the Overview, Issues, and Timeline tabs, on every tab and at every width.
 - **4.11** At and above the md breakpoint a Collection's description sits beside the title in a column 280px to 560px wide, and moves under the title when that column cannot get 280px. Below the md breakpoint it always sits under the title.
-- **4.12** A description shows at most three lines, or two below the md breakpoint. Longer text ends its last shown line with an inline "… Show more" control that shows the rest, and Show less then returns it to its clamped length.
+- **4.12** A description shows at most three lines, or two below the md breakpoint. Longer text ends its last shown line with an inline "… Show more" control that shows the rest, without the "…" when that line ends its paragraph, list item, or heading, and Show less then returns it to its clamped length.
 - **4.13** Below 390px wide the header's spacing above the title and below the tabs tightens from 12px to 4px.
 - **4.14** A Machine Group page's actions are, in order, Share and ⋯ (list-views §3.7), the same on every tab; 4.15 says who sees Share.
 - **4.15** On a Collection, Share opens the sharing controls for its View Link and Editors (3.3–3.7) and appears only to the owner (3.8). On a tag, Share is available to everyone and shares the tag page's address: on phones it opens the device's share sheet, and on desktop it copies the address.
@@ -168,7 +168,7 @@
 ## 12. Filtering Lists by Tag and Collection
 
 - **12.1** The Machines and Issues lists can be filtered by Tag and by Collection (machine-views §3.12, issues-list §4.3). An issue matches when its machine does.
-- **12.2** The Tag filter offers every tag, automatic and hand-applied, grouped by tag type in the tag browse's order (7.3, 11.14), with a search box that narrows the tags by name. Tag type headings label their group and cannot be selected. Hand-applied tags with no machines are offered too.
+- **12.2** The Tag filter offers every tag, automatic and hand-applied, grouped by tag type in the tag browse's order (7.3, 11.14), with a search box that narrows the tags by name. Tag type headings label their group and cannot be selected; each opens or closes its group and shows how many of that group's tags are selected. Groups start closed, except a group holding a selected tag. While the search box holds text, every group shows its matching tags. Hand-applied tags with no machines are offered too.
 - **12.3** A machine matches the Tag filter when, for every tag type with a selected tag, it holds at least one of that type's selected tags. Tags with no tag type count as one group. Selecting Front room, Back room, and Solid State matches machines in Front room or Back room that are also Solid State.
 - **12.4** The Collection filter offers the Collections listed in the viewer's My Collections (§5), with a search box that narrows them by name, and appears only to signed-in people. A machine matches when it belongs to any selected Collection.
 - **12.5** A filtered tag or Collection stays selected in links and Saved Views when it is renamed or, for a tag, moved to another tag type. A filtered tag that is merged is replaced by the tag it was merged into. A deleted tag or Collection, or a Collection the viewer can no longer open, drops out of the filter (list-views §9.3, §10.14).
@@ -180,9 +180,7 @@
 
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
-| §12.1–§12.6 | Neither the Machines list nor the Issues list offers a Tag or a Collection filter. | PP-wqit.15 |
 | §1, 7.10, 11.1, 11.7 | The app marks single-choice tag types "One per machine" and marks multiple-choice tag types nowhere. | PP-jb9v.22 |
-| 4.12 | "… Show more" sits at the bottom-right of the clamped box rather than at the end of the last shown line, and the description's color comes from the rich-text styles. | PP-jb9v.18 |
 
 ---
 
@@ -190,6 +188,8 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-05 | 12.2: the Tag filter's tag type headings open and close their groups and show how many of their tags are selected; groups start closed unless one of their tags is selected, and a search shows matches in every group. |
+| 2026-12-05 | 4.12: a description's last shown line that ends its paragraph, list item, or heading takes "Show more" without the "…". |
 | 2026-12-05 | Exclusive tag types are now single-choice tag types, and the others multiple-choice tag types (§1, 11.1, 11.5–11.7, 11.16, 11.18). A hand-applied tag type is marked single choice or multiple choice on its page, in the tag browse, and where its tags are applied (7.10). |
 | 2026-11-23 | 4.15: a tag's Share opens the device's share sheet on phones and copies the address on desktop. |
 | 2026-11-23 | 4.8: the Collection's owner and Editors keep the Collections crumb when they open it through its View Link, and the breadcrumb uses the site-wide style (design bible §27). 4.9: the breadcrumb always sits on its own line above the title. |

@@ -193,9 +193,11 @@ function compareRows(
 function matchesMachineViewFilters(
   row: MachineViewCandidate,
   state: MachineViewState,
-  query: string
+  query: string,
+  machineGroup: ReadonlySet<string> | null
 ): boolean {
   if (query && !searchableText(row).includes(query)) return false;
+  if (machineGroup !== null && !machineGroup.has(row.id)) return false;
   if (state.presence !== "all" && !state.presence.includes(row.presence)) {
     return false;
   }
@@ -218,10 +220,15 @@ function matchesMachineViewFilters(
   return true;
 }
 
-/** Filters, sorts, and paginates. */
+/**
+ * Filters, sorts, and paginates. `machineGroup` holds the ids of the machines
+ * the state's Tag and Collection filters match, which only the server can
+ * resolve (collections-and-tags §12), or null when neither filter is set.
+ */
 export function applyMachineViewState(
   rows: MachineViewCandidate[],
-  state: MachineViewState
+  state: MachineViewState,
+  machineGroup: ReadonlySet<string> | null
 ): {
   rows: MachineViewCandidate[];
   totalCount: number;
@@ -231,7 +238,7 @@ export function applyMachineViewState(
 } {
   const query = state.q.toLocaleLowerCase();
   const filteredRows = rows.filter((row) =>
-    matchesMachineViewFilters(row, state, query)
+    matchesMachineViewFilters(row, state, query, machineGroup)
   );
   const sorted = [...filteredRows].sort((left, right) =>
     compareRows(left, right, state)

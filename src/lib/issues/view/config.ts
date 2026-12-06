@@ -81,6 +81,8 @@ export const ISSUE_VIEW_PRESET: IssueViewState = {
   updated: { from: null, to: null },
   frequency: [],
   owner: [],
+  tag: [],
+  collection: [],
   reporter: [],
   watching: false,
   sort: "updated",

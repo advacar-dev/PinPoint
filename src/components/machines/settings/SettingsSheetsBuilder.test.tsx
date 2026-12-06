@@ -203,6 +203,8 @@ const VIEW_RESULT: MachineViewResult = {
   },
   state: getMachineViewPreset("machines").defaultState,
   ownerOptions: [{ id: "u1", name: "Tim" }],
+  tagOptions: [],
+  collectionOptions: [],
   permittedFields: getMachineViewPreset("machines").permittedFields,
   offersMe: false,
   signedIn: false,

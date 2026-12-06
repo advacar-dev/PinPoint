@@ -264,6 +264,16 @@ export function buildWhereConditions(
     conditions.push(inArray(issues.machineInitials, filters.machine));
   }
 
+  // An issue matches Machine tag and Machine collection when its machine
+  // does (collections-and-tags 12.1); the server resolved those machines.
+  if (filters.machineGroup !== undefined) {
+    conditions.push(
+      filters.machineGroup.length > 0
+        ? inArray(issues.machineInitials, filters.machineGroup)
+        : sql`false`
+    );
+  }
+
   if (filters.severity && filters.severity.length > 0) {
     conditions.push(inArray(issues.severity, filters.severity));
   }
