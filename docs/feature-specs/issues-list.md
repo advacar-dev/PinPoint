@@ -139,9 +139,9 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence             | Resolution |
-| :---------- | :--------------------- | :--------- |
-| §9          | Printing is not built. | PP-w87dy   |
+| Requirement | Divergence | Resolution |
+| :-- | :-- | :-- |
+| 9.4 | A Created or Updated print filter's date picker allows dates outside the list's own range; the printed issues are still limited to the list's range. | PP-x88nr |
 
 ---
 

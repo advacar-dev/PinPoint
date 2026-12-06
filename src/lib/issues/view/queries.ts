@@ -145,13 +145,25 @@ export async function issueFiltersForExport(
  * filter options. `scope` is a Collection or Tag tab's machines; absent on
  * `/issues`.
  */
-export async function loadIssueView({
+export async function loadIssueView(input: {
+  searchParams: ListSearchParams;
+  scope?: readonly string[] | undefined;
+}): Promise<IssueViewResult> {
+  return (await loadIssueViewWithMachineGroup(input)).result;
+}
+
+/**
+ * {@link loadIssueView}, plus the machines its Machine tag and Machine
+ * collection filters match, for a caller that queries the same issues
+ * itself, such as Print options (issues-list 9.2).
+ */
+export async function loadIssueViewWithMachineGroup({
   searchParams,
   scope,
 }: {
   searchParams: ListSearchParams;
   scope?: readonly string[] | undefined;
-}): Promise<IssueViewResult> {
+}): Promise<{ result: IssueViewResult; machineGroup: string[] | null }> {
   const viewer = await getViewer();
   const viewerId = viewer.userId ?? null;
   const {
@@ -211,15 +223,18 @@ export async function loadIssueView({
   }
 
   return {
-    rows: page.issuesList,
-    totalCount: page.totalCount,
-    summary: page.summary,
-    state: { ...validated, page: page.page },
-    machineOptions,
-    people,
-    tagOptions,
-    collectionOptions,
-    myMachines: owned.filter((initials) => offered.has(initials)),
-    signedIn: viewerId !== null,
+    result: {
+      rows: page.issuesList,
+      totalCount: page.totalCount,
+      summary: page.summary,
+      state: { ...validated, page: page.page },
+      machineOptions,
+      people,
+      tagOptions,
+      collectionOptions,
+      myMachines: owned.filter((initials) => offered.has(initials)),
+      signedIn: viewerId !== null,
+    },
+    machineGroup,
   };
 }
