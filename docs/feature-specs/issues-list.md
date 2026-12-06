@@ -131,7 +131,7 @@
 - **9.28** The assignee does not print.
 - **9.29** With both the description and the notes line included, the description prints under the issue's two lines and the notes line beside them. With only one included, it takes the column beside the two lines. With neither, the two lines use the full width.
 - **9.30** A group heading names the group and its issue count, and repeats at the top of every sheet the group continues onto.
-- **9.31** Every sheet ends with a footer: when it was printed, the list's address, and the page number.
+- **9.31** Every sheet ends with a footer: when it was printed and the page number.
 - **9.32** Print options offers a reset that returns every print choice to the person's print defaults, or to the defaults in 9.15 for a person without any. It is unavailable while the choices already match.
 - **9.33** On desktop, Print, the save action, and the reset stay in view while the options scroll.
 
