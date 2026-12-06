@@ -1460,7 +1460,7 @@ export const savedViews = pgTable(
   (t) => ({
     hostCheck: check(
       "machine_view_saved_views_host_check",
-      sql`${t.host} IN ('machines', 'issues')`
+      sql`${t.host} IN ('machines', 'issues', 'users')`
     ),
     nameNotBlank: check(
       "machine_view_saved_views_name_not_blank",
