@@ -12,6 +12,24 @@
   height: 100%;
 }
 
+/* The options scroll above the bar with Print. A styled scrollbar stays
+ * visible, where macOS's overlay scrollbar would hide until scrolled. */
+.issue-print__options::-webkit-scrollbar {
+  width: 8px;
+}
+
+.issue-print__options::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--color-muted-foreground);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .issue-print__options {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-muted-foreground) transparent;
+  }
+}
+
 .issue-print__flow {
   display: none;
 }

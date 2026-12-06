@@ -29,7 +29,6 @@ export interface SheetHeaderProps {
   title: string;
   count: number;
   filters: readonly FilterPart[];
-  order: readonly { name: string; value: string }[];
 }
 
 function issueCount(count: number): string {
@@ -55,14 +54,13 @@ function PartLine({
 
 /**
  * Where a list or a split starts (issues-list 9.22, 9.23): its name, the
- * count, and one line each for the filters and the order it prints in.
+ * count, and a line naming the filters.
  */
 export function SheetHeader({
   kicker,
   title,
   count,
   filters,
-  order,
 }: SheetHeaderProps): React.JSX.Element {
   return (
     <header className="issue-sheet__header">
@@ -72,7 +70,6 @@ export function SheetHeader({
         <span className="issue-sheet__count">{issueCount(count)}</span>
       </div>
       <PartLine parts={filters} />
-      <PartLine parts={order} />
     </header>
   );
 }

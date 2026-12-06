@@ -45,12 +45,6 @@ export interface PrintOptionsPanelProps {
   onAddFilter: (key: PrintFilterKey) => void;
   onRemoveFilter: (key: PrintFilterKey) => void;
   tagTypes: readonly PrintTagType[];
-  signedIn: boolean;
-  /** The settings match the person's print defaults (9.17). */
-  isSaved: boolean;
-  saveState: SaveState;
-  saveError: string | null;
-  onSave: () => void;
 }
 
 function isFilterKey(id: string): id is PrintFilterKey {
@@ -169,11 +163,6 @@ export function PrintOptionsPanel({
   onAddFilter,
   onRemoveFilter,
   tagTypes,
-  signedIn,
-  isSaved,
-  saveState,
-  saveError,
-  onSave,
 }: PrintOptionsPanelProps): React.JSX.Element {
   const id = React.useId();
   const [openFilter, setOpenFilter] = React.useState<string | null>(null);
@@ -185,14 +174,6 @@ export function PrintOptionsPanel({
     );
   const firstTag = tagTypes[0]?.key ?? null;
   const [forward, backward] = directionLabels(settings.sortBy);
-
-  const saveDisabled = !signedIn || isSaved || saveState === "saving";
-  const saveLabel =
-    saveState === "saving"
-      ? "Saving…"
-      : signedIn && isSaved
-        ? "Saved as my defaults"
-        : "Save as my defaults";
 
   return (
     <div className="flex flex-col gap-6">
@@ -230,9 +211,6 @@ export function PrintOptionsPanel({
         <h3 id={`${id}-added`} className="mt-4 text-sm font-semibold">
           Added for printing
         </h3>
-        <p className="text-xs text-muted-foreground">
-          Included in your saved defaults.
-        </p>
         {added.length > 0 ? (
           <ul
             aria-labelledby={`${id}-added`}
@@ -446,33 +424,84 @@ export function PrintOptionsPanel({
           </label>
         ))}
       </fieldset>
+    </div>
+  );
+}
 
-      <div className="flex flex-col gap-1.5 border-t border-border pt-4">
+export interface PrintDefaultsControlsProps {
+  signedIn: boolean;
+  /** The settings match the person's print defaults (9.17). */
+  isSaved: boolean;
+  saveState: SaveState;
+  saveError: string | null;
+  onSave: () => void;
+  /** The settings already match what Reset returns to. */
+  isReset: boolean;
+  onReset: () => void;
+  /** Phone controls are taller, for touch. */
+  compact: boolean;
+}
+
+/**
+ * Save as default and Reset to default (issues-list 9.16, 9.17, 9.32). On
+ * desktop they sit in the bar with Print, so they never scroll away.
+ */
+export function PrintDefaultsControls({
+  signedIn,
+  isSaved,
+  saveState,
+  saveError,
+  onSave,
+  isReset,
+  onReset,
+  compact,
+}: PrintDefaultsControlsProps): React.JSX.Element {
+  const id = React.useId();
+  const saveDisabled = !signedIn || isSaved || saveState === "saving";
+  const saveLabel =
+    saveState === "saving"
+      ? "Saving…"
+      : signedIn && isSaved
+        ? "Saved as default"
+        : "Save as default";
+  const buttonClass = (disabled: boolean): string =>
+    cn(
+      "inline-flex flex-1 items-center justify-center rounded-md px-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+      compact ? "h-8" : "h-11 border border-input",
+      disabled ? "cursor-default text-muted-foreground" : "hover:bg-muted"
+    );
+  const note =
+    saveState === "error" && saveError ? (
+      <span className="text-destructive">{saveError}</span>
+    ) : signedIn ? null : (
+      <span id={`${id}-save-reason`} className="text-muted-foreground">
+        Sign in to save defaults
+      </span>
+    );
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex gap-2">
         <button
           type="button"
           onClick={saveDisabled ? undefined : onSave}
           aria-disabled={saveDisabled}
           aria-describedby={signedIn ? undefined : `${id}-save-reason`}
-          className={cn(
-            "inline-flex min-h-11 items-center justify-center rounded-md border border-input px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-9",
-            saveDisabled
-              ? "cursor-default text-muted-foreground"
-              : "hover:bg-muted"
-          )}
+          className={buttonClass(saveDisabled)}
         >
           {saveLabel}
         </button>
-        <span aria-live="polite" className="text-center text-xs">
-          {signedIn ? null : (
-            <span id={`${id}-save-reason`} className="text-muted-foreground">
-              Sign in to save defaults
-            </span>
-          )}
-          {saveState === "error" && saveError ? (
-            <span className="text-destructive">{saveError}</span>
-          ) : null}
-        </span>
+        <button
+          type="button"
+          onClick={isReset ? undefined : onReset}
+          aria-disabled={isReset}
+          className={buttonClass(isReset)}
+        >
+          Reset to default
+        </button>
       </div>
+      <span aria-live="polite" className="text-center text-xs">
+        {note}
+      </span>
     </div>
   );
 }

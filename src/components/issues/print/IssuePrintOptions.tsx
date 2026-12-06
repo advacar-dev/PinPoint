@@ -10,6 +10,7 @@ import { formatDateTime } from "~/lib/dates";
 import type { IssuePrintData } from "~/lib/issues/print/load";
 import {
   canonical,
+  PRINT_DEFAULTS,
   PRINT_SETTINGS_PARAM,
   samePrintSettings,
   type PrintFilterKey,
@@ -18,7 +19,6 @@ import {
 } from "~/lib/issues/print/settings";
 import {
   buildPrintSplits,
-  orderParts,
   previewPages,
   type PrintSplit,
 } from "~/lib/issues/print/sheets";
@@ -37,7 +37,11 @@ import {
   printFilterParts,
   type FilterPart,
 } from "./print-filters";
-import { PrintOptionsPanel, type SaveState } from "./PrintOptionsPanel";
+import {
+  PrintDefaultsControls,
+  PrintOptionsPanel,
+  type SaveState,
+} from "./PrintOptionsPanel";
 import "./issue-print.css";
 
 /** A Letter page in CSS pixels, as the preview draws it. */
@@ -54,7 +58,6 @@ interface SheetContext {
   kicker: (split: PrintSplit) => string | null;
   title: (split: PrintSplit) => string;
   filters: readonly FilterPart[];
-  order: readonly { name: string; value: string }[];
   idWidth: number;
   now: Date;
 }
@@ -90,7 +93,6 @@ function PreviewSheet({
           title={context.title(split)}
           count={split.count}
           filters={context.filters}
-          order={context.order}
         />
       ) : null}
       <div className="issue-sheet__body">
@@ -134,7 +136,6 @@ function PrintFlow({ context }: { context: SheetContext }): React.JSX.Element {
             title={context.title(split)}
             count={split.count}
             filters={context.filters}
-            order={context.order}
           />
           <div className="issue-sheet__body">
             {split.sections.map((section, sectionIndex) => (
@@ -333,7 +334,6 @@ export function IssuePrintOptions({
     kicker: (split) => (split.title === null ? data.list.kind : data.list.name),
     title: (split) => split.title ?? data.list.name,
     filters: [...listParts, ...printFilterParts(added)],
-    order: orderParts(settings, data.tagTypes),
     idWidth: Math.max(4, ...data.issues.map((issue) => issue.id.length)),
     now,
   };
@@ -343,6 +343,16 @@ export function IssuePrintOptions({
   };
 
   const isSaved = saved !== null && samePrintSettings(settings, saved);
+  // Reset returns to the person's print defaults, or PinPoint's (9.32).
+  const resetTarget = saved ?? PRINT_DEFAULTS;
+  const isReset = samePrintSettings(settings, resetTarget);
+  const reset = (): void => {
+    const sameFilters = samePrintSettings(
+      { ...settings, filters: resetTarget.filters },
+      settings
+    );
+    update(resetTarget, !sameFilters);
+  };
   const save = (): void => {
     setSaveState("saving");
     setSaveError(null);
@@ -375,11 +385,18 @@ export function IssuePrintOptions({
         changeFilters(rest);
       }}
       tagTypes={data.tagTypes}
+    />
+  );
+  const defaultsControls = (compact: boolean): React.JSX.Element => (
+    <PrintDefaultsControls
       signedIn={data.signedIn}
       isSaved={isSaved}
       saveState={saveState}
       saveError={saveError}
       onSave={save}
+      isReset={isReset}
+      onReset={reset}
+      compact={compact}
     />
   );
   const countId = React.useId();
@@ -430,7 +447,7 @@ export function IssuePrintOptions({
       {/* Desktop: the panel beside the preview. */}
       <div className="issue-print__screen hidden h-full md:flex">
         <aside className="flex w-80 shrink-0 flex-col border-r border-border bg-card">
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="issue-print__options flex-1 overflow-y-scroll p-6">
             <h1 className="mb-4 text-lg font-bold">Print issues</h1>
             {panel}
           </div>
@@ -442,6 +459,7 @@ export function IssuePrintOptions({
                 <Link href={listHref}>Cancel</Link>
               </Button>
             </div>
+            {defaultsControls(true)}
           </div>
         </aside>
         <section
@@ -488,6 +506,9 @@ export function IssuePrintOptions({
               </div>
             </div>
             {panel}
+            <div className="border-t border-border pt-4">
+              {defaultsControls(false)}
+            </div>
           </div>
         ) : (
           <section

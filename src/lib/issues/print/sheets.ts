@@ -414,40 +414,6 @@ export function buildPrintSplits(
   }));
 }
 
-/** The Order line of the sheet header (issues-list 9.22). */
-export function orderParts(
-  settings: PrintSettings,
-  tagTypes: readonly PrintTagType[]
-): { name: string; value: string }[] {
-  const parts: { name: string; value: string }[] = [];
-  const grouped =
-    settings.groupBy !== null &&
-    !(
-      settings.splitBy !== null &&
-      fieldDef(settings.groupBy, settings.groupTag, tagTypes).label ===
-        fieldDef(settings.splitBy, settings.splitTag, tagTypes).label
-    );
-  if (settings.groupBy !== null && grouped) {
-    parts.push({
-      name: "Grouped by",
-      value: fieldDef(settings.groupBy, settings.groupTag, tagTypes).label,
-    });
-  }
-  const sort = fieldDef(settings.sortBy, settings.sortTag, tagTypes);
-  const direction = directionLabels(settings.sortBy)[settings.reverse ? 1 : 0];
-  parts.push({
-    name: "Sorted by",
-    value: `${sort.label}, ${lower(direction)}`,
-  });
-  if (settings.splitBy !== null) {
-    parts.push({
-      name: "Pages split by",
-      value: fieldDef(settings.splitBy, settings.splitTag, tagTypes).label,
-    });
-  }
-  return parts;
-}
-
 /** Whether a row shows the Created date rather than Updated (9.26). */
 export function showsCreatedDate(settings: PrintSettings): boolean {
   return [settings.groupBy, settings.splitBy, settings.sortBy].includes(

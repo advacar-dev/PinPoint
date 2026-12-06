@@ -3,7 +3,6 @@ import { PRINT_DEFAULTS, type PrintSettings } from "./settings";
 import {
   ageBucket,
   buildPrintSplits,
-  orderParts,
   previewPages,
   shortDay,
   showsCreatedDate,
@@ -193,18 +192,6 @@ describe("dates and marks", () => {
     expect(
       showsCreatedDate(settings({ sortBy: "severity", groupBy: "machine" }))
     ).toBe(false);
-  });
-});
-
-describe("orderParts (9.22)", () => {
-  it("names the grouping, the sort with its direction, and the split", () => {
-    expect(
-      orderParts(settings({ splitBy: "status", reverse: true }), [])
-    ).toEqual([
-      { name: "Grouped by", value: "Machine" },
-      { name: "Sorted by", value: "Created, oldest first" },
-      { name: "Pages split by", value: "Status" },
-    ]);
   });
 });
 
