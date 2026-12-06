@@ -93,6 +93,16 @@ export function FilterPicker({
   return <OptionsPicker filter={filter} variant={variant} />;
 }
 
+/** The groups of the options among `values`. */
+function groupsHolding(
+  options: ListOptionsFilterModel["options"],
+  values: ReadonlySet<string>
+): string[] {
+  return options.flatMap((option) =>
+    option.group !== undefined && values.has(option.value) ? [option.group] : []
+  );
+}
+
 function OptionsPicker({
   filter,
   variant,
@@ -103,18 +113,22 @@ function OptionsPicker({
   const [query, setQuery] = React.useState("");
   const searchId = React.useId();
   const selected = new Set(filter.selected);
-  // Collapsible groups open where a selection already is, so a person sees
-  // what they picked (collections-and-tags 12.2).
+  // Collapsible groups open where a selection is, so a person sees what they
+  // picked (collections-and-tags 12.2), including a selection that arrives
+  // while the picker is open, such as an applied Saved View.
   const [openGroups, setOpenGroups] = React.useState<ReadonlySet<string>>(
-    () =>
-      new Set(
-        filter.options.flatMap((option) =>
-          option.group !== undefined && selected.has(option.value)
-            ? [option.group]
-            : []
-        )
-      )
+    () => new Set(groupsHolding(filter.options, selected))
   );
+  const [seenSelected, setSeenSelected] = React.useState(filter.selected);
+  if (seenSelected.join("\n") !== filter.selected.join("\n")) {
+    const before = new Set(seenSelected);
+    const gained = groupsHolding(
+      filter.options,
+      new Set(filter.selected.filter((value) => !before.has(value)))
+    ).filter((group) => !openGroups.has(group));
+    setSeenSelected(filter.selected);
+    if (gained.length > 0) setOpenGroups(new Set([...openGroups, ...gained]));
+  }
   const searching = query.trim().length > 0;
   const toggleGroup = (group: string): void =>
     setOpenGroups((current) => {

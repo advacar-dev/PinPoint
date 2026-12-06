@@ -121,6 +121,29 @@ describe("FilterPicker collapsible group headings (collections-and-tags 12.2)", 
     );
   });
 
+  it("opens a group that gains a selection while the picker is open", async () => {
+    const filter = tagFilter();
+    const { rerender } = render(
+      <FilterPicker filter={filter} variant="sheet" />
+    );
+    const type = screen.getByRole("button", { name: "Type" });
+    await userEvent.click(type);
+    await userEvent.click(type);
+    rerender(
+      <FilterPicker
+        filter={{ ...filter, selected: ["back-room"] }}
+        variant="sheet"
+      />
+    );
+    expect(
+      screen.getByRole("button", { name: "Room, 1 selected" })
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Type" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+  });
+
   it("shows a search's matches in every group, collapsed or not", async () => {
     render(<FilterPicker filter={tagFilter()} variant="sheet" />);
     await userEvent.type(screen.getByRole("searchbox"), "front");

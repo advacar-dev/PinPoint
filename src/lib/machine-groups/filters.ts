@@ -224,5 +224,13 @@ export async function machineGroupSelectionKeeper(
   selections: readonly MachineGroupSelection[],
   viewerId: string
 ): Promise<SelectionKeeper> {
+  // Nothing to check when no configuration holds a Tag or Collection value.
+  if (
+    selections.every(
+      ({ tag, collection }) => tag.length === 0 && collection.length === 0
+    )
+  ) {
+    return () => ({ tag: [], collection: [] });
+  }
   return selectionKeeper(tx, await loadCatalog(tx, viewerId), selections);
 }
