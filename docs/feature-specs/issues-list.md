@@ -139,9 +139,9 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence | Resolution |
-| :-- | :-- | :-- |
-| §9 | Printing is not built. | PP-w87dy |
+| Requirement | Divergence             | Resolution |
+| :---------- | :--------------------- | :--------- |
+| §9          | Printing is not built. | PP-w87dy   |
 
 ---
 
