@@ -109,7 +109,7 @@
 - **9.9** Created and Updated group by how long ago: Today, Yesterday, This week, This month, and Over a month ago, on the collective's local clock (4.8).
 - **9.10** Groups and split pages follow the field's own order: statuses in status order, severity most severe first, priority highest first, frequency most frequent first, presence On the Floor first, Created and Updated newest first, and names alphabetically, with Unassigned and no tag last.
 - **9.11** Within a group, issues follow Sort by and Direction, and ties end in issue ID order (5.3).
-- **9.12** Direction names its two choices for the field being sorted, such as Newest first and Oldest first, or A–Z and Z–A.
+- **9.12** Direction names its two choices for the field being sorted in the list's own words (5.1), such as Newest and Oldest, Highest and Lowest, or A–Z and Z–A.
 - **9.13** Split pages by starts each of its values on a new page. When Group by and Split pages by name the same field, the issues are not grouped.
 - **9.14** Include offers the issue description and a notes line. The description prints in full up to three lines, ending in "…" when longer.
 - **9.15** Print options opens with Group by Machine, Sort by Created newest first, Split pages by None, the description off, and the notes line on, unless the person has print defaults.
