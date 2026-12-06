@@ -139,6 +139,8 @@ export function IssueView({
     defaults,
     machineOptions: result.machineOptions,
     people: result.people,
+    tagOptions: result.tagOptions,
+    collectionOptions: result.collectionOptions,
     myMachines: result.myMachines,
     signedIn: result.signedIn,
     onChange: (patch) => update(patch),

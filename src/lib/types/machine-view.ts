@@ -3,6 +3,10 @@ import type { MachinePresenceStatus } from "~/lib/machines/presence";
 import type { MachineStatus } from "~/lib/machines/status";
 import type { TagTypeId } from "~/lib/tags/types";
 import type {
+  CollectionFilterOption,
+  TagFilterOption,
+} from "~/lib/machine-groups/filter-values";
+import type {
   ListBuiltInView,
   ListPageSize,
   ListSavedViews,
@@ -43,6 +47,13 @@ export interface MachineViewState {
   status: MachineStatus[];
   severity: IssueSeverity[];
   owner: string[];
+  /**
+   * Tag filter values (collections-and-tags §12; machine-views §4.1): a
+   * hand-applied tag's slug, or `<tag type>:<slug>` for an automatic tag.
+   */
+  tag: string[];
+  /** Collection ids (collections-and-tags 12.4). */
+  collection: string[];
   sort: MachineViewFieldId;
   dir: MachineViewSortDirection;
   page: number;
@@ -107,6 +118,10 @@ export interface MachineViewResult {
   summary: MachineViewSummary;
   state: MachineViewState;
   ownerOptions: MachineViewOwnerOption[];
+  /** Every tag the Tag filter offers, in the tag browse's order (12.2). */
+  tagOptions: TagFilterOption[];
+  /** The viewer's My Collections; empty for anonymous visitors (12.4). */
+  collectionOptions: CollectionFilterOption[];
   permittedFields: MachineViewFieldId[];
   /** Whether the Owner filter offers Me: the viewer is signed in (machine-views §3.13). */
   offersMe: boolean;

@@ -5,9 +5,10 @@ import { getViewer } from "~/lib/auth/viewer";
 import { issueFiltersFromState, type IssueFilters } from "~/lib/issues/filters";
 import { buildWhereConditions } from "~/lib/issues/filters-queries";
 import { formatIssueId } from "~/lib/issues/utils";
-import { loadIssueView } from "~/lib/issues/view/queries";
+import { loadIssueViewWithMachineGroup } from "~/lib/issues/view/queries";
 import { serializeIssueViewState } from "~/lib/issues/view/state";
 import { toListSearchParams } from "~/lib/list-view/url-state";
+import { resolveMachineGroupFilters } from "~/lib/machine-groups/filters";
 import { listTags } from "~/lib/tags/tags";
 import { extractFirstParagraph } from "~/lib/tiptap/first-paragraph";
 import { loadMentionNames } from "~/lib/tiptap/mention-names";
@@ -43,7 +44,14 @@ export interface IssuePrintData {
   /** The list's canonical query, for Cancel. */
   listQuery: string;
   /** Filter options, as the list offers them (issues-list 9.5). */
-  options: Pick<IssueViewResult, "machineOptions" | "people" | "myMachines">;
+  options: Pick<
+    IssueViewResult,
+    | "machineOptions"
+    | "people"
+    | "myMachines"
+    | "tagOptions"
+    | "collectionOptions"
+  >;
   issues: PrintIssue[];
   tagTypes: PrintTagType[];
   /** What Print options opens with (9.15). */
@@ -62,7 +70,9 @@ export interface IssuePrintData {
  */
 export function printIssueFilters(
   filters: PrintFilters,
-  viewerId: string | null
+  viewerId: string | null,
+  /** The machines the print filters' Machine tag and Machine collection match. */
+  machineGroup: readonly string[] | null
 ): IssueFilters {
   const {
     sort: _sort,
@@ -70,7 +80,11 @@ export function printIssueFilters(
     page: _page,
     pageSize: _pageSize,
     ...query
-  } = issueFiltersFromState({ ...openIssueViewState(), ...filters }, viewerId);
+  } = issueFiltersFromState(
+    { ...openIssueViewState(), ...filters },
+    viewerId,
+    machineGroup
+  );
   return query;
 }
 
@@ -127,8 +141,8 @@ export async function loadIssuePrint({
   const fromUrl = printSettingsFromParam(params.get(PRINT_SETTINGS_PARAM));
   params.delete(PRINT_SETTINGS_PARAM);
 
-  const [view, profile, tags] = await Promise.all([
-    loadIssueView({ searchParams: params, scope }),
+  const [{ result: view, machineGroup }, profile, tags] = await Promise.all([
+    loadIssueViewWithMachineGroup({ searchParams: params, scope }),
     viewerId === null
       ? Promise.resolve(undefined)
       : db.query.userProfiles.findFirst({
@@ -141,7 +155,30 @@ export async function loadIssuePrint({
     profile?.printIssueDefaults == null
       ? null
       : parsePrintSettings(profile.printIssueDefaults);
-  const settings = fromUrl ?? saved ?? PRINT_DEFAULTS;
+  const chosen = fromUrl ?? saved ?? PRINT_DEFAULTS;
+  // Machine tag and Machine collection print filters keep only tags that
+  // exist and the person's own Collections, as the list's do
+  // (collections-and-tags 12.4, 12.5).
+  const printGroup = await resolveMachineGroupFilters(
+    db,
+    {
+      tag: chosen.filters.tag ?? [],
+      collection: chosen.filters.collection ?? [],
+    },
+    viewerId
+  );
+  const settings: PrintSettings = {
+    ...chosen,
+    filters: {
+      ...chosen.filters,
+      ...(chosen.filters.tag === undefined
+        ? {}
+        : { tag: printGroup.tag.values }),
+      ...(chosen.filters.collection === undefined
+        ? {}
+        : { collection: printGroup.collection.values }),
+    },
+  };
 
   const listState = view.state;
   const {
@@ -150,13 +187,17 @@ export async function loadIssuePrint({
     page: _page,
     pageSize: _pageSize,
     ...listFilters
-  } = issueFiltersFromState(listState, viewerId);
+  } = issueFiltersFromState(listState, viewerId, machineGroup);
   const isAdmin = viewer.role === "admin"; // permissions-audit-allow: SQL visibility flag for search, not a request gate
   const rows = await db.query.issues.findMany({
     where: and(
       ...buildWhereConditions(listFilters, db, { isAdmin, scope }),
       ...buildWhereConditions(
-        printIssueFilters(settings.filters, viewerId),
+        printIssueFilters(
+          settings.filters,
+          viewerId,
+          printGroup.machines?.map((machine) => machine.initials) ?? null
+        ),
         db,
         {
           isAdmin,
@@ -214,6 +255,8 @@ export async function loadIssuePrint({
       machineOptions: view.machineOptions,
       people: view.people,
       myMachines: view.myMachines,
+      tagOptions: view.tagOptions,
+      collectionOptions: view.collectionOptions,
     },
     issues,
     tagTypes: tags.types,

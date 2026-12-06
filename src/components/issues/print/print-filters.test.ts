@@ -10,10 +10,21 @@ import {
   type PrintFilterOptions,
 } from "./print-filters";
 
+const COLLECTION = "b66a47cb-4770-4bca-b40e-8c3f010fdb69";
+
 const options: PrintFilterOptions = {
   machineOptions: [],
   people: [],
   myMachines: [],
+  tagOptions: [
+    {
+      value: "color-dmd",
+      label: "Color DMD",
+      group: "features",
+      groupLabel: "Features",
+    },
+  ],
+  collectionOptions: [{ id: COLLECTION, name: "Tournament Bank" }],
 };
 
 describe("print filters (issues-list 9.3–9.5)", () => {
@@ -63,5 +74,37 @@ describe("print filters (issues-list 9.3–9.5)", () => {
     expect(printFilterParts(added)).toEqual([]);
     if (severity.kind !== "dateRange") severity.onChange(["major"]);
     expect(onChange).toHaveBeenCalledWith({ severity: ["major"] });
+  });
+
+  it("offers Machine tag and Machine collection, and names their values (collections-and-tags §12)", () => {
+    const listIds = listFilterIds(
+      listFilterParts(
+        { ...ISSUE_VIEW_PRESET, collection: [COLLECTION] },
+        options,
+        true
+      )
+    );
+    const { added, addable } = printFilterModels({
+      filters: { tag: ["color-dmd"] },
+      options,
+      signedIn: true,
+      listIds,
+      onChange: vi.fn(),
+    });
+    expect(printFilterParts(added)).toEqual([
+      { id: "tag", name: "Machine tag", value: "Color DMD" },
+    ]);
+    expect(addable.map((filter) => filter.id)).not.toContain("collection");
+    expect(
+      listFilterParts(
+        { ...ISSUE_VIEW_PRESET, collection: [COLLECTION] },
+        options,
+        true
+      )
+    ).toContainEqual({
+      id: "collection",
+      name: "Machine collection",
+      value: "Tournament Bank",
+    });
   });
 });

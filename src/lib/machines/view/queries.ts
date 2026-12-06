@@ -38,6 +38,10 @@ import {
   type MachineViewCandidate,
 } from "./model";
 import { getExistingPeople } from "~/lib/list-view/people";
+import {
+  resolveMachineGroupFilters,
+  type MachineGroupFilterResolution,
+} from "~/lib/machine-groups/filters";
 import { parseMachineViewState } from "./state";
 import type { MachineExportRow } from "./export";
 
@@ -298,6 +302,7 @@ async function buildMachineViewCandidates(
 ): Promise<{
   baseRows: MachineViewBaseRow[];
   selectedOwners: Map<string, string>;
+  groupFilters: MachineGroupFilterResolution;
   validatedState: MachineViewState;
   candidates: MachineViewCandidate[];
   /** The scope's service dates, or null when only the page's are needed. */
@@ -309,13 +314,19 @@ async function buildMachineViewCandidates(
   // matches nothing, since the scope's base rows bound every filter
   // (list-views §10.14, §10.18). `me` survives only for a signed-in viewer
   // (machine-views §4.2).
-  const [baseRows, selectedOwners] = await Promise.all([
+  // Tag and Collection values are checked against tags that exist and the
+  // Collections the viewer can open (collections-and-tags 12.4, 12.5); the
+  // machines they match only ever narrow the scope's base rows.
+  const [baseRows, selectedOwners, groupFilters] = await Promise.all([
     getMachineViewBaseRows(tx, scope),
     getExistingPeople(tx, parsedState.owner, viewerId),
+    resolveMachineGroupFilters(tx, parsedState, viewerId),
   ]);
   const validatedState = {
     ...parsedState,
     owner: parsedState.owner.filter((ownerId) => selectedOwners.has(ownerId)),
+    tag: groupFilters.tag.values,
+    collection: groupFilters.collection.values,
   };
   const dependencyPlan = allDates
     ? { service: true, activity: true }
@@ -372,10 +383,25 @@ async function buildMachineViewCandidates(
   return {
     baseRows,
     selectedOwners,
+    groupFilters,
     validatedState,
     candidates,
     scopeServiceDates,
   };
+}
+
+/**
+ * The ids of the machines the Tag and Collection filters match
+ * (collections-and-tags §12), or null when neither is set. The Summary
+ * Widgets still count every candidate in the scope (machine-widgets §2.3);
+ * only the list narrows.
+ */
+function machineGroupIds(
+  groupFilters: MachineGroupFilterResolution
+): Set<string> | null {
+  return groupFilters.machines === null
+    ? null
+    : new Set(groupFilters.machines.map((machine) => machine.id));
 }
 
 /** The state the filter reads: the URL's `me` becomes the viewer's own id. */
@@ -399,6 +425,7 @@ export async function loadMachineViewFromDatabase(
   const {
     baseRows,
     selectedOwners,
+    groupFilters,
     validatedState,
     candidates,
     scopeServiceDates,
@@ -415,7 +442,8 @@ export async function loadMachineViewFromDatabase(
   // The URL and the returned state keep `me`; only the filter resolves it.
   const applied = applyMachineViewState(
     candidates,
-    withMeResolved(validatedState, viewerId)
+    withMeResolved(validatedState, viewerId),
+    machineGroupIds(groupFilters)
   );
   const state = { ...validatedState, page: applied.page };
   // Every shown row carries its service date (machine-views §5.9).
@@ -435,6 +463,8 @@ export async function loadMachineViewFromDatabase(
     ownerOptions: [...ownerOptionsById]
       .map(([id, name]) => ({ id, name }))
       .sort((left, right) => left.name.localeCompare(right.name)),
+    tagOptions: groupFilters.tag.options,
+    collectionOptions: groupFilters.collection.options,
     permittedFields: [...getMachineViewPreset(preset).permittedFields],
     offersMe: viewerId !== null,
     signedIn: viewerId !== null,
@@ -454,11 +484,12 @@ export async function loadMachineExportRows(
   // The export always carries Last Serviced and Last Activity, so it loads
   // both dates whatever the configuration needs; filters and sort are the
   // list's own.
-  const { baseRows, validatedState, candidates } =
+  const { baseRows, groupFilters, validatedState, candidates } =
     await buildMachineViewCandidates(tx, args, { allDates: true });
   const { matchingIds } = applyMachineViewState(
     candidates,
-    withMeResolved(validatedState, args.viewerId)
+    withMeResolved(validatedState, args.viewerId),
+    machineGroupIds(groupFilters)
   );
   const baseRowsById = new Map(baseRows.map((row) => [row.id, row]));
   const candidatesById = new Map(candidates.map((row) => [row.id, row]));

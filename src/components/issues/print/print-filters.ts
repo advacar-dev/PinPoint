@@ -10,7 +10,11 @@ import type { IssueViewResult, IssueViewState } from "~/lib/types";
 
 export type PrintFilterOptions = Pick<
   IssueViewResult,
-  "machineOptions" | "people" | "myMachines"
+  | "machineOptions"
+  | "people"
+  | "myMachines"
+  | "tagOptions"
+  | "collectionOptions"
 >;
 
 /** A filter as the panel and the sheet header show it: "Severity: Major". */
@@ -62,6 +66,8 @@ function allFilters(
     defaults,
     machineOptions: options.machineOptions,
     people: options.people,
+    tagOptions: options.tagOptions,
+    collectionOptions: options.collectionOptions,
     myMachines: options.myMachines,
     signedIn,
     onChange,
@@ -170,6 +176,10 @@ export function emptyPrintFilter(key: PrintFilterKey): PrintFilters {
       return { frequency: [] };
     case "owner":
       return { owner: [] };
+    case "tag":
+      return { tag: [] };
+    case "collection":
+      return { collection: [] };
     case "reporter":
       return { reporter: [] };
   }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ISSUE_STATUS_VALUES } from "~/lib/issues/status-values";
 import { ISSUE_VIEW_PRESET } from "~/lib/issues/view/config";
+import { UUID_PATTERN } from "~/lib/list-view/url-state";
 import { VALID_MACHINE_PRESENCE_STATUSES } from "~/lib/machines/presence";
 import {
   ISSUE_FREQUENCY_VALUES,
@@ -47,6 +48,8 @@ export const PRINT_FILTER_KEYS = [
   "updated",
   "frequency",
   "owner",
+  "tag",
+  "collection",
   "reporter",
   "watching",
 ] as const;
@@ -73,6 +76,8 @@ export function openIssueViewState(): IssueViewState {
     updated: { from: null, to: null },
     frequency: [],
     owner: [],
+    tag: [],
+    collection: [],
     reporter: [],
     watching: false,
   };
@@ -129,6 +134,10 @@ const printFiltersSchema = z.object({
   updated: range.optional(),
   frequency: z.array(z.enum(ISSUE_FREQUENCY_VALUES)).optional(),
   owner: people.optional(),
+  // Whether each still names a tag or one of the person's Collections is the
+  // server's check when the list is printed (collections-and-tags 12.4, 12.5).
+  tag: z.array(z.string().min(1).max(200)).max(500).optional(),
+  collection: z.array(z.string().regex(UUID_PATTERN)).max(500).optional(),
   reporter: people.optional(),
   watching: z.boolean().optional(),
 });

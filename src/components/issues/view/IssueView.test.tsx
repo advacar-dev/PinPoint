@@ -118,6 +118,8 @@ function result(overrides: Partial<IssueViewResult> = {}): IssueViewResult {
       { initials: "TZ", name: "Twilight Zone" },
     ],
     people: [{ id: ALEX, name: "Alex" }],
+    tagOptions: [],
+    collectionOptions: [],
     myMachines: ["TZ"],
     signedIn: true,
     ...overrides,
@@ -485,9 +487,24 @@ describe("IssueView", () => {
       "Updated",
       "Frequency",
       "Machine owner",
+      "Machine tag",
+      "Machine collection",
       "Reporter",
       "Watching",
     ]);
+  });
+
+  it("offers Machine collection only to signed-in people (issues-list §4.9)", async () => {
+    const user = userEvent.setup();
+    renderView({ result: result({ signedIn: false }) });
+
+    await user.click(screen.getByTestId("list-filter-more"));
+    const more = screen.getByRole("dialog", { name: "More filters" });
+    const names = within(more)
+      .getAllByRole("button")
+      .map((button) => button.textContent?.replace(/(Any|On)$/, ""));
+    expect(names).toContain("Machine tag");
+    expect(names).not.toContain("Machine collection");
   });
 
   it("sets a Created range from More (issues-list §4.8)", async () => {

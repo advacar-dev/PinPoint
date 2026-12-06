@@ -34,6 +34,24 @@ describe("print settings (issues-list 9.15–9.17)", () => {
     expect(Object.keys(parsed?.filters ?? {})).toEqual(["priority"]);
   });
 
+  it("keeps Machine tag and Machine collection print filters, and only well-formed Collection ids", () => {
+    const collection = "b66a47cb-4770-4bca-b40e-8c3f010fdb69";
+    const parsed = parsePrintSettings({
+      ...PRINT_DEFAULTS,
+      filters: { tag: ["color-dmd"], collection: [collection] },
+    });
+    expect(parsed?.filters).toEqual({
+      tag: ["color-dmd"],
+      collection: [collection],
+    });
+    expect(
+      parsePrintSettings({
+        ...PRINT_DEFAULTS,
+        filters: { collection: ["not-an-id"] },
+      })
+    ).toBeNull();
+  });
+
   it("compares settings however their filter values were chosen", () => {
     const a = {
       ...PRINT_DEFAULTS,
