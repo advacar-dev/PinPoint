@@ -115,7 +115,7 @@ function PreviewSheet({
       <footer className="issue-sheet__footer">
         <span>{footer.printed}</span>
         <span>
-          {footer.address} · Page {pageNumber} of {pageCount}
+          Page {pageNumber} of {pageCount}
         </span>
       </footer>
     </div>
@@ -273,8 +273,6 @@ export function IssuePrintOptions({
   const [, startTransition] = React.useTransition();
   const [deskRef, deskWidth] = useContentWidth();
   const [phoneRef, phoneWidth] = useContentWidth();
-  const [host, setHost] = React.useState("");
-  React.useEffect(() => setHost(window.location.host), []);
 
   const now = React.useMemo(() => new Date(data.now), [data.now]);
   const listHref = `${data.list.path}${data.listQuery ? `?${data.listQuery}` : ""}`;
@@ -339,7 +337,6 @@ export function IssuePrintOptions({
   };
   const footer: SheetFooterText = {
     printed: `Printed ${formatDateTime(now)}`,
-    address: `${host}${data.list.path}`,
   };
 
   const isSaved = saved !== null && samePrintSettings(settings, saved);

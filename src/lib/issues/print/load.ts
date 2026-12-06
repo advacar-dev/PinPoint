@@ -40,7 +40,7 @@ export interface IssuePrintData {
   list: PrintList;
   /** The list's View Configuration as the list itself would run it. */
   listState: IssueViewState;
-  /** The list's canonical query, for Cancel and the print address. */
+  /** The list's canonical query, for Cancel. */
   listQuery: string;
   /** Filter options, as the list offers them (issues-list 9.5). */
   options: Pick<IssueViewResult, "machineOptions" | "people" | "myMachines">;

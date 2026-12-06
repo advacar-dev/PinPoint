@@ -182,16 +182,14 @@ export function SheetGroup({
   );
 }
 
-/** The footer's two halves (issues-list 9.31). */
+/** The footer's text beside the page number (issues-list 9.31). */
 export interface SheetFooterText {
   printed: string;
-  address: string;
 }
 
 /**
- * The browser's page footer (issues-list 9.31): the print time, the list's
- * address, and the page number, in the page's bottom margin so it repeats
- * on every page.
+ * The browser's page footer (issues-list 9.31): the print time and the page
+ * number, in the page's bottom margin so it repeats on every page.
  */
 export function PageFooterStyle({
   footer,
@@ -203,6 +201,6 @@ export function PageFooterStyle({
       .replace(/\\/g, "\\\\")
       .replace(/"/g, '\\"')
       .replace(/[\n\r]/g, " ")}"`;
-  const css = `@page{@bottom-left{content:${quote(footer.printed)};font:9pt Inter,system-ui,sans-serif;color:#000}@bottom-right{content:${quote(`${footer.address} · Page `)} counter(page) " of " counter(pages);font:9pt Inter,system-ui,sans-serif;color:#000}}`;
+  const css = `@page{@bottom-left{content:${quote(footer.printed)};font:9pt Inter,system-ui,sans-serif;color:#000}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:9pt Inter,system-ui,sans-serif;color:#000}}`;
   return <style>{css}</style>;
 }
