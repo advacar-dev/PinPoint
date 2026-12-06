@@ -13,6 +13,7 @@ import {
 import {
   PageActions,
   usePageExportEntry,
+  usePagePrintEntry,
   useReturnFocus,
   type PageAction,
   type PageMenuEntry,
@@ -47,7 +48,7 @@ type CollectionDialog = "share" | "edit" | "delete";
 /**
  * A Collection page's actions (collections-and-tags 4.14–4.18): Share for
  * the owner, then ⋯ holding Edit collection for the owner and Editors, the
- * current tab's Export, Print settings sheets for everyone, and Delete
+ * current tab's Export and Print issues, Print settings sheets for everyone, and Delete
  * collection for the owner. Share folds into ⋯.
  */
 export function CollectionPageActions({
@@ -58,6 +59,7 @@ export function CollectionPageActions({
 }: CollectionPageActionsProps): React.JSX.Element {
   const [dialog, setDialog] = useState<CollectionDialog | null>(null);
   const exportEntry = usePageExportEntry();
+  const printEntry = usePagePrintEntry();
   const returnFocus = useReturnFocus();
   const dialogProps = (
     name: CollectionDialog
@@ -94,6 +96,7 @@ export function CollectionPageActions({
     : [];
   const output: PageMenuEntry[] = [
     ...(exportEntry ? [exportEntry] : []),
+    ...(printEntry ? [printEntry] : []),
     groupPrintEntry(settingsSheetsHref),
   ];
   const deleting: PageMenuEntry[] = edit?.canDelete

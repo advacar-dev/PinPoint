@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { SearchX } from "lucide-react";
+import { usePathname } from "next/navigation";
 import {
   createSavedIssueViewAction,
   deleteSavedIssueViewAction,
@@ -17,7 +18,9 @@ import {
   PageActions,
   PageExportProvider,
   RegisterPageExport,
+  RegisterPagePrint,
   usePageExportEntry,
+  usePagePrintEntry,
   type PageExport,
   type ListDisplayModel,
   type ListPaginationModel,
@@ -69,16 +72,21 @@ function serialize(
 }
 
 /**
- * The Issues page's actions (issues-list 2.3): Export as its own button,
- * since it would be ⋯'s only entry (list-views §3.7). Anonymous visitors,
- * who cannot export, see none.
+ * The Issues page's actions (issues-list 2.3): Export and Print issues in
+ * ⋯. Anonymous visitors, who cannot export, get Print issues as its own
+ * button, since it is ⋯'s only entry (list-views §3.7).
  */
 function IssuesPageActions(): React.JSX.Element {
   const exportEntry = usePageExportEntry();
+  const printEntry = usePagePrintEntry();
+  const entries = [
+    ...(exportEntry ? [exportEntry] : []),
+    ...(printEntry ? [printEntry] : []),
+  ];
   return (
     <PageActions
       actions={[]}
-      menu={exportEntry ? [[exportEntry]] : []}
+      menu={entries.length > 0 ? [entries] : []}
       foldSteps={[]}
     />
   );
@@ -109,6 +117,7 @@ export function IssueView({
   exportScope,
 }: IssueViewProps): React.JSX.Element {
   const rootRef = React.useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
   const defaults = ISSUE_VIEW_PRESET;
   const { state, applied, edited, pagePresetName, isPending, update, views } =
     useListViewHost({
@@ -216,6 +225,9 @@ export function IssueView({
   const page = (
     <div ref={rootRef} className="scroll-mt-14">
       <RegisterPageExport value={pageExport} />
+      <RegisterPagePrint
+        href={`${pathname}/print${exportQuery ? `?${exportQuery}` : ""}`}
+      />
       <ListView
         label="Issues list"
         noun={NOUN}
