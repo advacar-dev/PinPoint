@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { UserViewRow, UserViewSavedState } from "~/lib/types";
 import { USER_VIEW_PRESET } from "./config";
-import { filterAndSortUsers, summarizeUsers } from "./filter";
+import { filterAndSortUsers } from "./filter";
 
 function person(overrides: Partial<UserViewRow> & { id: string }): UserViewRow {
   const firstName = overrides.firstName ?? "Pat";
@@ -124,14 +124,5 @@ describe("filterAndSortUsers", () => {
     expect(
       ids(filterAndSortUsers(EVERYONE, view({ sort: "machines", dir: "desc" })))
     ).toEqual(["ada", "dee", "cy", "bea"]);
-  });
-});
-
-describe("summarizeUsers", () => {
-  it("counts every person by role and by status (users-list §7.1)", () => {
-    expect(summarizeUsers(EVERYONE)).toEqual({
-      byRole: { admin: 1, technician: 1, member: 1, guest: 1 },
-      byStatus: { active: 3, invited: 1 },
-    });
   });
 });

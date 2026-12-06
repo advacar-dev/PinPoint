@@ -58,7 +58,7 @@ describe("loadUserRows", () => {
     });
   });
 
-  it("shows the last page for a page past the end, and summarizes everyone whatever the filters", async () => {
+  it("shows the last page for a page past the end", async () => {
     await seedUser({ firstName: "Ada", lastName: "Admin", role: "admin" });
     await seedUser({ firstName: "Bea", lastName: "Member", role: "member" });
 
@@ -70,6 +70,5 @@ describe("loadUserRows", () => {
     expect(view.state.page).toBe(1);
     expect(view.totalCount).toBe(1);
     expect(view.rows.map((row) => row.lastName)).toEqual(["Admin"]);
-    expect(view.summary.byRole.member).toBeGreaterThanOrEqual(1);
   });
 });

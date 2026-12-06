@@ -1,15 +1,10 @@
 /**
- * User View's filtering, sorting, and counting (users-list §5–§7), over the
+ * User View's filtering and sorting (users-list §5–§6), over the
  * whole set of people, which the server loads at once: an organization's
  * people are a short list.
  */
 
-import type {
-  UserRole,
-  UserViewRow,
-  UserViewSavedState,
-  UserViewSummary,
-} from "~/lib/types";
+import type { UserRole, UserViewRow, UserViewSavedState } from "~/lib/types";
 import { USER_ROLE_ORDER } from "./config";
 
 const collator = new Intl.Collator("en", { sensitivity: "base" });
@@ -88,17 +83,4 @@ export function filterAndSortUsers(
     }
   };
   return matching.sort(compare);
-}
-
-/** Summary Widget counts over every person (users-list §7.1). */
-export function summarizeUsers(rows: readonly UserViewRow[]): UserViewSummary {
-  const summary: UserViewSummary = {
-    byRole: { admin: 0, technician: 0, member: 0, guest: 0 },
-    byStatus: { active: 0, invited: 0 },
-  };
-  for (const row of rows) {
-    summary.byRole[row.role] += 1;
-    summary.byStatus[row.status] += 1;
-  }
-  return summary;
 }

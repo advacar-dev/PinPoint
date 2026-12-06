@@ -101,5 +101,4 @@ export {
   type UserViewSortDirection,
   type UserViewSortField,
   type UserViewState,
-  type UserViewSummary,
 } from "./user-view";

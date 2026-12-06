@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { SearchX, UserPlus } from "lucide-react";
-import { exportUsersAction } from "~/app/(app)/admin/users/export-action";
 import {
   createSavedUserViewAction,
   deleteSavedUserViewAction,
@@ -14,14 +13,10 @@ import {
   ListTitleRow,
   ListView,
   PageActions,
-  PageExportProvider,
-  RegisterPageExport,
   useReturnFocus,
-  usePageExportEntry,
   type ListDisplayModel,
   type ListPaginationModel,
   type ListSortModel,
-  type PageExport,
 } from "~/components/list-view";
 import { useListViewHost } from "~/components/list-view/use-list-view-host";
 import { Button } from "~/components/ui/button";
@@ -49,7 +44,6 @@ import {
   type UserViewState,
 } from "~/lib/types";
 import { buildUserFilters, presetUserFilters } from "./user-filters";
-import { UserSummaryWidgets } from "./UserSummaryWidgets";
 import { UserViewTable } from "./UserViewTable";
 
 const NOUN = { one: "person", other: "people" } as const;
@@ -68,12 +62,11 @@ function serialize(state: UserViewState, view: string | null): URLSearchParams {
 
 /**
  * The Users page's actions (users-list §2.3): Invite user, the create
- * action, and Export in ⋯.
+ * action.
  */
 function UsersPageActions(): React.JSX.Element {
   const [open, setOpen] = React.useState(false);
   const returnFocus = useReturnFocus();
-  const exportEntry = usePageExportEntry();
   return (
     <>
       <PageActions
@@ -86,7 +79,7 @@ function UsersPageActions(): React.JSX.Element {
             onSelect: returnFocus.opens(() => setOpen(true)),
           },
         ]}
-        menu={exportEntry ? [[exportEntry]] : []}
+        menu={[]}
         foldSteps={[["invite-user"]]}
       />
       <InviteUserDialog
@@ -100,8 +93,7 @@ function UsersPageActions(): React.JSX.Element {
 
 /**
  * User View on the shared List View (users-list §2): everyone, Active and
- * Invited, as a Table, with search, filters, sorting, Saved Views, and
- * Export.
+ * Invited, as a Table, with search, filters, sorting, and Saved Views.
  */
 export function UserView({
   result,
@@ -177,77 +169,53 @@ export function UserView({
     },
   };
 
-  const exportQuery = serializeUserViewState({ ...state, page: 1 }).toString();
-  const pageExport = React.useMemo<PageExport>(
-    () => ({
-      exportCsv: () => exportUsersAction({ query: exportQuery }),
-      emptyMessage: "No users to export.",
-    }),
-    [exportQuery]
-  );
-
   return (
-    <PageExportProvider>
-      <div ref={rootRef} className="scroll-mt-14">
-        <RegisterPageExport value={pageExport} />
-        <ListView
-          label="Users list"
-          noun={NOUN}
-          titleRow={
-            <ListTitleRow title="Users" actions={<UsersPageActions />} />
-          }
-          summary={
-            <UserSummaryWidgets
-              summary={result.summary}
-              state={state}
-              onStateChange={(next) => update(next, false)}
+    <div ref={rootRef} className="scroll-mt-14">
+      <ListView
+        label="Users list"
+        noun={NOUN}
+        titleRow={<ListTitleRow title="Users" actions={<UsersPageActions />} />}
+        search={{
+          id: "user-view-search",
+          label: "Search users",
+          value: state.q,
+          onSearch: (q) => update({ q }),
+        }}
+        primaryFilters={filters}
+        secondaryFilters={[]}
+        views={views}
+        sort={sort}
+        display={display}
+        pagination={pagination}
+        busy={isPending}
+        onResetAll={resetFilters}
+        emptyState={({ discard, openPagePreset }) =>
+          applied && !edited ? (
+            <EmptyState icon={SearchX} title={`No users in ${applied.name}`} />
+          ) : (
+            <EmptyState
+              icon={SearchX}
+              title="No users match"
+              description="Try removing a filter or using a broader search."
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={applied ? discard : openPagePreset}
+                >
+                  Back to {applied?.name ?? pagePresetName}
+                </Button>
+              }
             />
-          }
-          search={{
-            id: "user-view-search",
-            label: "Search users",
-            value: state.q,
-            onSearch: (q) => update({ q }),
-          }}
-          primaryFilters={filters}
-          secondaryFilters={[]}
-          views={views}
+          )
+        }
+      >
+        <UserViewTable
+          rows={result.rows}
+          viewerId={result.viewerId}
           sort={sort}
-          display={display}
-          pagination={pagination}
-          busy={isPending}
-          onResetAll={resetFilters}
-          emptyState={({ discard, openPagePreset }) =>
-            applied && !edited ? (
-              <EmptyState
-                icon={SearchX}
-                title={`No users in ${applied.name}`}
-              />
-            ) : (
-              <EmptyState
-                icon={SearchX}
-                title="No users match"
-                description="Try removing a filter or using a broader search."
-                action={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={applied ? discard : openPagePreset}
-                  >
-                    Back to {applied?.name ?? pagePresetName}
-                  </Button>
-                }
-              />
-            )
-          }
-        >
-          <UserViewTable
-            rows={result.rows}
-            viewerId={result.viewerId}
-            sort={sort}
-          />
-        </ListView>
-      </div>
-    </PageExportProvider>
+        />
+      </ListView>
+    </div>
   );
 }

@@ -3,16 +3,12 @@ import "server-only";
 import { and, count, eq, sql } from "drizzle-orm";
 import { machineNotRemoved } from "~/lib/machines/queries";
 import type { ListSearchParams } from "~/lib/list-view/url-state";
-import type {
-  UserViewResult,
-  UserViewRow,
-  UserViewSavedState,
-} from "~/lib/types";
+import type { UserViewResult, UserViewRow } from "~/lib/types";
 import { db } from "~/server/db";
 import { invitedUsers, machines, userProfiles } from "~/server/db/schema";
-import { filterAndSortUsers, summarizeUsers } from "./filter";
+import { filterAndSortUsers } from "./filter";
 import { loadLastSignIns } from "./sign-ins";
-import { parseUserViewState, toUserViewSavedState } from "./state";
+import { parseUserViewState } from "./state";
 
 /**
  * Every person, Active and Invited (users-list §2.2), with their machine
@@ -109,21 +105,8 @@ export async function loadUserRows(): Promise<UserViewRow[]> {
 }
 
 /**
- * The people matching a URL's View Configuration, in order, across every
- * page, for Export (users-list §6.6).
- */
-export async function loadUsersForExport(
-  searchParams: ListSearchParams
-): Promise<UserViewRow[]> {
-  const state: UserViewSavedState = toUserViewSavedState(
-    parseUserViewState(searchParams)
-  );
-  return filterAndSortUsers(await loadUserRows(), state);
-}
-
-/**
- * Loads User View (users-list §2): the current page, the filtered total, the
- * Summary Widget counts, and the validated state. A page past the end shows
+ * Loads User View (users-list §2): the current page, the filtered total, and
+ * the validated state. A page past the end shows
  * the last page (list-views §6.3). Callers must check admin access first.
  */
 export async function loadUserView({
@@ -142,7 +125,6 @@ export async function loadUserView({
   return {
     rows: matching.slice(start, start + state.pageSize),
     totalCount: matching.length,
-    summary: summarizeUsers(everyone),
     state: { ...state, page },
     viewerId,
   };

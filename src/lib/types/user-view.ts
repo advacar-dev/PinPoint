@@ -72,17 +72,10 @@ export interface UserViewRow {
   joinedAt: Date | null;
 }
 
-/** Summary Widget counts over every person (users-list §7.1). */
-export interface UserViewSummary {
-  byRole: Record<UserRole, number>;
-  byStatus: Record<UserStatus, number>;
-}
-
 export interface UserViewResult {
   rows: UserViewRow[];
   /** People matching the View Configuration. */
   totalCount: number;
-  summary: UserViewSummary;
   /** The validated state, its page clamped to the last page (list-views §6.3). */
   state: UserViewState;
   /** The admin viewing the page (users-list §1, §3.2, §4.4). */

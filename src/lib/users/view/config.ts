@@ -108,47 +108,39 @@ export const USER_VIEW_BUILT_IN_VIEWS: readonly UserViewBuiltInViewDefinition[] 
 
 export interface UserViewValueStyle {
   label: string;
-  /** Text color for the value in a row, filter, or widget (users-list §3.4). */
+  /** Text color for the value in a row or filter (users-list §3.4). */
   textClassName: string;
-  /** Bar color for the value's Summary Widget Segment (users-list §7.1). */
-  fillClassName: string;
 }
 
-/** How each role reads (users-list §3.4, §7.1). */
+/** How each role reads (users-list §3.4). */
 export const USER_ROLE_STYLES: Record<UserRole, UserViewValueStyle> = {
   admin: {
     label: "Admin",
     textClassName: "text-primary",
-    fillClassName: "bg-primary",
   },
   technician: {
     label: "Technician",
     textClassName: "text-secondary",
-    fillClassName: "bg-secondary",
   },
   member: {
     label: "Member",
     textClassName: "text-foreground-secondary",
-    fillClassName: "bg-foreground-secondary",
   },
   guest: {
     label: "Guest",
     textClassName: "text-muted-foreground",
-    fillClassName: "bg-muted-foreground",
   },
 };
 
-/** How each account status reads (users-list §3.5, §7.1). */
+/** How each account status reads (users-list §3.5). */
 export const USER_STATUS_STYLES: Record<UserStatus, UserViewValueStyle> = {
   active: {
     label: "Active",
     textClassName: "text-success",
-    fillClassName: "bg-success",
   },
   invited: {
     label: "Invited",
     textClassName: "text-warning",
-    fillClassName: "bg-warning",
   },
 };
 
