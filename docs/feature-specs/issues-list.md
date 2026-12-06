@@ -122,7 +122,7 @@
 ### Sheets
 
 - **9.21** Sheets are US Letter and black and white: black text and black lines only, with no grey, no color, and no text smaller than 9 points.
-- **9.22** The list's first sheet starts with a header: the list's name, the issue count, a line naming the active filters, and a line naming the grouping, sort, and page split. The list's name is "Issues" on `/issues`, and the Collection's or Tag's name, labeled Collection or Tag, on an Issues tab.
+- **9.22** The list's first sheet starts with a header: the list's name, the issue count, and a line naming the active filters. The list's name is "Issues" on `/issues`, and the Collection's or Tag's name, labeled Collection or Tag, on an Issues tab.
 - **9.23** With Split pages by set, each value's first sheet starts with the header, titled with the value and that value's issue count, under the list's name.
 - **9.24** Each issue prints on two lines beside a tick box: the issue ID and title, then the machine, severity, status, priority, and a date.
 - **9.25** The machine is left off an issue's lines when the sheet is grouped or split by machine.
@@ -132,6 +132,8 @@
 - **9.29** With both the description and the notes line included, the description prints under the issue's two lines and the notes line beside them. With only one included, it takes the column beside the two lines. With neither, the two lines use the full width.
 - **9.30** A group heading names the group and its issue count, and repeats at the top of every sheet the group continues onto.
 - **9.31** Every sheet ends with a footer: when it was printed, the list's address, and the page number.
+- **9.32** Print options offers a reset that returns every print choice to the person's print defaults, or to the defaults in 9.15 for a person without any. It is unavailable while the choices already match.
+- **9.33** On desktop, Print, the save action, and the reset stay in view while the options scroll.
 
 ---
 
@@ -148,7 +150,7 @@
 
 | Date | Change |
 | :-- | :-- |
-| 2026-12-05 | Printing (§9): Print opens Print options, a page of its own showing the list's filters, print filters, Group by, Sort by, Direction, Split pages by, Include, saved print defaults, a count, and a page preview; Letter black-and-white sheets with a header, two-line issues, repeating group headings, and a footer. Print joins Export as a page action (2.3, 2.4); Print options, Print filters, and Print defaults join the concepts (§1). |
+| 2026-12-05 | Printing (§9): Print opens Print options, a page of its own showing the list's filters, print filters, Group by, Sort by, Direction, Split pages by, Include, saved print defaults with a reset, a count, and a page preview; Letter black-and-white sheets with a header, two-line issues, repeating group headings, and a footer. Print joins Export as a page action (2.3, 2.4); Print options, Print filters, and Print defaults join the concepts (§1). |
 | 2026-11-23 | §5 and 5.5: View options is renamed Display (list-views 5.5, 5.6). |
 | 2026-11-21 | 2.3: Export, the page's only action, is its own button rather than ⋯'s only entry. |
 | 2026-11-20 | On line 2 the machine name gives way before the priority pill and the assignee: it truncates, down to not showing, after the age and comment count drop (3.9); the field ranking moves machine below priority (3.10). |
