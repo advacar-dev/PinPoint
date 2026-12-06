@@ -101,7 +101,7 @@
 - **9.1** Print issues opens Print options for every issue matching the current View Configuration across all pages, within the Surface's scope. It is offered to everyone, signed in or not.
 - **9.2** Print options is a page of its own. Cancel returns to the list as it was.
 - **9.3** Print options shows the list's own filters, read-only, and says they are changed on the list.
-- **9.4** A person can add any Primary or Secondary Filter (4.2, 4.3) as a print filter, except one the list already sets. Print filters only narrow the list.
+- **9.4** A person can add any Primary or Secondary Filter (4.2, 4.3) as a print filter, including one the list already sets, which then offers only values within the list's choice. Print filters only narrow the list.
 - **9.5** A print filter can be changed in place, with the same control the list uses for that filter, or removed.
 - **9.6** Print options offers, in order, Group by, Sort by, Direction, and Split pages by.
 - **9.7** Group by and Split pages by offer None, Machine, Status, Severity, Priority, Created, Updated, Assignee, Frequency, Reporter, Machine owner, Machine presence, and Machine tag. Sort by offers the same fields without None, plus Issue ID.
@@ -111,7 +111,7 @@
 - **9.11** Within a group, issues follow Sort by and Direction, and ties end in issue ID order (5.3).
 - **9.12** Direction names its two choices for the field being sorted, such as Newest first and Oldest first, or A–Z and Z–A.
 - **9.13** Split pages by starts each of its values on a new page. When Group by and Split pages by name the same field, the issues are not grouped.
-- **9.14** Include offers the issue description and a notes line.
+- **9.14** Include offers the issue description and a notes line. The description prints in full up to three lines, ending in "…" when longer.
 - **9.15** Print options opens with Group by Machine, Sort by Created newest first, Split pages by None, the description off, and the notes line on, unless the person has print defaults.
 - **9.16** A signed-in person can save the print filters, the four ordering choices, and the Include choices as their print defaults. The list's own filters are never saved.
 - **9.17** The save action reads as saved while the current choices match the person's print defaults. For a person who is not signed in it is unavailable, and says that signing in enables it.
@@ -122,7 +122,7 @@
 ### Sheets
 
 - **9.21** Sheets are US Letter and black and white: black text and black lines only, with no color and no text smaller than 9 points. The one exception is the notes line's label, which prints grey so pencil writes over it.
-- **9.22** The list's first sheet starts with a header: the list's name, the issue count, and a line naming the active filters. The list's name is "Issues" on `/issues`, and the Collection's or Tag's name, labeled Collection or Tag, on an Issues tab.
+- **9.22** The list's first sheet starts with a header: the list's name, the issue count, and a line naming the active filters. The list's name is "Issues" on `/issues`, and the Collection's or Tag's name, labeled Collection or Tag, on an Issues tab. A filter that both the list and a print filter set is named once, with the print filter's value.
 - **9.23** With Split pages by set, each value's first sheet starts with the header, titled with the value and that value's issue count, under the list's name.
 - **9.24** Each issue prints on two lines beside a tick box: the issue ID and title, then the machine, severity, status, priority, and a date.
 - **9.25** The machine is left off an issue's lines when the sheet is grouped or split by machine.
@@ -149,6 +149,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-06 | §9 Printing: Print options and printed sheets for any issue list (9.1–9.32). |
 | 2026-11-23 | §5 and 5.5: View options is renamed Display (list-views 5.5, 5.6). |
 | 2026-11-21 | 2.3: Export, the page's only action, is its own button rather than ⋯'s only entry. |
 | 2026-11-20 | On line 2 the machine name gives way before the priority pill and the assignee: it truncates, down to not showing, after the age and comment count drop (3.9); the field ranking moves machine below priority (3.10). |
