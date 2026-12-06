@@ -168,7 +168,7 @@
 ## 12. Filtering Lists by Tag and Collection
 
 - **12.1** The Machines and Issues lists can be filtered by Tag and by Collection (machine-views §3.12, issues-list §4.3). An issue matches when its machine does.
-- **12.2** The Tag filter offers every tag, automatic and hand-applied, grouped by tag type in the tag browse's order (7.3, 11.14), with a search box that narrows the tags by name. Tag type headings label their group and cannot be selected. Hand-applied tags with no machines are offered too.
+- **12.2** The Tag filter offers every tag, automatic and hand-applied, grouped by tag type in the tag browse's order (7.3, 11.14), with a search box that narrows the tags by name. Tag type headings label their group and cannot be selected; each opens or closes its group and shows how many of that group's tags are selected. Groups start closed, except a group holding a selected tag. While the search box holds text, every group shows its matching tags. Hand-applied tags with no machines are offered too.
 - **12.3** A machine matches the Tag filter when, for every tag type with a selected tag, it holds at least one of that type's selected tags. Tags with no tag type count as one group. Selecting Front room, Back room, and Solid State matches machines in Front room or Back room that are also Solid State.
 - **12.4** The Collection filter offers the Collections listed in the viewer's My Collections (§5), with a search box that narrows them by name, and appears only to signed-in people. A machine matches when it belongs to any selected Collection.
 - **12.5** A filtered tag or Collection stays selected in links and Saved Views when it is renamed or, for a tag, moved to another tag type. A filtered tag that is merged is replaced by the tag it was merged into. A deleted tag or Collection, or a Collection the viewer can no longer open, drops out of the filter (list-views §9.3, §10.14).
@@ -189,6 +189,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-05 | 12.2: the Tag filter's tag type headings open and close their groups and show how many of their tags are selected; groups start closed unless one of their tags is selected, and a search shows matches in every group. |
 | 2026-12-05 | Exclusive tag types are now single-choice tag types, and the others multiple-choice tag types (§1, 11.1, 11.5–11.7, 11.16, 11.18). A hand-applied tag type is marked single choice or multiple choice on its page, in the tag browse, and where its tags are applied (7.10). |
 | 2026-11-23 | 4.15: a tag's Share opens the device's share sheet on phones and copies the address on desktop. |
 | 2026-11-23 | 4.8: the Collection's owner and Editors keep the Collections crumb when they open it through its View Link, and the breadcrumb uses the site-wide style (design bible §27). 4.9: the breadcrumb always sits on its own line above the title. |
