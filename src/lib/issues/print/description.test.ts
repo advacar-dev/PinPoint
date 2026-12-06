@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProseMirrorDoc, ProseMirrorNode } from "~/lib/tiptap/types";
-import { printDescription } from "./description";
+import { MAX_PRINT_DESCRIPTION, printDescription } from "./description";
 
 const paragraph = (text?: string): ProseMirrorNode =>
   text === undefined
@@ -61,5 +61,22 @@ describe("printDescription (issues-list 9.29)", () => {
     expect(printDescription({ type: "doc", content: [paragraph()] })).toBe("");
     expect(printDescription(null)).toBe("");
     expect(printDescription("  Plain text  ")).toBe("Plain text");
+  });
+  it("sends only the three lines the sheet shows, marking the cut", () => {
+    const doc: ProseMirrorDoc = {
+      type: "doc",
+      content: ["One", "Two", "Three", "Four"].map((text) => paragraph(text)),
+    };
+    expect(printDescription(doc)).toBe("One\nTwo\nThree…");
+  });
+
+  it("caps a long description's length, marking the cut", () => {
+    const doc: ProseMirrorDoc = {
+      type: "doc",
+      content: [paragraph("x".repeat(MAX_PRINT_DESCRIPTION * 3))],
+    };
+    const printed = printDescription(doc);
+    expect(printed).toHaveLength(MAX_PRINT_DESCRIPTION + 1);
+    expect(printed.endsWith("…")).toBe(true);
   });
 });

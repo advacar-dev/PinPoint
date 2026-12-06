@@ -368,6 +368,22 @@ describe("IssuePrintOptions", () => {
       expect(saveAction).not.toHaveBeenCalled();
     });
 
+    it("9.16: a save call that rejects shows the error and Save can be tried again", async () => {
+      saveAction.mockRejectedValue(new Error("network"));
+      const { user, desk } = renderPrint();
+
+      await user.click(desk.getByRole("button", { name: "Save as default" }));
+
+      expect(
+        await desk.findByText(
+          "Your print defaults could not be saved. Try again."
+        )
+      ).toBeInTheDocument();
+      expect(
+        desk.getByRole("button", { name: "Save as default" })
+      ).toHaveAttribute("aria-disabled", "false");
+    });
+
     it("9.16: a failed save shows the error, with an icon, where it is announced", async () => {
       const message = "Your print defaults could not be saved. Try again.";
       saveAction.mockResolvedValue({ ok: false, code: "SERVER", message });

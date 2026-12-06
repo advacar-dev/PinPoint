@@ -371,15 +371,21 @@ export function IssuePrintOptions({
   const save = (): void => {
     setSaveState("saving");
     setSaveError(null);
-    void savePrintIssueDefaultsAction(canonical(settings)).then((result) => {
-      if (result.ok) {
-        setSaved(settings);
-        setSaveState("idle");
-      } else {
+    savePrintIssueDefaultsAction(canonical(settings))
+      .then((result) => {
+        if (result.ok) {
+          setSaved(settings);
+          setSaveState("idle");
+        } else {
+          setSaveState("error");
+          setSaveError(result.message);
+        }
+      })
+      .catch(() => {
+        // A rejected call (network or deploy skew) must not leave Save stuck.
         setSaveState("error");
-        setSaveError(result.message);
-      }
-    });
+        setSaveError("Your print defaults could not be saved. Try again.");
+      });
   };
   const unavailable = empty || pending;
   const print = (): void => {
