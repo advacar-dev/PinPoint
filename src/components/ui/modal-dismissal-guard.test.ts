@@ -34,6 +34,8 @@ const READ_ONLY_MODALS: Record<string, string> = {
   "components/issues/fields/MetadataDrawer.tsx":
     "Option picker; choosing an option saves at once.",
   "components/layout/BottomTabBar.tsx": "Navigation menu of links; no field.",
+  "components/issues/print/PrintOptionsPanel.tsx":
+    "Phone print-filter picker; each choice applies at once, no draft.",
   "components/list-view/PageActions.tsx":
     "Phone sheet of the ⋯ Actions entries; a menu of links and buttons, no field.",
   "components/layout/QuickSearch.tsx":

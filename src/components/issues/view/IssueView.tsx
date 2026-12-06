@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { SearchX } from "lucide-react";
+import { usePathname } from "next/navigation";
 import {
   createSavedIssueViewAction,
   deleteSavedIssueViewAction,
@@ -17,7 +18,9 @@ import {
   PageActions,
   PageExportProvider,
   RegisterPageExport,
+  RegisterPagePrint,
   usePageExportEntry,
+  usePagePrintEntry,
   type PageExport,
   type ListDisplayModel,
   type ListPaginationModel,
@@ -69,16 +72,21 @@ function serialize(
 }
 
 /**
- * The Issues page's actions (issues-list 2.3): Export as its own button,
- * since it would be ⋯'s only entry (list-views §3.7). Anonymous visitors,
- * who cannot export, see none.
+ * The Issues page's actions (issues-list 2.3): Export and Print issues in
+ * ⋯. Anonymous visitors, who cannot export, get Print issues as its own
+ * button, since it is ⋯'s only entry (list-views §3.7).
  */
 function IssuesPageActions(): React.JSX.Element {
   const exportEntry = usePageExportEntry();
+  const printEntry = usePagePrintEntry();
+  const entries = [
+    ...(exportEntry ? [exportEntry] : []),
+    ...(printEntry ? [printEntry] : []),
+  ];
   return (
     <PageActions
       actions={[]}
-      menu={exportEntry ? [[exportEntry]] : []}
+      menu={entries.length > 0 ? [entries] : []}
       foldSteps={[]}
     />
   );
@@ -109,6 +117,7 @@ export function IssueView({
   exportScope,
 }: IssueViewProps): React.JSX.Element {
   const rootRef = React.useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
   const defaults = ISSUE_VIEW_PRESET;
   const { state, applied, edited, pagePresetName, isPending, update, views } =
     useListViewHost({
@@ -192,6 +201,24 @@ export function IssueView({
   // scope. The action requires sign-in, so anonymous visitors are not
   // offered it.
   const exportQuery = serializeIssueViewState({ ...state, page: 1 }).toString();
+  // Print issues carries the list as it is, its page and Applied View
+  // included, so Cancel returns to it (issues-list 9.2); the print page
+  // itself covers every page. The Page Preset's own view needs no `view`
+  // reference, unless the person's Default View is another one, which a
+  // bare URL would open instead (list-views §9.6, §10.10).
+  const { defaultViewId, offersDefault } = savedViews;
+  const atPagePreset =
+    applied !== null &&
+    !applied.isSaved &&
+    applied.id === ISSUE_VIEW_PAGE_PRESET_VIEW_ID;
+  const defaultElsewhere =
+    offersDefault &&
+    defaultViewId !== null &&
+    defaultViewId !== ISSUE_VIEW_PAGE_PRESET_VIEW_ID;
+  const listQuery = serializeIssueViewState(
+    state,
+    applied === null || (atPagePreset && !defaultElsewhere) ? null : applied.id
+  ).toString();
   const { signedIn } = result;
   const pageExport = React.useMemo<PageExport | null>(() => {
     if (!signedIn) return null;
@@ -216,6 +243,9 @@ export function IssueView({
   const page = (
     <div ref={rootRef} className="scroll-mt-14">
       <RegisterPageExport value={pageExport} />
+      <RegisterPagePrint
+        href={`${pathname}/print${listQuery ? `?${listQuery}` : ""}`}
+      />
       <ListView
         label="Issues list"
         noun={NOUN}

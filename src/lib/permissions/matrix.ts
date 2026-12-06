@@ -277,6 +277,19 @@ const PERMISSIONS_MATRIX_DEFINITION = [
           admin: true,
         },
       },
+      {
+        id: "issues.print.defaults",
+        label: "Save print defaults",
+        description:
+          "Save print filters, ordering, and Include choices for printing issue lists",
+        access: {
+          unauthenticated: false,
+          guest: true,
+          member: true,
+          technician: true,
+          admin: true,
+        },
+      },
     ],
   },
   {
