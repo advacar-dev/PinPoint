@@ -10,12 +10,12 @@ import { serializeIssueViewState } from "~/lib/issues/view/state";
 import { toListSearchParams } from "~/lib/list-view/url-state";
 import { resolveMachineGroupFilters } from "~/lib/machine-groups/filters";
 import { listTags } from "~/lib/tags/tags";
-import { extractFirstParagraph } from "~/lib/tiptap/first-paragraph";
 import { loadMentionNames } from "~/lib/tiptap/mention-names";
 import { applyMentionNames } from "~/lib/tiptap/types";
 import type { IssueViewResult, IssueViewState } from "~/lib/types";
 import { db } from "~/server/db";
 import { userProfiles } from "~/server/db/schema";
+import { printDescription } from "./description";
 import {
   openIssueViewState,
   PRINT_DEFAULTS,
@@ -41,7 +41,10 @@ export interface IssuePrintData {
   list: PrintList;
   /** The list's View Configuration as the list itself would run it. */
   listState: IssueViewState;
-  /** The list's canonical query, for Cancel. */
+  /**
+   * The list's canonical query, page and `view` reference included, for
+   * Cancel and as the base of the print page's own address (9.2).
+   */
   listQuery: string;
   /** Filter options, as the list offers them (issues-list 9.5). */
   options: Pick<
@@ -226,7 +229,7 @@ export async function loadIssuePrint({
     initials: row.machineInitials,
     number: row.issueNumber,
     title: row.title,
-    description: extractFirstParagraph(
+    description: printDescription(
       applyMentionNames(row.description, mentionNames)
     ),
     machine: row.machine.name,
@@ -250,7 +253,13 @@ export async function loadIssuePrint({
   return {
     list,
     listState,
-    listQuery: serializeIssueViewState({ ...listState, page: 1 }).toString(),
+    // The list as it was: its page and its `view` reference too, so Cancel
+    // reopens the same page under the same Applied View (9.2). The print
+    // query above ignores the page and covers every one.
+    listQuery: serializeIssueViewState(
+      listState,
+      params.get("view")
+    ).toString(),
     options: {
       machineOptions: view.machineOptions,
       people: view.people,

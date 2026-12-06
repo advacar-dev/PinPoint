@@ -3,12 +3,15 @@ import { PRINT_DEFAULTS, type PrintSettings } from "./settings";
 import {
   ageBucket,
   buildPrintSplits,
+  directionLabels,
+  paginateSheets,
   previewPages,
   shortDay,
   showsCreatedDate,
   statusMark,
   type PrintIssue,
   type PrintTagType,
+  type SheetHeights,
 } from "./sheets";
 
 const NOW = new Date("2026-12-05T18:00:00Z");
@@ -192,6 +195,94 @@ describe("dates and marks", () => {
     expect(
       showsCreatedDate(settings({ sortBy: "severity", groupBy: "machine" }))
     ).toBe(false);
+  });
+});
+
+describe("directionLabels (9.12)", () => {
+  it("names each direction in the list's own words, the default first", () => {
+    expect(directionLabels("created")).toEqual(["Newest", "Oldest"]);
+    expect(directionLabels("updated")).toEqual(["Newest", "Oldest"]);
+    expect(directionLabels("severity")).toEqual(["Highest", "Lowest"]);
+    expect(directionLabels("priority")).toEqual(["Highest", "Lowest"]);
+    expect(directionLabels("status")).toEqual(["Highest", "Lowest"]);
+    expect(directionLabels("frequency")).toEqual(["Highest", "Lowest"]);
+    expect(directionLabels("presence")).toEqual(["Highest", "Lowest"]);
+    for (const field of [
+      "machine",
+      "assignee",
+      "reporter",
+      "owner",
+      "tag",
+      "id",
+    ] as const) {
+      expect(directionLabels(field)).toEqual(["A–Z", "Z–A"]);
+    }
+  });
+});
+
+describe("paginateSheets (9.19, 9.30)", () => {
+  const heights = (overrides: Partial<SheetHeights> = {}): SheetHeights => ({
+    page: 300,
+    header: () => 100,
+    heading: () => 20,
+    gap: 10,
+    row: () => 50,
+    ...overrides,
+  });
+  const pageIds = (pages: ReturnType<typeof paginateSheets>): string[][] =>
+    pages.map((page) =>
+      page.sections.flatMap((section) => section.issues.map((item) => item.id))
+    );
+
+  it("fills each page by the rows' own heights", () => {
+    const splits = buildPrintSplits(
+      [issue("A-1"), issue("A-2"), issue("A-3"), issue("A-4")],
+      settings({ groupBy: null, sortBy: "id" }),
+      [],
+      NOW
+    );
+    // A-2 is tall, as a long title wraps: 100 + 50 + 120 fills the first page.
+    const pages = paginateSheets(
+      splits,
+      heights({ row: (item) => (item.id === "A-2" ? 120 : 50) })
+    );
+    expect(pageIds(pages)).toEqual([
+      ["A-1", "A-2"],
+      ["A-3", "A-4"],
+    ]);
+  });
+
+  it("repeats a continuing group's heading and keeps a heading with its first row", () => {
+    const splits = buildPrintSplits(
+      [
+        issue("A-1", { machine: "Alpha" }),
+        issue("A-2", { machine: "Alpha" }),
+        issue("B-1", { machine: "Bravo" }),
+      ],
+      settings({ sortBy: "id" }),
+      [],
+      NOW
+    );
+    // 100 + 20 + 50 + 50 = 220; Bravo needs 10 + 20 + 50 more, past 280.
+    const pages = paginateSheets(splits, heights({ page: 280 }));
+    expect(pageIds(pages)).toEqual([["A-1", "A-2"], ["B-1"]]);
+    expect(pages[1]?.sections[0]?.heading).toBe("Bravo");
+
+    const continuing = paginateSheets(splits, heights({ page: 200 }));
+    expect(
+      continuing.map((page) => page.sections.map((s) => s.heading))
+    ).toEqual([["Alpha"], ["Alpha", "Bravo"]]);
+  });
+
+  it("gives a row taller than a page a page of its own", () => {
+    const splits = buildPrintSplits(
+      [issue("A-1"), issue("A-2")],
+      settings({ groupBy: null, sortBy: "id" }),
+      [],
+      NOW
+    );
+    const pages = paginateSheets(splits, heights({ row: () => 400 }));
+    expect(pageIds(pages)).toEqual([["A-1"], ["A-2"]]);
   });
 });
 

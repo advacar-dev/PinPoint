@@ -5,6 +5,7 @@ import {
   PRINT_DEFAULTS,
   printSettingsFromParam,
   samePrintSettings,
+  type PrintSettings,
 } from "./settings";
 
 describe("print settings (issues-list 9.15–9.17)", () => {
@@ -64,5 +65,32 @@ describe("print settings (issues-list 9.15–9.17)", () => {
     expect(samePrintSettings(a, b)).toBe(true);
     expect(canonical(b).filters).toEqual({ severity: ["major", "minor"] });
     expect(samePrintSettings(a, { ...a, notes: false })).toBe(false);
+  });
+
+  it("compares only the filters that narrow something (9.17, 9.32)", () => {
+    const empty: PrintSettings = {
+      ...PRINT_DEFAULTS,
+      filters: {
+        machine: [],
+        created: { from: null, to: null },
+        watching: false,
+      },
+    };
+    expect(canonical(empty).filters).toEqual({});
+    expect(samePrintSettings(empty, PRINT_DEFAULTS)).toBe(true);
+
+    const narrowing: PrintSettings = {
+      ...PRINT_DEFAULTS,
+      filters: {
+        machine: [],
+        created: { from: "2026-01-01", to: null },
+        watching: true,
+      },
+    };
+    expect(canonical(narrowing).filters).toEqual({
+      created: { from: "2026-01-01", to: null },
+      watching: true,
+    });
+    expect(samePrintSettings(narrowing, PRINT_DEFAULTS)).toBe(false);
   });
 });

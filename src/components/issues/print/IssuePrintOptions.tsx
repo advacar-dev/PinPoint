@@ -19,7 +19,7 @@ import {
 } from "~/lib/issues/print/settings";
 import {
   buildPrintSplits,
-  previewPages,
+  type PreviewPage,
   type PrintSplit,
 } from "~/lib/issues/print/sheets";
 import { cn } from "~/lib/utils";
@@ -31,10 +31,9 @@ import {
 } from "./IssueSheet";
 import {
   emptyPrintFilter,
-  listFilterIds,
   listFilterParts,
   printFilterModels,
-  printFilterParts,
+  sheetFilterParts,
   type FilterPart,
 } from "./print-filters";
 import {
@@ -43,6 +42,7 @@ import {
   type SaveState,
 } from "./PrintOptionsPanel";
 import "./issue-print.css";
+import { useMeasuredSheets } from "./use-measured-sheets";
 
 /** A Letter page in CSS pixels, as the preview draws it. */
 const PAGE_WIDTH = 816;
@@ -79,7 +79,7 @@ function PreviewSheet({
   footer,
 }: {
   context: SheetContext;
-  page: ReturnType<typeof previewPages>[number];
+  page: PreviewPage;
   pageNumber: number;
   pageCount: number;
   footer: SheetFooterText;
@@ -270,45 +270,72 @@ export function IssuePrintOptions({
   const [phoneView, setPhoneView] = React.useState<"options" | "preview">(
     "options"
   );
-  const [, startTransition] = React.useTransition();
+  // A print-filter change reloads the issues; until it lands, the preview
+  // and the count are stale and Print waits (issues-list 9.18).
+  const [pending, startTransition] = React.useTransition();
   const [deskRef, deskWidth] = useContentWidth();
   const [phoneRef, phoneWidth] = useContentWidth();
 
   const now = React.useMemo(() => new Date(data.now), [data.now]);
   const listHref = `${data.list.path}${data.listQuery ? `?${data.listQuery}` : ""}`;
 
-  const update = React.useCallback(
-    (next: PrintSettings, refetch: boolean): void => {
-      setSettings(next);
-      setPage(0);
-      if (saveState === "error") setSaveState("idle");
-      const query = new URLSearchParams(data.listQuery);
-      query.set(PRINT_SETTINGS_PARAM, JSON.stringify(canonical(next)));
-      const href = `${pathname}?${query.toString()}`;
-      if (refetch) {
-        // Print filters change which issues print, so the server reloads them.
-        startTransition(() => router.replace(href, { scroll: false }));
-      } else {
-        window.history.replaceState(null, "", href);
-      }
-    },
-    [data.listQuery, pathname, router, saveState]
-  );
+  const update = (next: PrintSettings): void => {
+    // Only a change to which issues print reloads them: a filter added at
+    // Any, or set back to it from Any, narrows nothing (9.4).
+    const refetch = !samePrintSettings(
+      { ...settings, filters: next.filters },
+      settings
+    );
+    setSettings(next);
+    setPage(0);
+    if (saveState === "error") setSaveState("idle");
+    const query = new URLSearchParams(data.listQuery);
+    query.set(PRINT_SETTINGS_PARAM, JSON.stringify(canonical(next)));
+    const href = `${pathname}?${query.toString()}`;
+    if (refetch) {
+      startTransition(() => router.replace(href, { scroll: false }));
+    } else {
+      window.history.replaceState(null, "", href);
+    }
+  };
 
   const changeSettings = (patch: Partial<PrintSettings>): void =>
-    update({ ...settings, ...patch }, false);
+    update({ ...settings, ...patch });
   const changeFilters = (filters: PrintFilters): void =>
-    update({ ...settings, filters }, true);
+    update({ ...settings, filters });
+
+  // On phones Preview is a step of its own, so Back returns to the options
+  // rather than leaving the page (9.19). Its history entry is added once a
+  // reload has landed, so the entry under it holds the current issues.
+  const previewEntry = React.useRef(false);
+  React.useEffect(() => {
+    if (phoneView !== "preview" || pending || previewEntry.current) return;
+    window.history.pushState({ printPreview: true }, "");
+    previewEntry.current = true;
+  }, [phoneView, pending]);
+  React.useEffect(() => {
+    const onPopState = (): void => {
+      if (!previewEntry.current) return;
+      previewEntry.current = false;
+      setPhoneView("options");
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+  const closePreview = (): void => {
+    if (previewEntry.current) window.history.back();
+    else setPhoneView("options");
+  };
 
   const listParts = React.useMemo(
     () => listFilterParts(data.listState, data.options, data.signedIn),
     [data.listState, data.options, data.signedIn]
   );
-  const { added, addable } = printFilterModels({
+  const { added, addable, parts } = printFilterModels({
     filters: settings.filters,
     options: data.options,
     signedIn: data.signedIn,
-    listIds: listFilterIds(listParts),
+    listState: data.listState,
     onChange: (patch) => changeFilters({ ...settings.filters, ...patch }),
   });
 
@@ -316,25 +343,22 @@ export function IssuePrintOptions({
     () => buildPrintSplits(data.issues, settings, data.tagTypes, now),
     [data.issues, settings, data.tagTypes, now]
   );
-  const pages = React.useMemo(
-    () => previewPages(splits, settings),
-    [splits, settings]
-  );
+  const context: SheetContext = {
+    splits,
+    settings,
+    kicker: (split) => (split.title === null ? data.list.kind : data.list.name),
+    title: (split) => split.title ?? data.list.name,
+    filters: sheetFilterParts(listParts, parts),
+    idWidth: Math.max(4, ...data.issues.map((issue) => issue.id.length)),
+    now,
+  };
+  const { pages, measurer } = useMeasuredSheets(context);
   const shownPage = Math.min(page, pages.length - 1);
   const empty = data.issues.length === 0;
   const countLine = empty
     ? "No matching issues"
     : `${pluralIssues(data.issues.length)} · ${pages.length} ${pages.length === 1 ? "page" : "pages"}`;
 
-  const context: SheetContext = {
-    splits,
-    settings,
-    kicker: (split) => (split.title === null ? data.list.kind : data.list.name),
-    title: (split) => split.title ?? data.list.name,
-    filters: [...listParts, ...printFilterParts(added)],
-    idWidth: Math.max(4, ...data.issues.map((issue) => issue.id.length)),
-    now,
-  };
   const footer: SheetFooterText = {
     printed: `Printed ${formatDateTime(now)}`,
   };
@@ -343,13 +367,7 @@ export function IssuePrintOptions({
   // Reset returns to the person's print defaults, or PinPoint's (9.32).
   const resetTarget = saved ?? PRINT_DEFAULTS;
   const isReset = samePrintSettings(settings, resetTarget);
-  const reset = (): void => {
-    const sameFilters = samePrintSettings(
-      { ...settings, filters: resetTarget.filters },
-      settings
-    );
-    update(resetTarget, !sameFilters);
-  };
+  const reset = (): void => update(resetTarget);
   const save = (): void => {
     setSaveState("saving");
     setSaveError(null);
@@ -363,11 +381,12 @@ export function IssuePrintOptions({
       }
     });
   };
+  const unavailable = empty || pending;
   const print = (): void => {
-    if (!empty) window.print();
+    if (!unavailable) window.print();
   };
 
-  const panel = (
+  const panel = (phone: boolean): React.JSX.Element => (
     <PrintOptionsPanel
       settings={settings}
       onSettingsChange={changeSettings}
@@ -382,6 +401,7 @@ export function IssuePrintOptions({
         changeFilters(rest);
       }}
       tagTypes={data.tagTypes}
+      phone={phone}
     />
   );
   const defaultsControls = (compact: boolean): React.JSX.Element => (
@@ -404,9 +424,13 @@ export function IssuePrintOptions({
     <Button
       type="button"
       onClick={print}
-      aria-disabled={empty}
+      aria-disabled={unavailable}
       aria-describedby={`${countId}-${layout}`}
-      className={cn("h-11 md:h-9", empty && "opacity-50", className)}
+      className={cn(
+        "h-11 md:h-9",
+        unavailable && "cursor-not-allowed opacity-50 hover:bg-primary",
+        className
+      )}
     >
       <Printer className="size-4" aria-hidden="true" />
       Print
@@ -416,7 +440,11 @@ export function IssuePrintOptions({
     <p
       id={`${countId}-${layout}`}
       aria-live="polite"
-      className="text-sm font-semibold"
+      aria-busy={pending}
+      className={cn(
+        "text-sm font-semibold transition-opacity",
+        pending && "opacity-50"
+      )}
     >
       {countLine}
     </p>
@@ -425,15 +453,17 @@ export function IssuePrintOptions({
     const current = pages[shownPage];
     if (!current) return null;
     return (
-      <ScaledPage width={width}>
-        <PreviewSheet
-          context={context}
-          page={current}
-          pageNumber={shownPage + 1}
-          pageCount={pages.length}
-          footer={footer}
-        />
-      </ScaledPage>
+      <div className={cn("transition-opacity", pending && "opacity-50")}>
+        <ScaledPage width={width}>
+          <PreviewSheet
+            context={context}
+            page={current}
+            pageNumber={shownPage + 1}
+            pageCount={pages.length}
+            footer={footer}
+          />
+        </ScaledPage>
+      </div>
     );
   };
 
@@ -446,7 +476,7 @@ export function IssuePrintOptions({
         <aside className="flex w-80 shrink-0 flex-col border-r border-border bg-card">
           <div className="issue-print__options flex-1 overflow-y-scroll p-6">
             <h1 className="mb-4 text-lg font-bold">Print issues</h1>
-            {panel}
+            {panel(false)}
           </div>
           <div className="flex flex-col gap-2 border-t border-border p-6 pt-4">
             {count("desk")}
@@ -461,6 +491,7 @@ export function IssuePrintOptions({
         </aside>
         <section
           aria-label="Print preview"
+          aria-busy={pending}
           className="flex min-w-0 flex-1 flex-col items-center gap-3 overflow-y-auto bg-muted/40 px-6 pt-4 pb-8"
         >
           <Pager
@@ -502,7 +533,7 @@ export function IssuePrintOptions({
                 {printButton("phone", "flex-1")}
               </div>
             </div>
-            {panel}
+            {panel(true)}
             <div className="border-t border-border pt-4">
               {defaultsControls(false)}
             </div>
@@ -510,18 +541,25 @@ export function IssuePrintOptions({
         ) : (
           <section
             aria-label="Print preview"
+            aria-busy={pending}
             className="flex flex-col gap-3 p-4"
           >
-            <div className="flex items-center gap-2">
+            {/* Options and Print share the top row; the pager wraps below the
+                count when a small phone has no room beside it. */}
+            <div className="flex items-center justify-between gap-2">
               <Button
                 type="button"
                 variant="ghost"
                 className="-ml-3 h-11"
-                onClick={() => setPhoneView("options")}
+                onClick={closePreview}
               >
                 <ChevronLeft className="size-4" aria-hidden="true" />
                 Options
               </Button>
+              {printButton("phone")}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              {count("phone")}
               <div className="ml-auto">
                 <Pager
                   page={shownPage}
@@ -531,10 +569,6 @@ export function IssuePrintOptions({
                 />
               </div>
             </div>
-            <div className="flex items-center justify-between gap-3">
-              {count("phone")}
-              {printButton("phone")}
-            </div>
             <div ref={phoneRef} className="w-full">
               {preview(phoneWidth)}
             </div>
@@ -542,6 +576,7 @@ export function IssuePrintOptions({
         )}
       </div>
 
+      {measurer}
       <PrintFlow context={context} />
     </main>
   );

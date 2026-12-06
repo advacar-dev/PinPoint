@@ -199,14 +199,28 @@ export function samePrintSettings(a: PrintSettings, b: PrintSettings): boolean {
 }
 
 /**
- * A stable form of the settings: filters in the list's order with their
- * values sorted, so the same choices compare equal however they were made.
+ * Whether a print filter's value narrows nothing: no values chosen, a date
+ * range with neither end, or Watching off. Such a filter prints the same as
+ * no filter (issues-list 9.4).
+ */
+function narrowsNothing(
+  value: NonNullable<PrintFilters[PrintFilterKey]>
+): boolean {
+  if (typeof value === "boolean") return !value;
+  if (Array.isArray(value)) return value.length === 0;
+  return value.from === null && value.to === null;
+}
+
+/**
+ * A stable form of the settings: only the filters that narrow something, in
+ * the list's order with their values sorted, so the same effective choices
+ * compare equal however they were made (9.17, 9.32).
  */
 export function canonical(settings: PrintSettings): PrintSettings {
   const filters: PrintFilters = {};
   for (const key of PRINT_FILTER_KEYS) {
     const value = settings.filters[key];
-    if (value === undefined) continue;
+    if (value === undefined || narrowsNothing(value)) continue;
     Object.assign(filters, {
       [key]: Array.isArray(value) ? [...value].sort() : value,
     });

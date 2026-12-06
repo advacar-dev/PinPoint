@@ -1,7 +1,8 @@
 /* Print issues (issues-list §9). On screen: Print options and a preview of
  * Letter pages. On paper: only the sheets, black on white, with the
  * browser's own page breaks. The root layout's full-height, overflow-hidden
- * body is undone for print so nothing clips. Nothing prints under 9pt
+ * body and wrapper are undone for print so nothing clips, and its other
+ * children (toasts, the cookie notice) are hidden. Nothing prints under 9pt
  * (12px), per 9.21. */
 @page {
   size: letter;
@@ -91,8 +92,10 @@
   white-space: nowrap;
 }
 
-/* "Name: value" parts separated by a middle dot; a part never wraps. The
- * negative margin hides the dot that starts each wrapped line. */
+/* "Name: value" parts separated by a middle dot. A part moves to the next
+ * line whole when it fits there, and wraps within the page when it is wider
+ * than a line, such as many machines. The negative margin and clip hide the
+ * dot that starts each line. */
 .issue-sheet__parts {
   display: flex;
   flex-wrap: wrap;
@@ -104,12 +107,22 @@
 }
 
 .issue-sheet__parts > span {
+  position: relative;
+  min-width: 0;
+  /* The dot sits in this padding, so a part's wrapped lines line up with
+   * its first. */
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
+.issue-sheet__parts > span > b {
   white-space: nowrap;
 }
 
 .issue-sheet__parts > span::before {
   content: "·";
-  display: inline-block;
+  position: absolute;
+  left: 0;
   width: 20px;
   font-weight: 700;
   text-align: center;
@@ -203,14 +216,22 @@
   font-weight: 600;
 }
 
+/* The whole description, a line per paragraph or list item, clamped to
+ * three lines with an ellipsis, on screen and on paper (9.29). */
 .issue-sheet__desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.4;
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
-td.issue-sheet__desc {
+.issue-sheet__desc-cell > .issue-sheet__desc {
   margin-top: 0;
 }
 
@@ -236,6 +257,22 @@ td.issue-sheet__desc {
   font-weight: 600;
 }
 
+/* The preview's measuring copy (use-measured-sheets): laid out at a page's
+ * width, off screen, and as tall as its content. Fixed, so it never adds to
+ * a scroll area. */
+.issue-print__measure {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.issue-sheet--measure {
+  height: auto;
+  overflow: visible;
+}
+
 .issue-sheet__footer {
   display: flex;
   justify-content: space-between;
@@ -254,11 +291,29 @@ td.issue-sheet__desc {
     background: #ffffff !important;
   }
 
+  /* Only on this page: the root layout's body is a full-height flex
+   * column, and its wrapper around the page clips. Both flow instead, so
+   * every sheet prints. Its other children, the skip link, toasts, the
+   * cookie notice, and any open popover's portal, do not print. */
+  body:has(.issue-print) {
+    display: block !important;
+  }
+
+  body:has(.issue-print) > :has(.issue-print) {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body:has(.issue-print) > :not(:has(.issue-print)) {
+    display: none !important;
+  }
+
   .issue-print {
     height: auto;
   }
 
-  .issue-print__screen {
+  .issue-print__screen,
+  .issue-print__measure {
     display: none !important;
   }
 

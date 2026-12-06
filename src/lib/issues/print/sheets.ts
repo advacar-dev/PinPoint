@@ -6,6 +6,7 @@ import {
   STATUS_GROUPS,
 } from "~/lib/issues/status";
 import type { IssueStatus } from "~/lib/issues/status-values";
+import { ISSUE_VIEW_SORTS } from "~/lib/issues/view/config";
 import { ISSUE_STATUS_ORDER } from "~/lib/issues/view/state";
 import {
   getMachinePresenceLabel,
@@ -21,6 +22,8 @@ import {
   type IssueFrequency,
   type IssuePriority,
   type IssueSeverity,
+  type IssueViewSortDirection,
+  type IssueViewSortField,
 } from "~/lib/types";
 import type {
   PrintGroupField,
@@ -35,7 +38,7 @@ export interface PrintIssue {
   initials: string;
   number: number;
   title: string;
-  /** The description's first paragraph as plain text; may be empty. */
+  /** The whole description as plain text, a line per block; may be empty. */
   description: string;
   machine: string;
   status: IssueStatus;
@@ -178,8 +181,28 @@ interface FieldDef {
   directions: readonly [string, string];
 }
 
-const ALPHABETICAL = ["A–Z", "Z–A"] as const;
-const NEWEST = ["Newest first", "Oldest first"] as const;
+/**
+ * Direction's two choices in the list's own words (issues-list 5.1, 9.12),
+ * capitalized, with the field's default direction first.
+ */
+function listWords(
+  field: IssueViewSortField,
+  first: IssueViewSortDirection
+): readonly [string, string] {
+  const words = ISSUE_VIEW_SORTS[field].directionLabels;
+  const capital = (text: string): string =>
+    text.charAt(0).toUpperCase() + text.slice(1);
+  return [
+    capital(words[first]),
+    capital(words[first === "asc" ? "desc" : "asc"]),
+  ];
+}
+/** Names: A–Z, then Z–A. */
+const ALPHABETICAL = listWords("assignee", "asc");
+/** Dates: Newest, then Oldest. */
+const NEWEST = listWords("created", "desc");
+/** Ranked fields, in their own order (9.10) first: Highest, then Lowest. */
+const HIGHEST = listWords("severity", "desc");
 const lower = (text: string): string =>
   text.charAt(0).toLowerCase() + text.slice(1);
 const byInstant =
@@ -199,21 +222,21 @@ const FIELDS: Record<Exclude<PrintGroupField, "tag">, FieldDef> = {
     key: (issue) => issue.status,
     rank: STATUS_RANK,
     heading: statusLabel,
-    directions: ["Earliest stage first", "Latest stage first"],
+    directions: HIGHEST,
   },
   severity: {
     label: "Severity",
     key: (issue) => issue.severity,
     rank: SEVERITY_RANK,
     heading: severityLabel,
-    directions: ["Most severe first", "Least severe first"],
+    directions: HIGHEST,
   },
   priority: {
     label: "Priority",
     key: (issue) => issue.priority,
     rank: PRIORITY_RANK,
     heading: (key) => `${priorityLabel(key)} priority`,
-    directions: ["Highest first", "Lowest first"],
+    directions: HIGHEST,
   },
   created: {
     label: "Created",
@@ -243,7 +266,7 @@ const FIELDS: Record<Exclude<PrintGroupField, "tag">, FieldDef> = {
     rank: FREQUENCY_RANK,
     heading: (key) =>
       key === "not_specified" ? "Frequency not specified" : frequencyLabel(key),
-    directions: ["Most frequent first", "Least frequent first"],
+    directions: HIGHEST,
   },
   reporter: {
     label: "Reporter",
@@ -262,7 +285,7 @@ const FIELDS: Record<Exclude<PrintGroupField, "tag">, FieldDef> = {
     key: (issue) => issue.presence,
     rank: PRESENCE_RANK,
     heading: presenceLabel,
-    directions: ["On the Floor first", "Removed first"],
+    directions: HIGHEST,
   },
 };
 
@@ -435,43 +458,86 @@ export interface PreviewPage {
 }
 
 /**
- * The preview's pages (issues-list 9.19), filled by estimated heights in
- * CSS pixels on a Letter page. The real print uses the browser's own page
- * breaks, so this is a close preview rather than an exact one.
+ * The heights, in CSS pixels on a Letter page, that the preview's pages are
+ * filled by. Measured from the rendered sheets, or estimated before they are.
  */
-export function previewPages(
+export interface SheetHeights {
+  /** What a page's header and body share, above its footer. */
+  page: number;
+  /** A split's header, with the space between it and the body (9.22, 9.23). */
+  header: (split: number) => number;
+  /** A group's heading (9.30). */
+  heading: (heading: string) => number;
+  /** The space between two groups on one page. */
+  gap: number;
+  /** One issue's row. */
+  row: (issue: PrintIssue) => number;
+}
+
+/**
+ * The preview's pages (issues-list 9.19), filled by `heights`. Each split
+ * starts a page; a group continuing onto a page repeats its heading (9.30);
+ * a heading never ends a page without a row under it; and a row taller than
+ * a page still gets a page of its own.
+ */
+export function paginateSheets(
   splits: readonly PrintSplit[],
-  settings: Pick<PrintSettings, "description" | "notes">
+  heights: SheetHeights
 ): PreviewPage[] {
-  const rowHeight = settings.description ? (settings.notes ? 84 : 70) : 52;
-  const headingHeight = 48;
   const pages: PreviewPage[] = [];
   splits.forEach((split, splitIndex) => {
     let page: PreviewPage = { split: splitIndex, isStart: true, sections: [] };
-    let used = 0;
-    let budget = 790;
+    let used = heights.header(splitIndex);
     pages.push(page);
     for (const section of split.sections) {
       let part: PrintSection | null = null;
+      const opening =
+        section.heading === null ? 0 : heights.heading(section.heading);
       for (const issue of section.issues) {
-        const need =
-          rowHeight + (part === null && section.heading ? headingHeight : 0);
-        if (used + need > budget && used > 0) {
+        const row = heights.row(issue);
+        // A group's first row on a page brings its heading, and the gap
+        // after any group above it.
+        const lead =
+          part === null
+            ? opening + (page.sections.length > 0 ? heights.gap : 0)
+            : 0;
+        if (used + lead + row > heights.page && page.sections.length > 0) {
           page = { split: splitIndex, isStart: false, sections: [] };
           pages.push(page);
-          used = 0;
-          budget = 900;
+          used = opening + row;
           part = null;
+        } else {
+          used += lead + row;
         }
         if (part === null) {
           part = { heading: section.heading, issues: [] };
           page.sections.push(part);
-          if (section.heading) used += headingHeight;
         }
         part.issues.push(issue);
-        used += rowHeight;
       }
     }
   });
   return pages;
+}
+
+/** Heights estimated from the Include choices, before the sheets are measured. */
+export function estimatedSheetHeights(
+  settings: Pick<PrintSettings, "description" | "notes">
+): SheetHeights {
+  const row = settings.description ? (settings.notes ? 84 : 70) : 52;
+  return {
+    page: 940,
+    header: () => 110,
+    heading: () => 30,
+    gap: 18,
+    row: () => row,
+  };
+}
+
+/** The preview's pages by estimated heights (issues-list 9.19). */
+export function previewPages(
+  splits: readonly PrintSplit[],
+  settings: Pick<PrintSettings, "description" | "notes">
+): PreviewPage[] {
+  return paginateSheets(splits, estimatedSheetHeights(settings));
 }

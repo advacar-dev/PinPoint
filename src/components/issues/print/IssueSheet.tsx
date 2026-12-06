@@ -111,8 +111,10 @@ function IssueRow({
         ) : null}
       </td>
       {settings.description && !settings.notes ? (
-        <td className="issue-sheet__desc">
-          {describe ? issue.description : null}
+        <td className="issue-sheet__desc-cell">
+          {describe ? (
+            <div className="issue-sheet__desc">{issue.description}</div>
+          ) : null}
         </td>
       ) : null}
       {settings.notes ? (

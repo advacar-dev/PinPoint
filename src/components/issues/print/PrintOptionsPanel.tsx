@@ -1,8 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { Plus, X } from "lucide-react";
+import { AlertCircle, Plus, X } from "lucide-react";
 import { FilterPicker } from "~/components/list-view/FilterPicker";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+  DrawerTrigger,
+} from "~/components/ui/drawer";
 import {
   Popover,
   PopoverContent,
@@ -49,56 +56,126 @@ export interface PrintOptionsPanelProps {
   onAddFilter: (key: PrintFilterKey) => void;
   onRemoveFilter: (key: PrintFilterKey) => void;
   tagTypes: readonly PrintTagType[];
+  /** Phones open a print filter in a bottom sheet with 44px rows. */
+  phone: boolean;
 }
 
 function isFilterKey(id: string): id is PrintFilterKey {
   return id !== "q";
 }
 
-/** One print filter: its value opens the list's own control (9.5). */
+const ENTRY_TRIGGER_CLASS =
+  "flex min-h-11 min-w-0 flex-1 items-center rounded-md px-2.5 py-3 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-9 md:py-2";
+const SHEET_CLASS =
+  "bg-card data-[vaul-drawer-direction=bottom]:max-h-[92dvh] data-[vaul-drawer-direction=bottom]:rounded-t-2xl";
+
+/** A print filter's name and value; a long value wraps onto more lines. */
+function EntryFace({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}): React.JSX.Element {
+  return (
+    <span className="min-w-0 [overflow-wrap:anywhere]">
+      <span className="text-muted-foreground">{label}:</span> {value}
+    </span>
+  );
+}
+
+/**
+ * One print filter: its value opens the list's own control (9.5), as a
+ * popover on desktop and, on phones, the bottom sheet with 44px rows the
+ * list's own phone filters use (list-views 7.5, 7.9).
+ */
 function AddedFilter({
   filter,
+  phone,
   open,
   onOpenChange,
   onRemove,
 }: {
   filter: ListFilterModel;
+  phone: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onRemove: () => void;
 }): React.JSX.Element {
   const value = filterValueText(filter);
+  const face = <EntryFace label={filter.label} value={value} />;
   return (
-    <li className="flex min-h-11 items-center rounded-md border border-border bg-background text-sm md:min-h-9">
-      <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverTrigger
-          type="button"
-          aria-label={`${filter.label}: ${value}`}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-1 rounded-md px-2.5 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-9"
-        >
-          <span className="shrink-0 text-muted-foreground">
-            {filter.label}:
-          </span>
-          <span className="truncate">{value}</span>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          aria-label={`Filter by ${filter.label.toLowerCase()}`}
-          className="w-72 overflow-hidden p-0"
-        >
-          <div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-sm font-semibold">
-            {filter.label}
+    <li className="flex items-start rounded-md border border-border bg-background text-sm">
+      {phone ? (
+        <Drawer direction="bottom" open={open} onOpenChange={onOpenChange}>
+          <DrawerTrigger asChild>
             <button
               type="button"
-              onClick={() => resetFilter(filter)}
-              className="min-h-7 rounded-sm px-1 text-xs font-normal text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              aria-haspopup="dialog"
+              aria-label={`${filter.label}: ${value}`}
+              className={ENTRY_TRIGGER_CLASS}
             >
-              Reset
+              {face}
             </button>
-          </div>
-          <FilterPicker filter={filter} variant="popover" />
-        </PopoverContent>
-      </Popover>
+          </DrawerTrigger>
+          <DrawerContent className={SHEET_CLASS}>
+            <div className="flex shrink-0 items-center gap-1 border-b border-border p-1 pl-4">
+              <DrawerTitle className="flex-1 text-lg font-bold">
+                {filter.label}
+              </DrawerTitle>
+              <DrawerDescription className="sr-only">
+                Choose which issues print.
+              </DrawerDescription>
+              <button
+                type="button"
+                onClick={() => resetFilter(filter)}
+                className="min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                Reset
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-3">
+              <FilterPicker filter={filter} variant="sheet" />
+            </div>
+            <div className="shrink-0 border-t border-border px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
+              <button
+                type="button"
+                onClick={() => onOpenChange(false)}
+                className="min-h-11 w-full rounded-lg bg-primary text-base font-bold text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                Done
+              </button>
+            </div>
+          </DrawerContent>
+        </Drawer>
+      ) : (
+        <Popover open={open} onOpenChange={onOpenChange}>
+          <PopoverTrigger
+            type="button"
+            aria-label={`${filter.label}: ${value}`}
+            className={ENTRY_TRIGGER_CLASS}
+          >
+            {face}
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            aria-label={`Filter by ${filter.label.toLowerCase()}`}
+            className="w-72 overflow-hidden p-0"
+          >
+            <div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-sm font-semibold">
+              {filter.label}
+              <button
+                type="button"
+                onClick={() => resetFilter(filter)}
+                className="min-h-7 rounded-sm px-1 text-xs font-normal text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                Reset
+              </button>
+            </div>
+            <FilterPicker filter={filter} variant="popover" />
+          </PopoverContent>
+        </Popover>
+      )}
       <button
         type="button"
         aria-label={`Remove ${filter.label} filter`}
@@ -139,7 +216,7 @@ function TagTypeSelect({
           </option>
         ))}
       </select>
-      <p className="text-xs text-muted-foreground md:col-start-2">
+      <p className="mt-0 text-xs text-muted-foreground md:col-start-2">
         Only single-choice tag types.
       </p>
     </>
@@ -167,10 +244,14 @@ export function PrintOptionsPanel({
   onAddFilter,
   onRemoveFilter,
   tagTypes,
+  phone,
 }: PrintOptionsPanelProps): React.JSX.Element {
   const id = React.useId();
   const [openFilter, setOpenFilter] = React.useState<string | null>(null);
   const [addOpen, setAddOpen] = React.useState(false);
+  // Picking a filter opens its control, which takes focus; closing the menu
+  // any other way returns focus to Add filter.
+  const picked = React.useRef(false);
 
   const fields = (withId: boolean): PrintSortField[] =>
     (withId ? PRINT_SORT_FIELDS : PRINT_GROUP_FIELDS).filter(
@@ -186,7 +267,9 @@ export function PrintOptionsPanel({
         <h3 id={`${id}-list`} className="mt-1 text-sm font-semibold">
           From the list
         </h3>
-        <p className="text-xs text-muted-foreground">Edit these on the list.</p>
+        <p className="mt-0 text-xs text-muted-foreground">
+          Edit these on the list.
+        </p>
         {listParts.length > 0 ? (
           <ul
             aria-labelledby={`${id}-list`}
@@ -220,6 +303,7 @@ export function PrintOptionsPanel({
               <AddedFilter
                 key={filter.id}
                 filter={filter}
+                phone={phone}
                 open={openFilter === filter.id}
                 onOpenChange={(open) => setOpenFilter(open ? filter.id : null)}
                 onRemove={() => {
@@ -242,9 +326,16 @@ export function PrintOptionsPanel({
             </PopoverTrigger>
             <PopoverContent
               align="start"
+              collisionPadding={8}
               aria-label="Add filter"
-              className="w-64 p-1"
-              onCloseAutoFocus={(event) => event.preventDefault()}
+              // Fits the space beside the trigger and scrolls, so every
+              // filter is reachable on a small phone.
+              className="max-h-[min(24rem,var(--radix-popover-content-available-height))] w-64 overflow-y-auto p-1"
+              onCloseAutoFocus={(event) => {
+                if (!picked.current) return;
+                picked.current = false;
+                event.preventDefault();
+              }}
             >
               <ul className="flex flex-col">
                 {addable.map((filter) => (
@@ -253,6 +344,7 @@ export function PrintOptionsPanel({
                       type="button"
                       onClick={() => {
                         if (!isFilterKey(filter.id)) return;
+                        picked.current = true;
                         setAddOpen(false);
                         onAddFilter(filter.id);
                         setOpenFilter(filter.id);
@@ -465,7 +557,10 @@ export function PrintDefaultsControls({
     );
   const note =
     saveState === "error" && saveError ? (
-      <span className="text-destructive">{saveError}</span>
+      <span className="inline-flex items-start justify-center gap-1 text-destructive-text">
+        <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+        {saveError}
+      </span>
     ) : signedIn ? null : (
       <span id={`${id}-save-reason`} className="text-muted-foreground">
         Sign in to save defaults
