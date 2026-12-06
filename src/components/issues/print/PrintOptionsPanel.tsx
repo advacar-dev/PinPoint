@@ -33,6 +33,10 @@ const SELECT_CLASS =
 const LEGEND_CLASS =
   "mb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase";
 const NONE = "none";
+const ORDER_GRID_CLASS =
+  "flex flex-col gap-1 md:grid md:grid-cols-[6rem_minmax(0,1fr)] md:items-center md:gap-x-3 md:gap-y-2";
+const ORDER_LABEL_CLASS =
+  "mt-2 text-sm text-muted-foreground first:mt-1 md:mt-0 md:first:mt-0";
 
 export type SaveState = "idle" | "saving" | "error";
 
@@ -120,7 +124,7 @@ function TagTypeSelect({
 }): React.JSX.Element {
   return (
     <>
-      <label htmlFor={id} className="mt-2 text-sm text-muted-foreground">
+      <label htmlFor={id} className={ORDER_LABEL_CLASS}>
         Tag type
       </label>
       <select
@@ -135,7 +139,7 @@ function TagTypeSelect({
           </option>
         ))}
       </select>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground md:col-start-2">
         Only single-choice tag types.
       </p>
     </>
@@ -177,10 +181,6 @@ export function PrintOptionsPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-sm text-muted-foreground">
-        Includes the list&rsquo;s filters and your print defaults.
-      </p>
-
       <fieldset className="flex min-w-0 flex-col">
         <legend className={LEGEND_CLASS}>Filters</legend>
         <h3 id={`${id}-list`} className="mt-1 text-sm font-semibold">
@@ -269,130 +269,123 @@ export function PrintOptionsPanel({
         ) : null}
       </fieldset>
 
-      <fieldset className="flex min-w-0 flex-col gap-1">
+      <fieldset className="min-w-0">
         <legend className={LEGEND_CLASS}>Order</legend>
-        <label
-          htmlFor={`${id}-group`}
-          className="mt-1 text-sm text-muted-foreground"
-        >
-          Group by
-        </label>
-        <select
-          id={`${id}-group`}
-          value={settings.groupBy ?? NONE}
-          onChange={(event) => {
-            const groupBy = parseGroupField(event.target.value);
-            onSettingsChange({
-              groupBy,
-              groupTag:
-                groupBy === "tag" ? (settings.groupTag ?? firstTag) : null,
-            });
-          }}
-          className={SELECT_CLASS}
-        >
-          <option value={NONE}>None</option>
-          {fields(false).map((field) => (
-            <option key={field} value={field}>
-              {fieldLabel(field)}
-            </option>
-          ))}
-        </select>
-        {settings.groupBy === "tag" ? (
-          <TagTypeSelect
-            id={`${id}-group-tag`}
-            value={settings.groupTag}
-            tagTypes={tagTypes}
-            onChange={(groupTag) => onSettingsChange({ groupTag })}
-          />
-        ) : null}
+        {/* Desktop puts each label beside its menu, so the options fit
+            above the Print bar without scrolling. */}
+        <div className={ORDER_GRID_CLASS}>
+          <label htmlFor={`${id}-group`} className={ORDER_LABEL_CLASS}>
+            Group by
+          </label>
+          <select
+            id={`${id}-group`}
+            value={settings.groupBy ?? NONE}
+            onChange={(event) => {
+              const groupBy = parseGroupField(event.target.value);
+              onSettingsChange({
+                groupBy,
+                groupTag:
+                  groupBy === "tag" ? (settings.groupTag ?? firstTag) : null,
+              });
+            }}
+            className={SELECT_CLASS}
+          >
+            <option value={NONE}>None</option>
+            {fields(false).map((field) => (
+              <option key={field} value={field}>
+                {fieldLabel(field)}
+              </option>
+            ))}
+          </select>
+          {settings.groupBy === "tag" ? (
+            <TagTypeSelect
+              id={`${id}-group-tag`}
+              value={settings.groupTag}
+              tagTypes={tagTypes}
+              onChange={(groupTag) => onSettingsChange({ groupTag })}
+            />
+          ) : null}
 
-        <label
-          htmlFor={`${id}-sort`}
-          className="mt-2 text-sm text-muted-foreground"
-        >
-          Sort by
-        </label>
-        <select
-          id={`${id}-sort`}
-          value={settings.sortBy}
-          onChange={(event) => {
-            const sortBy = parseSortField(event.target.value);
-            if (sortBy === null) return;
-            onSettingsChange({
-              sortBy,
-              sortTag: sortBy === "tag" ? (settings.sortTag ?? firstTag) : null,
-              reverse: false,
-            });
-          }}
-          className={SELECT_CLASS}
-        >
-          {fields(true).map((field) => (
-            <option key={field} value={field}>
-              {fieldLabel(field)}
-            </option>
-          ))}
-        </select>
-        {settings.sortBy === "tag" ? (
-          <TagTypeSelect
-            id={`${id}-sort-tag`}
-            value={settings.sortTag}
-            tagTypes={tagTypes}
-            onChange={(sortTag) => onSettingsChange({ sortTag })}
-          />
-        ) : null}
+          <label htmlFor={`${id}-sort`} className={ORDER_LABEL_CLASS}>
+            Sort by
+          </label>
+          <select
+            id={`${id}-sort`}
+            value={settings.sortBy}
+            onChange={(event) => {
+              const sortBy = parseSortField(event.target.value);
+              if (sortBy === null) return;
+              onSettingsChange({
+                sortBy,
+                sortTag:
+                  sortBy === "tag" ? (settings.sortTag ?? firstTag) : null,
+                reverse: false,
+              });
+            }}
+            className={SELECT_CLASS}
+          >
+            {fields(true).map((field) => (
+              <option key={field} value={field}>
+                {fieldLabel(field)}
+              </option>
+            ))}
+          </select>
+          {settings.sortBy === "tag" ? (
+            <TagTypeSelect
+              id={`${id}-sort-tag`}
+              value={settings.sortTag}
+              tagTypes={tagTypes}
+              onChange={(sortTag) => onSettingsChange({ sortTag })}
+            />
+          ) : null}
 
-        <label
-          htmlFor={`${id}-dir`}
-          className="mt-2 text-sm text-muted-foreground"
-        >
-          Direction
-        </label>
-        <select
-          id={`${id}-dir`}
-          value={settings.reverse ? "reverse" : "forward"}
-          onChange={(event) =>
-            onSettingsChange({ reverse: event.target.value === "reverse" })
-          }
-          className={SELECT_CLASS}
-        >
-          <option value="forward">{forward}</option>
-          <option value="reverse">{backward}</option>
-        </select>
+          <label htmlFor={`${id}-dir`} className={ORDER_LABEL_CLASS}>
+            Direction
+          </label>
+          <select
+            id={`${id}-dir`}
+            value={settings.reverse ? "reverse" : "forward"}
+            onChange={(event) =>
+              onSettingsChange({ reverse: event.target.value === "reverse" })
+            }
+            className={SELECT_CLASS}
+          >
+            <option value="forward">{forward}</option>
+            <option value="reverse">{backward}</option>
+          </select>
 
-        <label
-          htmlFor={`${id}-split`}
-          className="mt-2 text-sm text-muted-foreground"
-        >
-          Split pages by
-        </label>
-        <select
-          id={`${id}-split`}
-          value={settings.splitBy ?? NONE}
-          onChange={(event) => {
-            const splitBy = parseGroupField(event.target.value);
-            onSettingsChange({
-              splitBy,
-              splitTag:
-                splitBy === "tag" ? (settings.splitTag ?? firstTag) : null,
-            });
-          }}
-          className={SELECT_CLASS}
-        >
-          <option value={NONE}>None</option>
-          {fields(false).map((field) => (
-            <option key={field} value={field}>
-              {fieldLabel(field)}
-            </option>
-          ))}
-        </select>
-        {settings.splitBy === "tag" ? (
-          <TagTypeSelect
-            id={`${id}-split-tag`}
-            value={settings.splitTag}
-            tagTypes={tagTypes}
-            onChange={(splitTag) => onSettingsChange({ splitTag })}
-          />
-        ) : null}
+          <label htmlFor={`${id}-split`} className={ORDER_LABEL_CLASS}>
+            Split pages by
+          </label>
+          <select
+            id={`${id}-split`}
+            value={settings.splitBy ?? NONE}
+            onChange={(event) => {
+              const splitBy = parseGroupField(event.target.value);
+              onSettingsChange({
+                splitBy,
+                splitTag:
+                  splitBy === "tag" ? (settings.splitTag ?? firstTag) : null,
+              });
+            }}
+            className={SELECT_CLASS}
+          >
+            <option value={NONE}>None</option>
+            {fields(false).map((field) => (
+              <option key={field} value={field}>
+                {fieldLabel(field)}
+              </option>
+            ))}
+          </select>
+          {settings.splitBy === "tag" ? (
+            <TagTypeSelect
+              id={`${id}-split-tag`}
+              value={settings.splitTag}
+              tagTypes={tagTypes}
+              onChange={(splitTag) => onSettingsChange({ splitTag })}
+            />
+          ) : null}
+        </div>
       </fieldset>
 
       <fieldset className="flex min-w-0 flex-col">
