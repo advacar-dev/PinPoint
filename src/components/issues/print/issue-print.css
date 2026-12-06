@@ -248,7 +248,7 @@
   border-bottom: 1px solid #000000;
   font-size: 12px;
   /* Grey so pencil writes over it (issues-list 9.21). */
-  color: #999999;
+  color: #767676;
 }
 
 .issue-sheet__empty {
