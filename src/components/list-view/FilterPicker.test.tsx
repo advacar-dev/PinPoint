@@ -56,6 +56,122 @@ describe("FilterPicker option groups (list-views §4.4)", () => {
   });
 });
 
+describe("FilterPicker collapsible group headings (collections-and-tags 12.2)", () => {
+  const tagFilter = (
+    overrides: Partial<ListOptionsFilterModel> = {}
+  ): ListOptionsFilterModel =>
+    optionsFilter({
+      id: "tag",
+      label: "Tag",
+      groupHeadings: "collapse",
+      searchPlaceholder: "Search tags",
+      options: [
+        {
+          value: "type:solid-state",
+          label: "Solid State",
+          group: "type",
+          groupLabel: "Type",
+        },
+        {
+          value: "front-room",
+          label: "Front room",
+          group: "room",
+          groupLabel: "Room",
+        },
+        {
+          value: "back-room",
+          label: "Back room",
+          group: "room",
+          groupLabel: "Room",
+        },
+      ],
+      ...overrides,
+    });
+
+  it("starts collapsed and opens a group from its heading without selecting it", async () => {
+    const filter = tagFilter();
+    render(<FilterPicker filter={filter} variant="popover" />);
+    const room = screen.getByRole("button", { name: "Room" });
+    expect(room).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+
+    await userEvent.click(room);
+    expect(room).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen
+        .getAllByRole("checkbox")
+        .map((box) => box.closest("label")?.textContent)
+    ).toEqual(["Front room", "Back room"]);
+    expect(filter.onChange).not.toHaveBeenCalled();
+  });
+
+  it("opens a group holding a selection and says how many are selected", () => {
+    render(
+      <FilterPicker
+        filter={tagFilter({ selected: ["front-room"] })}
+        variant="sheet"
+      />
+    );
+    expect(
+      screen.getByRole("button", { name: "Room, 1 selected" })
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Type" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+  });
+
+  it("opens a group that gains a selection while the picker is open", async () => {
+    const filter = tagFilter();
+    const { rerender } = render(
+      <FilterPicker filter={filter} variant="sheet" />
+    );
+    const type = screen.getByRole("button", { name: "Type" });
+    await userEvent.click(type);
+    await userEvent.click(type);
+    rerender(
+      <FilterPicker
+        filter={{ ...filter, selected: ["back-room"] }}
+        variant="sheet"
+      />
+    );
+    expect(
+      screen.getByRole("button", { name: "Room, 1 selected" })
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Type" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+  });
+
+  it("shows a search's matches in every group, collapsed or not", async () => {
+    render(<FilterPicker filter={tagFilter()} variant="sheet" />);
+    await userEvent.type(screen.getByRole("searchbox"), "front");
+    expect(
+      screen.getByRole("checkbox", { name: "Front room" })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("checkbox", { name: "Back room" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Type" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Room" })).toBeDisabled();
+  });
+
+  it("names an empty picker apart from a search with no matches", async () => {
+    render(
+      <FilterPicker
+        filter={tagFilter({ options: [], emptyLabel: "No tags" })}
+        variant="popover"
+      />
+    );
+    expect(screen.getByText("No tags")).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("searchbox"), "front");
+    expect(screen.getByText("No matches")).toBeInTheDocument();
+  });
+});
+
 describe("FilterPicker shortcuts that stand for several values", () => {
   it("adds every value and shows checked only when all are selected", async () => {
     const filter = optionsFilter({

@@ -13,6 +13,10 @@ import type {
 } from "./list-view";
 import type { IssueListSummary } from "./summary-widget";
 import type { MachinePresenceStatus } from "~/lib/machines/presence";
+import type {
+  CollectionFilterOption,
+  TagFilterOption,
+} from "~/lib/machine-groups/filter-values";
 
 /** Issue View sort fields (issues-list §5.1), as the `sort` parameter names them. */
 export const ISSUE_VIEW_SORT_FIELDS = [
@@ -54,6 +58,10 @@ export interface IssueViewState {
   frequency: IssueFrequency[];
   /** Machine owners. */
   owner: string[];
+  /** Machine tags: tag filter values (collections-and-tags §12). */
+  tag: string[];
+  /** Machine collections: Collection ids (collections-and-tags 12.4). */
+  collection: string[];
   reporter: string[];
   watching: boolean;
   sort: IssueViewSortField;
@@ -93,6 +101,10 @@ export interface IssueViewResult {
   machineOptions: IssueViewMachineOption[];
   /** People the Assignee, Machine owner, and Reporter filters offer. */
   people: IssueViewPersonOption[];
+  /** Every tag Machine tag offers, in the tag browse's order. */
+  tagOptions: TagFilterOption[];
+  /** The viewer's My Collections; empty for anonymous visitors (§4.9). */
+  collectionOptions: CollectionFilterOption[];
   /** The viewer's machines other than Removed ones, for My machines (§4.5). */
   myMachines: string[];
   /** Whether the viewer is signed in: Me, My machines, and Watching (§4.9). */

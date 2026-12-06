@@ -183,33 +183,35 @@ async function loadAutomaticTags(
 async function loadHandTags(
   tx: DbTransaction
 ): Promise<{ types: HandTagType[]; tags: HandTag[] }> {
-  const typeRows = await tx
-    .select({
-      id: tagTypes.id,
-      slug: tagTypes.slug,
-      name: tagTypes.name,
-      exclusive: tagTypes.exclusive,
-    })
-    .from(tagTypes);
-  const tagRows = await tx
-    .select({
-      id: tags.id,
-      typeId: tags.tagTypeId,
-      slug: tags.slug,
-      name: tags.name,
-    })
-    .from(tags);
-  const memberRows = await tx
-    .select({
-      tagId: machineTags.tagId,
-      id: machines.id,
-      initials: machines.initials,
-      name: machines.name,
-      presenceStatus: machines.presenceStatus,
-    })
-    .from(machineTags)
-    .innerJoin(machines, eq(machines.id, machineTags.machineId))
-    .orderBy(asc(machines.name));
+  const [typeRows, tagRows, memberRows] = await Promise.all([
+    tx
+      .select({
+        id: tagTypes.id,
+        slug: tagTypes.slug,
+        name: tagTypes.name,
+        exclusive: tagTypes.exclusive,
+      })
+      .from(tagTypes),
+    tx
+      .select({
+        id: tags.id,
+        typeId: tags.tagTypeId,
+        slug: tags.slug,
+        name: tags.name,
+      })
+      .from(tags),
+    tx
+      .select({
+        tagId: machineTags.tagId,
+        id: machines.id,
+        initials: machines.initials,
+        name: machines.name,
+        presenceStatus: machines.presenceStatus,
+      })
+      .from(machineTags)
+      .innerJoin(machines, eq(machines.id, machineTags.machineId))
+      .orderBy(asc(machines.name)),
+  ]);
 
   const membersByTag = new Map<string, CollectionMachine[]>();
   for (const { tagId, ...machine } of memberRows) {
@@ -241,8 +243,10 @@ async function loadHandTags(
 }
 
 async function loadTagGroups(tx: DbTransaction): Promise<TagGroup[]> {
-  const automatic = await loadAutomaticTags(tx);
-  const hand = await loadHandTags(tx);
+  const [automatic, hand] = await Promise.all([
+    loadAutomaticTags(tx),
+    loadHandTags(tx),
+  ]);
   return buildTagGroups(automatic, hand.types, hand.tags);
 }
 
@@ -305,6 +309,22 @@ export async function resolveTagSlugAlias(
     .from(tagSlugAliases)
     .where(eq(tagSlugAliases.slug, slug));
   return row?.tagId ?? null;
+}
+
+/**
+ * The tag each of `slugs` was merged into, by slug (spec 11.19), in one read;
+ * a slug that leads nowhere is absent.
+ */
+export async function resolveTagSlugAliases(
+  tx: DbTransaction,
+  slugs: readonly string[]
+): Promise<Map<string, string>> {
+  if (slugs.length === 0) return new Map();
+  const rows = await tx
+    .select({ slug: tagSlugAliases.slug, tagId: tagSlugAliases.tagId })
+    .from(tagSlugAliases)
+    .where(inArray(tagSlugAliases.slug, [...slugs]));
+  return new Map(rows.map((row) => [row.slug, row.tagId]));
 }
 
 /**
