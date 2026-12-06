@@ -1,0 +1,2 @@
+ALTER TABLE "machine_view_saved_views" DROP CONSTRAINT "machine_view_saved_views_host_check";--> statement-breakpoint
+ALTER TABLE "machine_view_saved_views" ADD CONSTRAINT "machine_view_saved_views_host_check" CHECK ("machine_view_saved_views"."host" IN ('machines', 'issues', 'users'));
