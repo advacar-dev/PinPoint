@@ -4,6 +4,14 @@ import {
   type ListFilterModel,
   type ListOption,
 } from "~/components/list-view/types";
+import {
+  buildCollectionFilter,
+  buildTagFilter,
+} from "~/components/machine-groups/machine-group-filters";
+import type {
+  CollectionFilterOption,
+  TagFilterOption,
+} from "~/lib/machine-groups/filter-values";
 import { formatCalendarDay } from "~/lib/dates";
 import {
   FREQUENCY_CONFIG,
@@ -86,9 +94,14 @@ interface IssueFiltersInput {
   defaults: IssueViewState;
   machineOptions: readonly IssueViewMachineOption[];
   people: readonly IssueViewPersonOption[];
+  tagOptions: readonly TagFilterOption[];
+  collectionOptions: readonly CollectionFilterOption[];
   /** The viewer's machines, for My machines (issues-list §4.5). */
   myMachines: readonly string[];
-  /** Me, My machines, and Watching appear only to signed-in people (§4.9). */
+  /**
+   * Me, My machines, Watching, and Machine collection appear only to
+   * signed-in people (§4.9).
+   */
   signedIn: boolean;
   onChange: (patch: IssueFilterPatch) => void;
 }
@@ -136,7 +149,8 @@ function rangeFilter({
  * Issue View's filters (issues-list §4). The Primary Filters, in order, are
  * Status, Severity, Priority, Machine, Assignee, and Machine presence
  * (§4.2); the Secondary Filters, under More, are Created, Updated,
- * Frequency, Machine owner, Reporter, and Watching (§4.3). Every change is
+ * Frequency, Machine owner, Machine tag, Machine collection, Reporter, and
+ * Watching (§4.3). Every change is
  * put in the canonical order URL parsing uses, so a selection reads the same
  * however it was made.
  */
@@ -145,6 +159,8 @@ export function buildIssueFilters({
   defaults,
   machineOptions,
   people,
+  tagOptions,
+  collectionOptions,
   myMachines,
   signedIn,
   onChange,
@@ -329,6 +345,24 @@ export function buildIssueFilters({
       onChange: (values) => onChange({ owner: canonicalPeopleValues(values) }),
       onReset: () => onChange({ owner: defaults.owner }),
     },
+    buildTagFilter({
+      label: "Machine tag",
+      options: tagOptions,
+      selected: state.tag,
+      preset: defaults.tag,
+      onChange: (tag) => onChange({ tag }),
+    }),
+    ...(signedIn
+      ? [
+          buildCollectionFilter({
+            label: "Machine collection",
+            options: collectionOptions,
+            selected: state.collection,
+            preset: defaults.collection,
+            onChange: (collection) => onChange({ collection }),
+          }),
+        ]
+      : []),
     {
       id: "reporter",
       label: "Reporter",
@@ -372,6 +406,8 @@ export function presetFilters(defaults: IssueViewState): IssueFilterPatch {
     updated: defaults.updated,
     frequency: defaults.frequency,
     owner: defaults.owner,
+    tag: defaults.tag,
+    collection: defaults.collection,
     reporter: defaults.reporter,
     watching: defaults.watching,
   };

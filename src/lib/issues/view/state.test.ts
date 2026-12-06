@@ -57,7 +57,7 @@ describe("Issue View URL state (issues-list §7)", () => {
 
   it("round-trips every parameter through its canonical form", () => {
     const query =
-      "q=gate&status=new%2Cfixed&severity=minor&priority=high&machine=AFM&assignee=unassigned&presence=on_loan&created=2026-01-01..2026-01-31&updated=..2026-02-01&frequency=constant&owner=me&reporter=11111111-1111-4111-8111-111111111111&watching=true&sort=assignee&dir=asc&page=3&pageSize=100";
+      "q=gate&status=new%2Cfixed&severity=minor&priority=high&machine=AFM&assignee=unassigned&presence=on_loan&created=2026-01-01..2026-01-31&updated=..2026-02-01&frequency=constant&owner=me&tag=front-room%2Ctype%3Asolid-state&collection=22222222-2222-4222-8222-222222222222&reporter=11111111-1111-4111-8111-111111111111&watching=true&sort=assignee&dir=asc&page=3&pageSize=100";
     expect(canonical(query)).toBe(query);
   });
 
@@ -94,6 +94,15 @@ describe("Issue View URL state (issues-list §7)", () => {
     expect(state.pageSize).toBe(25);
     expect(state.created).toEqual({ from: null, to: null });
     expect(state.watching).toBe(false);
+  });
+
+  it("reads Machine tag and Machine collection as canonical values (§7.1)", () => {
+    const state = parse(
+      "tag=type:solid-state,Front Room,front-room,manufacturer:&collection=22222222-2222-4222-8222-222222222222,not-an-id"
+    );
+    expect(state.tag).toEqual(["front-room", "type:solid-state"]);
+    expect(state.collection).toEqual(["22222222-2222-4222-8222-222222222222"]);
+    expect(hasIssueViewConfiguration(new URLSearchParams("tag=x"))).toBe(true);
   });
 
   it("gives a new sort field its preferred direction when `dir` is absent", () => {

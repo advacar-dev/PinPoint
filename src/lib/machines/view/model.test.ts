@@ -78,9 +78,9 @@ describe("applyMachineViewState", () => {
     const defaults = getMachineViewPreset("machines").defaultState;
 
     for (const q of ["medieval", "mm", "williams", "remake", "castle"]) {
-      expect(applyMachineViewState(rows, { ...defaults, q }).rows).toHaveLength(
-        1
-      );
+      expect(
+        applyMachineViewState(rows, { ...defaults, q }, null).rows
+      ).toHaveLength(1);
     }
   });
 
@@ -113,8 +113,19 @@ describe("applyMachineViewState", () => {
     };
 
     expect(
-      applyMachineViewState(rows, state).rows.map((row) => row.id)
+      applyMachineViewState(rows, state, null).rows.map((row) => row.id)
     ).toEqual(["machine-2"]);
+  });
+
+  it("keeps only the machines the Tag and Collection filters match", () => {
+    const rows = [candidate({ id: "tagged" }), candidate({ id: "untagged" })];
+    const state = getMachineViewPreset("collection").defaultState;
+
+    expect(
+      applyMachineViewState(rows, state, new Set(["tagged"])).rows.map(
+        (row) => row.id
+      )
+    ).toEqual(["tagged"]);
   });
 
   it("matches machines with an open issue of any selected severity", () => {
@@ -129,7 +140,7 @@ describe("applyMachineViewState", () => {
     };
 
     expect(
-      applyMachineViewState(rows, state).rows.map((row) => row.id)
+      applyMachineViewState(rows, state, null).rows.map((row) => row.id)
     ).toEqual(["major"]);
   });
 
@@ -146,7 +157,7 @@ describe("applyMachineViewState", () => {
       pageSize: 25 as const,
     };
 
-    const result = applyMachineViewState(rows, state);
+    const result = applyMachineViewState(rows, state, null);
     expect(result.page).toBe(1);
     expect(result.rows.map((row) => row.initials)).toEqual(["A", "B", "C"]);
   });
@@ -158,11 +169,15 @@ describe("applyMachineViewState", () => {
       candidate({ id: "3", initials: "B", title: "Beta", ownerName: "Sam" }),
     ];
 
-    const result = applyMachineViewState(rows, {
-      ...getMachineViewPreset("collection").defaultState,
-      sort: "owner",
-      dir: "asc",
-    });
+    const result = applyMachineViewState(
+      rows,
+      {
+        ...getMachineViewPreset("collection").defaultState,
+        sort: "owner",
+        dir: "asc",
+      },
+      null
+    );
 
     expect(result.rows.map((row) => row.initials)).toEqual(["A", "Z", "B"]);
   });
@@ -195,20 +210,28 @@ describe("applyMachineViewState", () => {
     const defaults = getMachineViewPreset("machines").defaultState;
 
     expect(
-      applyMachineViewState(rows, {
-        ...defaults,
-        presence: "all",
-        sort: "lastServiced",
-        dir: "desc",
-      }).rows.map((row) => row.id)
+      applyMachineViewState(
+        rows,
+        {
+          ...defaults,
+          presence: "all",
+          sort: "lastServiced",
+          dir: "desc",
+        },
+        null
+      ).rows.map((row) => row.id)
     ).toEqual(["recent", "old", "never", "never-z"]);
     expect(
-      applyMachineViewState(rows, {
-        ...defaults,
-        presence: "all",
-        sort: "lastServiced",
-        dir: "asc",
-      }).rows.map((row) => row.id)
+      applyMachineViewState(
+        rows,
+        {
+          ...defaults,
+          presence: "all",
+          sort: "lastServiced",
+          dir: "asc",
+        },
+        null
+      ).rows.map((row) => row.id)
     ).toEqual(["never", "never-z", "old", "recent"]);
   });
 });

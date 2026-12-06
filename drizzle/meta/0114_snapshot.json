@@ -1,5 +1,5 @@
 {
-  "id": "87a71aff-bafb-4dd1-93f1-ab2b2c92ff9e",
+  "id": "801294b0-66fa-45ad-870c-9851270bbf10",
   "prevId": "bbf39a76-7b31-4695-8f31-e4b1478f16c8",
   "version": "7",
   "dialect": "postgresql",
@@ -3996,7 +3996,7 @@
       "checkConstraints": {
         "machine_view_saved_views_host_check": {
           "name": "machine_view_saved_views_host_check",
-          "value": "\"machine_view_saved_views\".\"host\" IN ('machines', 'issues')"
+          "value": "\"machine_view_saved_views\".\"host\" IN ('machines', 'issues', 'users')"
         },
         "machine_view_saved_views_name_not_blank": {
           "name": "machine_view_saved_views_name_not_blank",
@@ -4818,12 +4818,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'detailed'"
-        },
-        "print_issue_defaults": {
-          "name": "print_issue_defaults",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "terms_accepted_at": {
           "name": "terms_accepted_at",
