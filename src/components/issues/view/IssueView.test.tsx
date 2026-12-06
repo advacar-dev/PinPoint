@@ -414,16 +414,12 @@ describe("IssueView", () => {
     ).toEqual(["Alex"]);
   });
 
-  it("offers Export only to signed-in viewers, since exporting requires sign-in", () => {
-    // With no Export, an anonymous visitor sees no page action.
+  it("offers Export to anonymous visitors too (issues-list §5.4)", () => {
     renderView({ result: result({ signedIn: false, myMachines: [] }) });
-    expect(
-      screen.queryByRole("button", { name: "Export" })
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "More" })
-    ).not.toBeInTheDocument();
-    expect(screen.queryByTestId("export-csv-button")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export" })).toHaveAttribute(
+      "data-testid",
+      "export-csv-button"
+    );
   });
 
   it("searches without a placeholder, named for the list it searches (list-views §4.2)", () => {

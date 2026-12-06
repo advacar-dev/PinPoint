@@ -220,21 +220,19 @@ export function MachineView({
   };
 
   // Export runs the list's own query on the server, within the Surface's
-  // scope. The action requires sign-in, so anonymous visitors are not
-  // offered it.
+  // scope, for everyone signed in or not (machine-views §3.15, §3.17).
   const exportQuery = serializeMachineViewState(
     { ...state, page: 1 },
     preset
   ).toString();
-  const { signedIn } = result;
   const pageExport = React.useMemo<PageExport | null>(() => {
-    if (!signedIn || exportScope === undefined) return null;
+    if (exportScope === undefined) return null;
     return {
       exportCsv: () =>
         exportMachinesAction({ query: exportQuery, scope: exportScope }),
       emptyMessage: "No machines to export.",
     };
-  }, [signedIn, exportQuery, exportScope]);
+  }, [exportQuery, exportScope]);
 
   const summary = (
     <MachineSummaryWidgets

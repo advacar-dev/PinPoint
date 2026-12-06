@@ -124,7 +124,7 @@ export function keepExisting<State extends IssueViewSavedState>(
  */
 export async function issueFiltersForExport(
   searchParams: ListSearchParams,
-  viewerId: string
+  viewerId: string | null
 ): Promise<IssueFilters> {
   const { state, machineGroup } = await validateIssueViewState(
     db,

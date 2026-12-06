@@ -1326,7 +1326,7 @@ describe("MachineView", () => {
       });
     });
 
-    it("hides Export from anonymous visitors", async () => {
+    it("offers Export to anonymous visitors too (machine-views §3.17)", async () => {
       renderView({
         result: result({ offersMe: false, signedIn: false }),
         title: "Machines",
@@ -1338,8 +1338,8 @@ describe("MachineView", () => {
         within(menu).getByRole("menuitem", { name: "Print settings sheets" })
       ).toBeInTheDocument();
       expect(
-        within(menu).queryByRole("menuitem", { name: "Export to CSV" })
-      ).not.toBeInTheDocument();
+        within(menu).getByRole("menuitem", { name: "Export to CSV" })
+      ).toBeInTheDocument();
     });
 
     it("offers no Export on a Surface without an export scope", async () => {

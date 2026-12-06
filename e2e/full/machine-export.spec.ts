@@ -1,7 +1,7 @@
 /**
  * E2E: Machine list CSV export (machine-views §3.15–§3.17).
  *
- * Column mapping, scope resolution, and anonymous Export absence live in
+ * Column mapping, scope resolution, and anonymous Export access live in
  * `src/test/integration/machine-export-action.test.ts`,
  * `src/test/integration/machines-page.test.tsx`, and
  * `src/components/machines/view/MachineView.test.tsx`; this spec proves

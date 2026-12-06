@@ -70,8 +70,7 @@ function serialize(
 
 /**
  * The Issues page's actions (issues-list 2.3): Export as its own button,
- * since it would be ⋯'s only entry (list-views §3.7). Anonymous visitors,
- * who cannot export, see none.
+ * since it would be ⋯'s only entry (list-views §3.7).
  */
 function IssuesPageActions(): React.JSX.Element {
   const exportEntry = usePageExportEntry();
@@ -189,21 +188,19 @@ export function IssueView({
   };
 
   // Export runs the list's own query on the server, within the Surface's
-  // scope. The action requires sign-in, so anonymous visitors are not
-  // offered it.
+  // scope, for everyone signed in or not (issues-list §5.4).
   const exportQuery = serializeIssueViewState({ ...state, page: 1 }).toString();
-  const { signedIn } = result;
-  const pageExport = React.useMemo<PageExport | null>(() => {
-    if (!signedIn) return null;
-    return {
+  const pageExport = React.useMemo<PageExport>(
+    () => ({
       exportCsv: () =>
         exportIssuesAction({
           query: exportQuery,
           ...(exportScope !== undefined && { scope: exportScope }),
         }),
       emptyMessage: "No issues to export.",
-    };
-  }, [signedIn, exportQuery, exportScope]);
+    }),
+    [exportQuery, exportScope]
+  );
 
   const summary = (
     <IssueSummaryWidgets
