@@ -418,20 +418,19 @@ describe("IssueView", () => {
     ).toEqual(["Alex"]);
   });
 
-  it("offers Export only to signed-in viewers, and Print issues to everyone (issues-list 9.1)", () => {
-    // Print issues is ⋯'s only entry, so it shows as its own button.
+  it("offers Export and Print issues in ⋯ to anonymous visitors too (issues-list §5.4, §9.1)", async () => {
+    const user = userEvent.setup();
     renderView({ result: result({ signedIn: false, myMachines: [] }) });
+    await user.click(screen.getByRole("button", { name: "More" }));
+    const menu = await screen.findByRole("menu");
     expect(
-      screen.queryByRole("button", { name: "Export" })
-    ).not.toBeInTheDocument();
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+    ).toEqual(["Export to CSV", "Print issues"]);
     expect(
-      screen.queryByRole("button", { name: "More" })
-    ).not.toBeInTheDocument();
-    expect(screen.queryByTestId("export-csv-button")).not.toBeInTheDocument();
-    expect(screen.getByTestId("print-issues-button")).toHaveAttribute(
-      "href",
-      "/issues/print"
-    );
+      within(menu).getByRole("menuitem", { name: "Print issues" })
+    ).toHaveAttribute("href", "/issues/print");
   });
 
   it("searches without a placeholder, named for the list it searches (list-views §4.2)", () => {

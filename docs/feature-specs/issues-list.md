@@ -67,7 +67,7 @@
 - **5.1** Sort options are Updated, Created, Issue ID, Severity, Priority, and Assignee, each in either direction. The default is Updated, newest first.
 - **5.2** Assignee sorts by the assignee's display name, unassigned last; ties fall back to Updated, newest first.
 - **5.3** Every sort is deterministic: ties end in issue ID order.
-- **5.4** Export downloads a CSV of every issue matching the current View Configuration across all pages, within the Surface's scope. It is offered only to signed-in people.
+- **5.4** Export downloads a CSV of every issue matching the current View Configuration across all pages, within the Surface's scope. It is offered to everyone, signed in or not.
 - **5.5** Display holds what list-views 5.6 names.
 
 ---
@@ -149,6 +149,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-06 | Export is offered to everyone, signed in or not (5.4). |
 | 2026-12-06 | §9 Printing: Print options and printed sheets for any issue list (9.1–9.32). |
 | 2026-11-23 | §5 and 5.5: View options is renamed Display (list-views 5.5, 5.6). |
 | 2026-11-21 | 2.3: Export, the page's only action, is its own button rather than ⋯'s only entry. |

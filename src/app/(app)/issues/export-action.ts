@@ -1,12 +1,10 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
-import { createClient } from "~/lib/supabase/server";
+import { and } from "drizzle-orm";
+import { createPublicAction, type PublicActionResult } from "~/lib/actions";
 import { siteDayOf } from "~/lib/time-zone";
 import { db } from "~/server/db";
-import { userProfiles } from "~/server/db/schema";
-import { serverActionError } from "~/lib/observability/report-error";
-import { type Result, ok, err } from "~/lib/result";
+import { ok, err } from "~/lib/result";
 import {
   buildWhereConditions,
   buildOrderBy,
@@ -27,9 +25,9 @@ import { formatIssueId } from "~/lib/issues/utils";
 import { exportIssuesSchema, type IssueExportScope } from "./export-schema";
 import { resolveExportScopeInitials } from "./export-scope";
 
-export type ExportIssuesResult = Result<
+export type ExportIssuesResult = PublicActionResult<
   { csv: string; fileName: string },
-  "UNAUTHORIZED" | "VALIDATION" | "NOT_FOUND" | "SERVER" | "EMPTY"
+  "NOT_FOUND" | "EMPTY"
 >;
 
 const CSV_HEADERS = [
@@ -53,38 +51,15 @@ function formatDate(date: Date | null): string {
   return siteDayOf(date);
 }
 
-/**
- * Exports every issue matching the list's View Configuration across all
- * pages, within the Surface's scope (issues-list §5.4): all issues on
- * `/issues`, one machine's issues from its page, or a Collection or Tag
- * tab's issues.
- */
-export async function exportIssuesAction(input: {
-  query?: string;
-  machineInitials?: string;
-  scope?: IssueExportScope;
-}): Promise<ExportIssuesResult> {
-  // 1. Auth
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return err("UNAUTHORIZED", "You must be signed in to export issues.");
-  }
-
-  // 2. Validate input
-  const inputValidation = exportIssuesSchema.safeParse(input);
-  if (!inputValidation.success) {
-    return err(
-      "VALIDATION",
-      inputValidation.error.issues[0]?.message ?? "Invalid input"
-    );
-  }
-  const { query, machineInitials, scope } = inputValidation.data;
-
-  try {
+const exportIssuesPublic = createPublicAction({
+  actionName: "exportIssues",
+  schema: exportIssuesSchema,
+  serverErrorMessage: "An error occurred while exporting issues.",
+  handler: async (
+    { query, machineInitials, scope },
+    { user, accessLevel }
+  ): Promise<ExportIssuesResult> => {
+    const viewerId = user?.id ?? null;
     let filters: IssueFilters;
     // A Collection or Tag Issues tab's machines (issues-list §2.2, §5.4),
     // which the server resolves itself; no filter can widen them.
@@ -98,11 +73,9 @@ export async function exportIssuesAction(input: {
       // so the export is the list across every page.
       filters = await issueFiltersForExport(
         new URLSearchParams(query ?? ""),
-        user.id
+        viewerId
       );
       if (scope) {
-        // The scope loaders run inside the try so a loader failure is
-        // reported and returned as SERVER rather than thrown to the client.
         const resolved = await resolveExportScopeInitials(scope);
         if (resolved === null) {
           return err("NOT_FOUND", "This list is not available.");
@@ -111,14 +84,8 @@ export async function exportIssuesAction(input: {
       }
     }
 
-    // Fetch user role for isAdmin check in buildWhereConditions
-    const userProfile = await db.query.userProfiles.findFirst({
-      where: eq(userProfiles.id, user.id),
-      columns: { role: true },
-    });
-    const isAdmin = userProfile?.role === "admin"; // permissions-audit-allow: SQL row-level filtering, not a request gate
+    const isAdmin = accessLevel === "admin"; // permissions-audit-allow: SQL row-level filtering, not a request gate
 
-    // 4. Query issues
     const where = buildWhereConditions(filters, db, {
       isAdmin,
       scope: scopeInitials,
@@ -140,7 +107,7 @@ export async function exportIssuesAction(input: {
       return err("EMPTY", "No issues match the current filters.");
     }
 
-    // 5. Build CSV rows. Mentions read as the mentioned person's current
+    // Build CSV rows. Mentions read as the mentioned person's current
     // name — one lookup for every exported description.
     const mentionNames = await loadMentionNames(
       issueRows.map((issue) => issue.description)
@@ -171,7 +138,6 @@ export async function exportIssuesAction(input: {
       ];
     });
 
-    // 6. Generate CSV
     const csv = generateCsv(CSV_HEADERS, rows);
     const dateStr = siteDayOf(new Date());
     const fileName = machineInitials
@@ -179,12 +145,19 @@ export async function exportIssuesAction(input: {
       : `pinpoint-issues-${dateStr}.csv`;
 
     return ok({ csv, fileName });
-  } catch (error) {
-    return serverActionError(
-      error,
-      "SERVER",
-      "An error occurred while exporting issues.",
-      { action: "exportIssues" }
-    );
-  }
+  },
+});
+
+/**
+ * Exports every issue matching the list's View Configuration across all
+ * pages, within the Surface's scope (issues-list §5.4): all issues on
+ * `/issues`, one machine's issues from its page, or a Collection or Tag
+ * tab's issues.
+ */
+export async function exportIssuesAction(input: {
+  query?: string;
+  machineInitials?: string;
+  scope?: IssueExportScope;
+}): Promise<ExportIssuesResult> {
+  return await exportIssuesPublic(input);
 }
