@@ -1,0 +1,329 @@
+/* Print stickers (coin-door-stickers §2–§4). On screen: the options and a
+ * preview of one Letter sheet. On paper: only the sheets, at their exact
+ * size, edge to edge, in full color (§3.5). Everything on a sheet is sized
+ * in inches, never scaled, so it prints at its real size; only the preview
+ * scales it, with a transform. The root layout's full-height,
+ * overflow-hidden body and wrapper are undone for print so nothing clips,
+ * and its other children (toasts, the cookie notice) are hidden. */
+
+/* A named page, so another print page's own @page rule, still loaded after
+ * a client navigation, never sets this one's margins. */
+@page sticker-sheet {
+  size: letter;
+  margin: 0;
+}
+
+.sticker-print {
+  height: 100%;
+}
+
+.sticker-print__options::-webkit-scrollbar {
+  width: 8px;
+}
+
+.sticker-print__options::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--color-muted-foreground);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .sticker-print__options {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-muted-foreground) transparent;
+  }
+}
+
+.sticker-print__flow {
+  display: none;
+}
+
+.sticker-print__scaled {
+  flex-shrink: 0;
+  overflow: hidden;
+  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.55);
+}
+
+/* The sheet is paper: fixed colors, not theme tokens. 100% is 8.5 × 11 in,
+ * nothing closer than 0.35 in to an edge (§3.3). */
+.sticker-sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 8.5in;
+  height: 11in;
+  overflow: hidden;
+  background: #ffffff;
+  color: #111111;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+/* Two across and five down on one dark block: 0.1 in around and between
+ * the stickers, so a cut that misses the edge stays dark (§3.2). */
+.sticker-sheet__block {
+  position: absolute;
+  top: 0.4in;
+  left: 0.35in;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(2, 3.75in);
+  grid-template-rows: repeat(5, 1.875in);
+  gap: 0.1in;
+  width: 7.8in;
+  height: 9.975in;
+  padding: 0.1in;
+  background: #0f0f11;
+}
+
+/* The caption and the calibration bar sit 0.38 in above the bottom edge
+ * (§3.4). */
+.sticker-sheet__caption,
+.sticker-sheet__scale {
+  position: absolute;
+  top: 10.52in;
+  font-size: 0.09in;
+  line-height: 0.1in;
+}
+
+.sticker-sheet__caption {
+  left: 0.35in;
+  margin: 0;
+}
+
+.sticker-sheet__scale {
+  left: 5.75in;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.06in;
+}
+
+.sticker-sheet__bar {
+  position: relative;
+  display: block;
+  width: 2in;
+  height: 0.08in;
+  border-bottom: 0.01in solid #111111;
+}
+
+.sticker-sheet__tick {
+  position: absolute;
+  bottom: 0;
+  width: 0.01in;
+  height: 0.08in;
+  background: #111111;
+}
+
+.sticker-sheet__tick--start {
+  left: 0;
+}
+
+.sticker-sheet__tick--mid {
+  left: 1in;
+  height: 0.05in;
+}
+
+.sticker-sheet__tick--end {
+  right: 0;
+}
+
+/* One sticker, 3.75 × 1.875 in (§2.1). Its face is drawn on a 500-unit
+ * grid, the design's, where one unit is 0.0075 in. */
+.sticker {
+  --u: 0.0075in;
+  position: relative;
+  width: 3.75in;
+  height: 1.875in;
+}
+
+.sticker__face {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  padding: calc(13 * var(--u)) calc(20 * var(--u)) calc(13 * var(--u))
+    calc(13 * var(--u));
+  border-radius: calc(22 * var(--u));
+  background: #0f0f11;
+  color: #f8fafc;
+  font-family: var(--apron-font-body), "Helvetica Neue", sans-serif;
+}
+
+/* The green outline just inside the edge. A border, not a shadow, so it
+ * prints in every browser. */
+.sticker__outline {
+  position: absolute;
+  inset: calc(6 * var(--u));
+  border: calc(3 * var(--u)) solid #4ade80;
+  border-radius: calc(16 * var(--u));
+  pointer-events: none;
+}
+
+/* The line to cut along (§3.2). */
+.sticker__trim {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 0.007in solid #3f3f46;
+  border-radius: 0.165in;
+  pointer-events: none;
+}
+
+.sticker__qr {
+  position: relative;
+  flex: none;
+  width: calc(224 * var(--u));
+  height: calc(224 * var(--u));
+  overflow: hidden;
+  border-radius: calc(12 * var(--u));
+  background: #ffffff;
+}
+
+.sticker__qr > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The APC logo, centered on the code's white knockout (§2.2). */
+.sticker__logo {
+  position: absolute;
+  top: calc(87.2 * var(--u));
+  left: calc(78.6 * var(--u));
+  width: calc(66.7 * var(--u));
+  height: calc(49.7 * var(--u));
+}
+
+.sticker__info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  height: calc(206 * var(--u));
+}
+
+.sticker__brand {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+}
+
+.sticker__brand > img {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+
+.sticker__brand > span {
+  font-family: var(--apron-font-display), "Arial Narrow", sans-serif;
+  font-size: calc(25 * var(--u));
+  font-weight: 800;
+  line-height: 1;
+}
+
+.sticker__rows {
+  display: flex;
+  flex-direction: column;
+  gap: calc(7 * var(--u));
+  white-space: nowrap;
+}
+
+.sticker__row {
+  display: flex;
+  align-items: center;
+  gap: calc(9 * var(--u));
+  font-size: calc(21 * var(--u));
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.sticker__icon {
+  flex: none;
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  color: #4ade80;
+}
+
+.sticker__meta {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+  color: #a1a1aa;
+  font-family: var(--apron-font-display), "Arial Narrow", sans-serif;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* The machine's name: two lines at most, then "…" (§2.6). */
+.sticker__name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: calc(15 * var(--u));
+  line-height: 1.07;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: normal;
+}
+
+.sticker__owner {
+  overflow: hidden;
+  font-size: calc(14 * var(--u));
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  /* Only on this page: the root layout's body is a full-height flex
+   * column, and its wrapper around the page clips. Both flow instead, so
+   * every sheet prints. Its other children, the skip link, toasts, the
+   * cookie notice, and any open popover's portal, do not print. */
+  body:has(.sticker-print) {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body:has(.sticker-print) > :has(.sticker-print) {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body:has(.sticker-print) > :not(:has(.sticker-print)) {
+    display: none !important;
+  }
+
+  .sticker-print {
+    height: auto;
+  }
+
+  .sticker-print__screen {
+    display: none !important;
+  }
+
+  .sticker-print__flow {
+    display: block;
+  }
+
+  /* One sheet a page. A hair under the page's height, so rounding never
+   * spills a blank page; nothing is drawn that low. */
+  .sticker-sheet--flow {
+    page: sticker-sheet;
+    height: 10.98in;
+    break-after: page;
+  }
+
+  .sticker-sheet--flow:last-child {
+    break-after: auto;
+  }
+}

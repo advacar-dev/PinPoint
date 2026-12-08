@@ -62,9 +62,9 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence | Resolution |
-| :---------- | :--------- | :--------- |
-| §1–§4       | Not built. | PP-e0ra    |
+| Requirement | Divergence                                    | Resolution |
+| :---------- | :-------------------------------------------- | :--------- |
+| §4.15–§4.17 | No saved sticker print defaults or reset yet. | PP-e0ra    |
 
 ---
 

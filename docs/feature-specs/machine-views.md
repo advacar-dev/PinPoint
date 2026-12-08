@@ -129,9 +129,7 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence                                | Resolution |
-| :---------- | :---------------------------------------- | :--------- |
-| §6.7        | `/m`'s ⋯ has no Print stickers entry yet. | PP-e0ra    |
+_None — the current implementation matches this spec._
 
 ---
 
