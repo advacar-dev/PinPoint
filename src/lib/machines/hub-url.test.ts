@@ -7,4 +7,10 @@ describe("buildMachineHubUrl", () => {
       "https://pinpoint.dev/m/AFM/hub?source=apron"
     );
   });
+
+  it("carries no source when none is given (coin-door-stickers §2.3)", () => {
+    expect(buildMachineHubUrl("https://pinpoint.dev", "AFM", null)).toBe(
+      "https://pinpoint.dev/m/AFM/hub"
+    );
+  });
 });

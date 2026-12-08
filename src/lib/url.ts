@@ -2,6 +2,14 @@ import { log } from "~/lib/logger";
 import { isProductionRuntime } from "~/lib/runtime-env";
 
 /**
+ * The production deployment's address, for what must reach the live site
+ * from any deployment: a coin door sticker printed from a preview or a local
+ * build still scans to production (coin-door-stickers §2.3).
+ */
+export const PRODUCTION_SITE_URL =
+  "https://pinpoint.austinpinballcollective.org";
+
+/**
  * Retrieves the canonical site URL.
  *
  * Priority:
