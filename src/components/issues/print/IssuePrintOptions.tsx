@@ -3,7 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
+import { ChevronLeft, Printer } from "lucide-react";
+import { PreviewPager } from "~/components/print/PreviewPager";
+import { useContentSize } from "~/components/print/use-content-size";
 import { Button } from "~/components/ui/button";
 import { savePrintIssueDefaultsAction } from "~/app/(print)/issues/print/actions";
 import { formatDateTime } from "~/lib/dates";
@@ -183,74 +185,6 @@ function ScaledPage({
 }
 
 /**
- * Watches an element's content width, for scaling the preview. A callback
- * ref, so it follows an element that mounts later, such as the phone preview.
- */
-function useContentWidth(): [
-  (element: HTMLElement | null) => void,
-  number | null,
-] {
-  const [element, setElement] = React.useState<HTMLElement | null>(null);
-  const [width, setWidth] = React.useState<number | null>(null);
-  React.useEffect(() => {
-    if (!element) return undefined;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return [setElement, width];
-}
-
-function Pager({
-  page,
-  pageCount,
-  onPage,
-  compact,
-}: {
-  page: number;
-  pageCount: number;
-  onPage: (page: number) => void;
-  compact: boolean;
-}): React.JSX.Element {
-  return (
-    <nav aria-label="Preview pages" className="flex items-center gap-1">
-      <Button
-        type="button"
-        variant="ghost"
-        size={compact ? "icon" : "sm"}
-        className={compact ? "size-11" : undefined}
-        aria-label={compact ? "Previous page" : undefined}
-        disabled={page === 0}
-        onClick={() => onPage(page - 1)}
-      >
-        <ChevronLeft className="size-4" aria-hidden="true" />
-        {compact ? null : "Previous"}
-      </Button>
-      <span
-        aria-live="polite"
-        className="min-w-24 text-center text-sm font-semibold whitespace-nowrap"
-      >
-        Page {page + 1} of {pageCount}
-      </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size={compact ? "icon" : "sm"}
-        className={compact ? "size-11" : undefined}
-        aria-label={compact ? "Next page" : undefined}
-        disabled={page >= pageCount - 1}
-        onClick={() => onPage(page + 1)}
-      >
-        {compact ? null : "Next"}
-        <ChevronRight className="size-4" aria-hidden="true" />
-      </Button>
-    </nav>
-  );
-}
-
-/**
  * Print options (issues-list §9): the panel, a preview of the pages, and the
  * pages themselves for the browser's print dialog. Every change is kept in
  * the address, so a reload or a shared link opens the same choices.
@@ -273,8 +207,8 @@ export function IssuePrintOptions({
   // A print-filter change reloads the issues; until it lands, the preview
   // and the count are stale and Print waits (issues-list 9.18).
   const [pending, startTransition] = React.useTransition();
-  const [deskRef, deskWidth] = useContentWidth();
-  const [phoneRef, phoneWidth] = useContentWidth();
+  const [deskRef, deskSize] = useContentSize();
+  const [phoneRef, phoneSize] = useContentSize();
 
   const now = React.useMemo(() => new Date(data.now), [data.now]);
   const listHref = `${data.list.path}${data.listQuery ? `?${data.listQuery}` : ""}`;
@@ -479,7 +413,7 @@ export function IssuePrintOptions({
 
       {/* Desktop: the panel beside the preview. */}
       <div className="issue-print__screen hidden h-full md:flex">
-        <aside className="flex w-80 shrink-0 flex-col border-r border-border bg-card">
+        <aside className="flex w-100 shrink-0 flex-col border-r border-border bg-card">
           <div className="issue-print__options flex-1 overflow-y-scroll p-6">
             <h1 className="mb-4 text-lg font-bold">Print issues</h1>
             {panel(false)}
@@ -500,14 +434,15 @@ export function IssuePrintOptions({
           aria-busy={pending}
           className="flex min-w-0 flex-1 flex-col items-center gap-3 overflow-y-auto bg-muted/40 px-6 pt-4 pb-8"
         >
-          <Pager
-            page={shownPage}
-            pageCount={pages.length}
-            onPage={setPage}
+          <PreviewPager
+            noun="page"
+            index={shownPage}
+            count={pages.length}
+            onIndex={setPage}
             compact={false}
           />
           <div ref={deskRef} className="flex w-full justify-center">
-            {preview(deskWidth)}
+            {preview(deskSize?.width ?? null)}
           </div>
         </section>
       </div>
@@ -567,16 +502,17 @@ export function IssuePrintOptions({
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               {count("phone")}
               <div className="ml-auto">
-                <Pager
-                  page={shownPage}
-                  pageCount={pages.length}
-                  onPage={setPage}
+                <PreviewPager
+                  noun="page"
+                  index={shownPage}
+                  count={pages.length}
+                  onIndex={setPage}
                   compact
                 />
               </div>
             </div>
             <div ref={phoneRef} className="w-full">
-              {preview(phoneWidth)}
+              {preview(phoneSize?.width ?? null)}
             </div>
           </section>
         )}
