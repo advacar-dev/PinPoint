@@ -66,7 +66,7 @@ bash scripts/bazzite-runner/ci-runner.sh deploy        # copy this directory to 
 bash scripts/bazzite-runner/ci-runner.sh image         # rebuild the VM image
 ```
 
-`off` withdraws both leases at once, so new runs go to GitHub immediately; draining only finishes what is already on Bazzite (up to 20 minutes). Rebuild the image when Playwright moves or every few weeks: just-in-time runners cannot update themselves, and GitHub stops sending jobs to runner releases that are too old.
+`off` withdraws both leases at once, so new runs go to GitHub immediately; draining only finishes what is already on Bazzite (up to 20 minutes). Rebuild the image when Playwright or the Supabase CLI moves, or every few weeks: just-in-time runners cannot update themselves, and GitHub stops sending jobs to runner releases that are too old. The image holds the Docker images that the pinned Supabase CLI starts, so Setup Supabase downloads nothing; after a CLI bump, jobs download the new images until the next rebuild.
 
 ## Files
 

@@ -80,8 +80,9 @@ case "${1:-status}" in
   image)
     here="$(cd "$(dirname "$0")" && pwd)"
     playwright=$(sed -n 's/.*@playwright\/test@\([0-9][0-9.]*\)).*/\1/p' "$here/../../pnpm-lock.yaml" | head -1)
-    # shellcheck disable=SC2029 # the version is read here, on the Mac, on purpose
-    ssh "$host" "bash ~/gh-runner/host/build-golden.sh $playwright"
+    supabase=$(sed -n 's/^supabase = "\([0-9][0-9.]*\)"$/\1/p' "$here/../../mise.toml")
+    # shellcheck disable=SC2029 # the versions are read here, on the Mac, on purpose
+    ssh "$host" "bash ~/gh-runner/host/build-golden.sh $playwright $supabase"
     ;;
   vmlogs)
     if [ -z "${2:-}" ]; then

@@ -54,7 +54,24 @@ runcmd:
   # GitHub-hosted runs' cache instead of installing Node and pnpm every job.
   - [sudo, -u, runner, bash, -c, "printf 'ImageOS=ubuntu26\\nLANG=C.UTF-8\\n' > /home/runner/actions-runner/.env"]
   - [bash, -c, "npx -y playwright@@PLAYWRIGHT_VERSION@ install-deps chromium"]
+  # Download the Docker images CI's Setup Supabase starts, so each job finds
+  # them here instead of pulling about 10 images over the network. Start and
+  # stop a throwaway project with CI's CLI version and CI's exclude list
+  # (.github/actions/setup-supabase); the CLI itself is not kept, since CI
+  # installs its own through mise.
+  - - bash
+    - -c
+    - >-
+      set -e; mkdir -p /root/sb && cd /root/sb &&
+      curl -fsSLO https://github.com/supabase/cli/releases/download/v@SUPABASE_VERSION@/supabase_@SUPABASE_VERSION@_linux_amd64.tar.gz &&
+      curl -fsSL https://github.com/supabase/cli/releases/download/v@SUPABASE_VERSION@/checksums.txt
+      | grep ' supabase_@SUPABASE_VERSION@_linux_amd64.tar.gz$' | sha256sum -c - &&
+      tar xzf supabase_@SUPABASE_VERSION@_linux_amd64.tar.gz supabase &&
+      ./supabase init &&
+      ./supabase start -x studio,realtime,storage-api,edge-runtime,logflare,vector,imgproxy,supavisor,postgres-meta &&
+      ./supabase stop --no-backup &&
+      cd / && rm -rf /root/sb
   - [bash, -c, "apt-get clean && rm -rf /var/lib/apt/lists/*"]
-  - [bash, -c, "docker --version && gh --version | head -1 && node --version && psql --version && echo GOLDEN-$((40+2))-OK > /dev/ttyS0"]
+  - [bash, -c, "docker --version && gh --version | head -1 && node --version && psql --version && docker images --format '{{.Repository}}:{{.Tag}}' 'public.ecr.aws/supabase/*' && test -n \"$(docker images -q public.ecr.aws/supabase/postgres)\" && echo GOLDEN-$((40+2))-OK > /dev/ttyS0"]
   - [cloud-init, clean, --logs, --machine-id]
   - [poweroff]
