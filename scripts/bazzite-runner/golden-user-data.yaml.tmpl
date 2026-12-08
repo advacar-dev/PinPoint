@@ -62,14 +62,14 @@ runcmd:
   - - bash
     - -c
     - >-
-      set -e; mkdir -p /root/sb && cd /root/sb &&
+      set -e; mkdir -p /root/sb/cli /root/sb/project && cd /root/sb/cli &&
       curl -fsSLO https://github.com/supabase/cli/releases/download/v@SUPABASE_VERSION@/supabase_@SUPABASE_VERSION@_linux_amd64.tar.gz &&
       curl -fsSL https://github.com/supabase/cli/releases/download/v@SUPABASE_VERSION@/checksums.txt
       | grep ' supabase_@SUPABASE_VERSION@_linux_amd64.tar.gz$' | sha256sum -c - &&
       tar xzf supabase_@SUPABASE_VERSION@_linux_amd64.tar.gz supabase &&
-      ./supabase init &&
-      ./supabase start -x studio,realtime,storage-api,edge-runtime,logflare,vector,imgproxy,supavisor,postgres-meta &&
-      ./supabase stop --no-backup &&
+      cd /root/sb/project && /root/sb/cli/supabase init &&
+      /root/sb/cli/supabase start -x studio,realtime,storage-api,edge-runtime,logflare,vector,imgproxy,supavisor,postgres-meta &&
+      /root/sb/cli/supabase stop --no-backup &&
       cd / && rm -rf /root/sb
   - [bash, -c, "apt-get clean && rm -rf /var/lib/apt/lists/*"]
   - [bash, -c, "docker --version && gh --version | head -1 && node --version && psql --version && docker images --format '{{.Repository}}:{{.Tag}}' 'public.ecr.aws/supabase/*' && test -n \"$(docker images -q public.ecr.aws/supabase/postgres)\" && echo GOLDEN-$((40+2))-OK > /dev/ttyS0"]
