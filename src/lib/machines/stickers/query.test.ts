@@ -22,7 +22,7 @@ describe("parseStickerQuery (coin-door-stickers §4)", () => {
   it("keeps the page's own choices out of the list's query", () => {
     const query = parseStickerQuery(
       new URLSearchParams(
-        "presence=all&from=status%3Dunplayable&skip=GZ,bad,GZ&add=MM,AFM&spares=off&ownerLine=off"
+        "presence=all&from=status%3Dunplayable&skip=GZ,bad,GZ&add=MM,AFM&spares=off&ownerLine=off&noOwner=GZ&noOwnerAdd=MM"
       )
     );
     expect(query.listQuery).toBe("presence=all");
@@ -32,6 +32,8 @@ describe("parseStickerQuery (coin-door-stickers §4)", () => {
     expect(query.added).toEqual(["MM", "AFM"]);
     expect(query.spares).toBe(false);
     expect(query.showOwner).toBe(false);
+    expect(query.noOwnerFrom).toEqual(["GZ"]);
+    expect(query.noOwnerAdded).toEqual(["MM"]);
   });
 
   it("turns both Options on by default (§4.11)", () => {
@@ -40,6 +42,8 @@ describe("parseStickerQuery (coin-door-stickers §4)", () => {
     expect(query.showOwner).toBe(true);
     expect(query.unchecked).toEqual([]);
     expect(query.added).toEqual([]);
+    expect(query.noOwnerFrom).toEqual([]);
+    expect(query.noOwnerAdded).toEqual([]);
   });
 
   it("round-trips the page's choices after the list's query", () => {
@@ -50,9 +54,11 @@ describe("parseStickerQuery (coin-door-stickers §4)", () => {
       added: ["MM", "TMNT"],
       spares: false,
       showOwner: true,
+      noOwnerFrom: ["GZ"],
+      noOwnerAdded: ["MM"],
     });
     expect(href).toBe(
-      "q=god&from=presence%3Dall%26q%3Dgod&skip=GZ&add=MM%2CTMNT&spares=off"
+      "q=god&from=presence%3Dall%26q%3Dgod&skip=GZ&add=MM%2CTMNT&spares=off&noOwner=GZ&noOwnerAdd=MM"
     );
     const query = parseStickerQuery(new URLSearchParams(href));
     expect(query.listQuery).toBe("q=god");
@@ -61,6 +67,8 @@ describe("parseStickerQuery (coin-door-stickers §4)", () => {
     expect(query.added).toEqual(["MM", "TMNT"]);
     expect(query.spares).toBe(false);
     expect(query.showOwner).toBe(true);
+    expect(query.noOwnerFrom).toEqual(["GZ"]);
+    expect(query.noOwnerAdded).toEqual(["MM"]);
   });
 });
 

@@ -77,14 +77,14 @@ const ROWS = [
 /** One machine's sticker (coin-door-stickers §2). */
 export function StickerFace({
   machine,
+  ownerLine,
   siteUrl,
-  showOwner,
 }: {
   machine: StickerMachine;
+  /** The owner line to print, or null for none (§2.7). */
+  ownerLine: string | null;
   siteUrl: string;
-  showOwner: boolean;
 }): React.JSX.Element {
-  const owner = showOwner ? machine.ownerName : null;
   return (
     <div className="sticker">
       <div className="sticker__face">
@@ -110,8 +110,8 @@ export function StickerFace({
           </div>
           <div className="sticker__meta">
             <div className="sticker__name">{machine.name}</div>
-            {owner === null ? null : (
-              <div className="sticker__owner">On loan from {owner}</div>
+            {ownerLine === null ? null : (
+              <div className="sticker__owner">{ownerLine}</div>
             )}
           </div>
         </div>
@@ -128,7 +128,6 @@ export interface StickerSheetProps {
   sheetNumber: number;
   sheetCount: number;
   siteUrl: string;
-  showOwner: boolean;
   /** The printed copy, a page to itself; else the preview's. */
   flow?: boolean;
 }
@@ -142,7 +141,6 @@ export function StickerSheet({
   sheetNumber,
   sheetCount,
   siteUrl,
-  showOwner,
   flow = false,
 }: StickerSheetProps): React.JSX.Element {
   return (
@@ -152,8 +150,8 @@ export function StickerSheet({
           <StickerFace
             key={`${sticker.machine.initials}-${index}`}
             machine={sticker.machine}
+            ownerLine={sticker.ownerLine}
             siteUrl={siteUrl}
-            showOwner={showOwner}
           />
         ))}
       </div>

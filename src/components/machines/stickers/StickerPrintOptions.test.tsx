@@ -82,6 +82,8 @@ function stickerData(
     added: [],
     spares: true,
     showOwner: true,
+    noOwnerFrom: [],
+    noOwnerAdded: [],
     scanSiteUrl: PRODUCTION_SITE_URL,
     ...overrides,
   };
@@ -116,6 +118,13 @@ function renderStickers(overrides: Partial<StickerPrintData> = {}): {
         <StickerPrintOptions data={stickerData({ ...overrides, ...next })} />
       ),
   };
+}
+
+/** The owner lines on the printed sheets, in print order, null for none. */
+function printedOwnerLines(printed: HTMLElement): (string | null)[] {
+  return Array.from(printed.querySelectorAll(".sticker")).map(
+    (sticker) => sticker.querySelector(".sticker__owner")?.textContent ?? null
+  );
 }
 
 /** The machine names on the printed sheets, in print order. */
@@ -280,6 +289,79 @@ describe("StickerPrintOptions", () => {
 
     expect(printed.querySelectorAll(".sticker__owner")).toHaveLength(0);
     expect(lastAddress(replaceState).searchParams.get("ownerLine")).toBe("off");
+  });
+
+  it("2.7: each row shows its owner line as printed, and unchecking it leaves only that entry's sticker without one", async () => {
+    const { user, desk, printed } = renderStickers({
+      spares: false,
+      added: ["GZ"],
+    });
+    const fromList = within(desk.getByRole("list", { name: "From filters" }));
+    const addedList = within(desk.getByRole("list", { name: "Added by hand" }));
+    expect(fromList.getByText("No owner")).toBeVisible();
+    expect(
+      fromList.getAllByRole("checkbox", { name: /^On loan from/ })
+    ).toHaveLength(2);
+    expect(printedOwnerLines(printed)).toEqual([
+      null,
+      "On loan from Sarah K.",
+      "On loan from Chris M.",
+      "On loan from Sarah K.",
+    ]);
+
+    const fromOwner = fromList.getByRole("checkbox", {
+      name: "On loan from Sarah K., on the Godzilla sticker",
+    });
+    await user.click(fromOwner);
+
+    expect(fromOwner).not.toBeChecked();
+    expect(
+      addedList.getByRole("checkbox", { name: /^On loan from Sarah K\./ })
+    ).toBeChecked();
+    expect(printedOwnerLines(printed)).toEqual([
+      null,
+      null,
+      "On loan from Chris M.",
+      "On loan from Sarah K.",
+    ]);
+    expect(navigation.replace).not.toHaveBeenCalled();
+    const address = lastAddress(replaceState).searchParams;
+    expect(address.get("noOwner")).toBe("GZ");
+    expect(address.get("noOwnerAdd")).toBeNull();
+  });
+
+  it("2.7: an unchecked owner line stays unchecked while its machine matches, and is checked again once it has left", async () => {
+    const { desk, printed, rerender } = renderStickers({
+      spares: false,
+      noOwnerFrom: ["GZ"],
+    });
+    const ownerBox = (): HTMLElement =>
+      desk.getByRole("checkbox", { name: /^On loan from Sarah K\./ });
+    expect(ownerBox()).not.toBeChecked();
+
+    rerender({ fromMachines: [GZ, IJ] });
+    expect(ownerBox()).not.toBeChecked();
+    expect(printedOwnerLines(printed)).toEqual([null, "On loan from Chris M."]);
+
+    rerender({ fromMachines: [IJ] });
+    rerender({ fromMachines: [GZ, IJ] });
+    await waitFor(() => {
+      expect(ownerBox()).toBeChecked();
+    });
+  });
+
+  it("2.7, 4.11: Show owner off hides every row's owner line", async () => {
+    const { user, desk } = renderStickers({ added: ["MM"] });
+    expect(
+      desk.getAllByRole("checkbox", { name: /^On loan from/ })
+    ).toHaveLength(3);
+
+    await user.click(desk.getByRole("checkbox", { name: "Show owner" }));
+
+    expect(
+      desk.queryAllByRole("checkbox", { name: /^On loan from/ })
+    ).toHaveLength(0);
+    expect(desk.queryByText("No owner")).not.toBeInTheDocument();
   });
 
   it("4.11: spares off leaves the last sheet short", async () => {

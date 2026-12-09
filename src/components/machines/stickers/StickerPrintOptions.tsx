@@ -168,6 +168,8 @@ export function StickerPrintOptions({
     added: data.added,
     spares: data.spares,
     showOwner: data.showOwner,
+    noOwnerFrom: data.noOwnerFrom,
+    noOwnerAdded: data.noOwnerAdded,
   });
   // The filters showing as entries: those set, and those just added at Any.
   const [shownFilters, setShownFilters] = React.useState(() =>
@@ -208,8 +210,8 @@ export function StickerPrintOptions({
     );
   };
 
-  // A machine that stops matching forgets it was unchecked, so it is
-  // checked again if it comes back (§4.5, §4.6).
+  // A machine that stops matching forgets it was unchecked, and its owner
+  // line too, so both are checked again if it comes back (§4.5, §4.6).
   const matchingKey = data.fromMachines
     .map((machine) => machine.initials)
     .join(",");
@@ -219,9 +221,13 @@ export function StickerPrintOptions({
       const unchecked = previous.unchecked.filter((initials) =>
         matching.has(initials)
       );
-      return unchecked.length === previous.unchecked.length
+      const noOwnerFrom = previous.noOwnerFrom.filter((initials) =>
+        matching.has(initials)
+      );
+      return unchecked.length === previous.unchecked.length &&
+        noOwnerFrom.length === previous.noOwnerFrom.length
         ? previous
-        : { ...previous, unchecked };
+        : { ...previous, unchecked, noOwnerFrom };
     });
   }, [matchingKey]);
 
@@ -276,11 +282,22 @@ export function StickerPrintOptions({
     () => new Set(choices.unchecked),
     [choices.unchecked]
   );
+  const noOwnerFrom = React.useMemo(
+    () => new Set(choices.noOwnerFrom),
+    [choices.noOwnerFrom]
+  );
+  const noOwnerAdded = React.useMemo(
+    () => new Set(choices.noOwnerAdded),
+    [choices.noOwnerAdded]
+  );
   const run = buildStickerRun({
     fromFilters: data.fromMachines,
     unchecked,
     added: addedMachines,
     spares: choices.spares,
+    showOwner: choices.showOwner,
+    noOwnerFrom,
+    noOwnerAdded,
   });
   const empty = run.stickers === 0;
   const unavailable = empty || pending;
@@ -343,11 +360,30 @@ export function StickerPrintOptions({
       }}
       onRemoveAdded={(initials) =>
         commit(
-          { added: choices.added.filter((entry) => entry !== initials) },
+          {
+            added: choices.added.filter((entry) => entry !== initials),
+            noOwnerAdded: choices.noOwnerAdded.filter(
+              (entry) => entry !== initials
+            ),
+          },
           false
         )
       }
-      onClearAdded={() => commit({ added: [] }, false)}
+      onClearAdded={() => commit({ added: [], noOwnerAdded: [] }, false)}
+      noOwnerFrom={noOwnerFrom}
+      noOwnerAdded={noOwnerAdded}
+      onOwnerLine={(list, initials, checked) => {
+        const toggle = (current: readonly string[]): string[] =>
+          checked
+            ? current.filter((entry) => entry !== initials)
+            : [...current, initials];
+        commit(
+          list === "from"
+            ? { noOwnerFrom: toggle(choices.noOwnerFrom) }
+            : { noOwnerAdded: toggle(choices.noOwnerAdded) },
+          false
+        );
+      }}
       spares={choices.spares}
       showOwner={choices.showOwner}
       onOptions={(patch) => commit(patch, false)}
@@ -396,7 +432,6 @@ export function StickerPrintOptions({
           sheetNumber={shownSheet + 1}
           sheetCount={previewSheets.length}
           siteUrl={data.scanSiteUrl}
-          showOwner={choices.showOwner}
         />
       </ScaledSheet>
     </div>
@@ -517,7 +552,6 @@ export function StickerPrintOptions({
             sheetNumber={index + 1}
             sheetCount={run.sheets.length}
             siteUrl={data.scanSiteUrl}
-            showOwner={choices.showOwner}
             flow
           />
         ))}

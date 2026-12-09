@@ -7,6 +7,8 @@
  *   (§4.4); until then From filters are the list's.
  * - `skip`: From filters' machines left unchecked (§4.5).
  * - `add`: Added by hand, in the order added (§4.9).
+ * - `noOwner`, `noOwnerAdd`: From filters' and Added by hand's machines
+ *   whose owner line is unchecked, each list on its own.
  * - `spares=off`, `ownerLine=off`: the Options turned off (§4.11).
  */
 
@@ -17,9 +19,19 @@ const SKIP = "skip";
 const ADD = "add";
 const SPARES = "spares";
 const OWNER_LINE = "ownerLine";
+const NO_OWNER_FROM = "noOwner";
+const NO_OWNER_ADDED = "noOwnerAdd";
 const OFF = "off";
 
-const STICKER_PARAMS: readonly string[] = [FROM, SKIP, ADD, SPARES, OWNER_LINE];
+const STICKER_PARAMS: readonly string[] = [
+  FROM,
+  SKIP,
+  ADD,
+  SPARES,
+  OWNER_LINE,
+  NO_OWNER_FROM,
+  NO_OWNER_ADDED,
+];
 
 /** List parameters From filters never use: it lists every match by name. */
 const IGNORED_LIST_PARAMS = ["sort", "dir", "page", "pageSize", "view"];
@@ -39,6 +51,10 @@ export interface StickerQuery {
   added: string[];
   spares: boolean;
   showOwner: boolean;
+  /** From filters' machines whose owner line is unchecked. */
+  noOwnerFrom: string[];
+  /** Added by hand's machines whose owner line is unchecked. */
+  noOwnerAdded: string[];
 }
 
 /** Machine initials from a comma list, each once, in order. */
@@ -65,6 +81,8 @@ export function parseStickerQuery(params: URLSearchParams): StickerQuery {
     added: initialsList(params.get(ADD)),
     spares: params.get(SPARES) !== OFF,
     showOwner: params.get(OWNER_LINE) !== OFF,
+    noOwnerFrom: initialsList(params.get(NO_OWNER_FROM)),
+    noOwnerAdded: initialsList(params.get(NO_OWNER_ADDED)),
   };
 }
 
@@ -76,6 +94,8 @@ export interface StickerPageState {
   added: readonly string[];
   spares: boolean;
   showOwner: boolean;
+  noOwnerFrom: readonly string[];
+  noOwnerAdded: readonly string[];
 }
 
 /** The page's address for its current choices, the list's query first. */
@@ -86,6 +106,12 @@ export function stickerPageQuery(state: StickerPageState): string {
   if (state.added.length > 0) query.set(ADD, state.added.join(","));
   if (!state.spares) query.set(SPARES, OFF);
   if (!state.showOwner) query.set(OWNER_LINE, OFF);
+  if (state.noOwnerFrom.length > 0) {
+    query.set(NO_OWNER_FROM, state.noOwnerFrom.join(","));
+  }
+  if (state.noOwnerAdded.length > 0) {
+    query.set(NO_OWNER_ADDED, state.noOwnerAdded.join(","));
+  }
   return query.toString();
 }
 

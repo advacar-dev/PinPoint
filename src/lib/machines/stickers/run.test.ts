@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildStickerRun,
+  stickerOwnerLine,
   paginateStickers,
   stickerRunCountLine,
-  stickerRunMachines,
+  stickerRunStickers,
   STICKERS_PER_SHEET,
   type Sticker,
   type StickerMachine,
@@ -12,6 +13,13 @@ import {
 function machine(initials: string): StickerMachine {
   return { initials, name: `Machine ${initials}`, ownerName: null };
 }
+
+/** Owner lines on, none unchecked. */
+const OWNERS = {
+  showOwner: true,
+  noOwnerFrom: new Set<string>(),
+  noOwnerAdded: new Set<string>(),
+};
 
 const CC = machine("CC");
 const GZ = machine("GZ");
@@ -23,44 +31,48 @@ const TMNT = machine("TMNT");
 const initialsOf = (stickers: readonly Sticker[]): string[] =>
   stickers.map((sticker) => sticker.machine.initials);
 
-describe("stickerRunMachines (coin-door-stickers §3.6)", () => {
+describe("stickerRunStickers (coin-door-stickers §3.6)", () => {
   it("lists From filters' checked machines, then Added by hand's in the order added", () => {
     expect(
-      stickerRunMachines({
+      stickerRunStickers({
+        ...OWNERS,
         fromFilters: [CC, GZ, IJ, TNG],
         unchecked: new Set(["TNG"]),
         added: [TMNT, MM],
-      }).map((entry) => entry.initials)
+      }).map((entry) => entry.machine.initials)
     ).toEqual(["CC", "GZ", "IJ", "TMNT", "MM"]);
   });
 
   it("prints a machine in both lists once for each list", () => {
     expect(
-      stickerRunMachines({
+      stickerRunStickers({
+        ...OWNERS,
         fromFilters: [CC, GZ],
         unchecked: new Set(),
         added: [GZ],
-      }).map((entry) => entry.initials)
+      }).map((entry) => entry.machine.initials)
     ).toEqual(["CC", "GZ", "GZ"]);
   });
 
   it("prints a machine once per list however often it appears in it", () => {
     expect(
-      stickerRunMachines({
+      stickerRunStickers({
+        ...OWNERS,
         fromFilters: [CC, CC],
         unchecked: new Set(),
         added: [MM, MM],
-      }).map((entry) => entry.initials)
+      }).map((entry) => entry.machine.initials)
     ).toEqual(["CC", "MM"]);
   });
 
   it("leaves out an unchecked machine only from From filters", () => {
     expect(
-      stickerRunMachines({
+      stickerRunStickers({
+        ...OWNERS,
         fromFilters: [CC, GZ],
         unchecked: new Set(["GZ"]),
         added: [GZ],
-      }).map((entry) => entry.initials)
+      }).map((entry) => entry.machine.initials)
     ).toEqual(["CC", "GZ"]);
   });
 });
@@ -68,6 +80,7 @@ describe("stickerRunMachines (coin-door-stickers §3.6)", () => {
 describe("buildStickerRun (coin-door-stickers §3.7)", () => {
   it("fills the last sheet with spares repeating the run in order", () => {
     const run = buildStickerRun({
+      ...OWNERS,
       fromFilters: [CC, GZ, IJ],
       unchecked: new Set(),
       added: [TMNT, MM],
@@ -104,6 +117,7 @@ describe("buildStickerRun (coin-door-stickers §3.7)", () => {
 
   it("repeats a short run more than once to fill the sheet", () => {
     const run = buildStickerRun({
+      ...OWNERS,
       fromFilters: [],
       unchecked: new Set(),
       added: [CC, GZ, IJ],
@@ -129,6 +143,7 @@ describe("buildStickerRun (coin-door-stickers §3.7)", () => {
       machine(`M${String(index).padStart(2, "0")}`)
     );
     const run = buildStickerRun({
+      ...OWNERS,
       fromFilters: twelve,
       unchecked: new Set(),
       added: [],
@@ -141,6 +156,7 @@ describe("buildStickerRun (coin-door-stickers §3.7)", () => {
     expect(run.spares).toBe(8);
 
     const full = buildStickerRun({
+      ...OWNERS,
       fromFilters: twelve.slice(0, 10),
       unchecked: new Set(),
       added: [],
@@ -152,6 +168,7 @@ describe("buildStickerRun (coin-door-stickers §3.7)", () => {
 
   it("leaves the last sheet short with spares off", () => {
     const run = buildStickerRun({
+      ...OWNERS,
       fromFilters: [CC, GZ, IJ],
       unchecked: new Set(),
       added: [],
@@ -163,6 +180,7 @@ describe("buildStickerRun (coin-door-stickers §3.7)", () => {
 
   it("prints nothing when no machine is in the run", () => {
     const run = buildStickerRun({
+      ...OWNERS,
       fromFilters: [CC],
       unchecked: new Set(["CC"]),
       added: [],
@@ -176,6 +194,7 @@ describe("paginateStickers", () => {
   it("puts ten stickers on each sheet, in order", () => {
     const stickers = Array.from({ length: 23 }, (_, index) => ({
       machine: machine(`M${String(index).padStart(2, "0")}`),
+      ownerLine: null,
       spare: false,
     }));
     const sheets = paginateStickers(stickers);
@@ -190,6 +209,7 @@ describe("stickerRunCountLine (coin-door-stickers §4.12)", () => {
     expect(
       stickerRunCountLine(
         buildStickerRun({
+          ...OWNERS,
           fromFilters: [CC, GZ, IJ, TMNT, MM],
           unchecked: new Set(),
           added: [],
@@ -200,6 +220,7 @@ describe("stickerRunCountLine (coin-door-stickers §4.12)", () => {
     expect(
       stickerRunCountLine(
         buildStickerRun({
+          ...OWNERS,
           fromFilters: [CC],
           unchecked: new Set(),
           added: [],
@@ -213,5 +234,76 @@ describe("stickerRunCountLine (coin-door-stickers §4.12)", () => {
     expect(stickerRunCountLine({ sheets: [], stickers: 0, spares: 0 })).toBe(
       "No machines to print"
     );
+  });
+});
+
+describe("owner lines (coin-door-stickers §2.7)", () => {
+  const owned = (initials: string, owner: string): StickerMachine => ({
+    initials,
+    name: `Machine ${initials}`,
+    ownerName: owner,
+  });
+  const AFM = owned("AFM", "Dana R.");
+  const TAF = owned("TAF", "Luis G.");
+
+  it("prints the owner line the page shows, and none for a machine without an owner", () => {
+    expect(stickerOwnerLine("Dana R.")).toBe("On loan from Dana R.");
+    expect(
+      stickerRunStickers({
+        ...OWNERS,
+        fromFilters: [AFM, CC],
+        unchecked: new Set(),
+        added: [],
+      }).map((sticker) => sticker.ownerLine)
+    ).toEqual(["On loan from Dana R.", null]);
+  });
+
+  it("leaves the owner line off only the list entry it was unchecked on", () => {
+    expect(
+      stickerRunStickers({
+        showOwner: true,
+        noOwnerFrom: new Set(["AFM"]),
+        noOwnerAdded: new Set(["TAF"]),
+        fromFilters: [AFM, TAF],
+        unchecked: new Set(),
+        added: [AFM, TAF],
+      }).map((sticker) => sticker.ownerLine)
+    ).toEqual([null, "On loan from Luis G.", "On loan from Dana R.", null]);
+  });
+
+  it("prints no owner line at all with Show owner off", () => {
+    expect(
+      stickerRunStickers({
+        ...OWNERS,
+        showOwner: false,
+        fromFilters: [AFM],
+        unchecked: new Set(),
+        added: [TAF],
+      }).map((sticker) => sticker.ownerLine)
+    ).toEqual([null, null]);
+  });
+
+  it("repeats each entry's owner line on its spares", () => {
+    const run = buildStickerRun({
+      showOwner: true,
+      noOwnerFrom: new Set(["AFM"]),
+      noOwnerAdded: new Set(),
+      fromFilters: [AFM],
+      unchecked: new Set(),
+      added: [AFM],
+      spares: true,
+    });
+    expect(run.sheets[0]?.map((sticker) => sticker.ownerLine)).toEqual([
+      null,
+      "On loan from Dana R.",
+      null,
+      "On loan from Dana R.",
+      null,
+      "On loan from Dana R.",
+      null,
+      "On loan from Dana R.",
+      null,
+      "On loan from Dana R.",
+    ]);
   });
 });

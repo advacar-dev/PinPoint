@@ -30,6 +30,10 @@ export interface StickerPrintData {
   added: string[];
   spares: boolean;
   showOwner: boolean;
+  /** From filters' machines, still matching, whose owner line is unchecked. */
+  noOwnerFrom: string[];
+  /** Added by hand's machines whose owner line is unchecked. */
+  noOwnerAdded: string[];
   /** Where every sticker's QR code points: production (§2.3). */
   scanSiteUrl: string;
 }
@@ -63,6 +67,7 @@ export async function loadStickerPrint(
     : [];
   const matching = new Set(fromMachines.map((machine) => machine.initials));
   const existing = new Set(matches.scope.map((machine) => machine.initials));
+  const added = query.added.filter((initials) => existing.has(initials));
   return {
     listQuery: query.listQuery,
     from: query.from,
@@ -76,9 +81,13 @@ export async function loadStickerPrint(
     fromMachines,
     machines: matches.scope.map(toSticker),
     unchecked: query.unchecked.filter((initials) => matching.has(initials)),
-    added: query.added.filter((initials) => existing.has(initials)),
+    added,
     spares: query.spares,
     showOwner: query.showOwner,
+    noOwnerFrom: query.noOwnerFrom.filter((initials) => matching.has(initials)),
+    noOwnerAdded: query.noOwnerAdded.filter((initials) =>
+      added.includes(initials)
+    ),
     scanSiteUrl: PRODUCTION_SITE_URL,
   };
 }

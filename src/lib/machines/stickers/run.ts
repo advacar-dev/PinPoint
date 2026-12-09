@@ -15,9 +15,16 @@ export interface StickerMachine {
   ownerName: string | null;
 }
 
+/** The owner line a sticker prints (§2.7): "On loan from Sarah K.". */
+export function stickerOwnerLine(ownerName: string): string {
+  return `On loan from ${ownerName}`;
+}
+
 /** One position on a sheet. */
 export interface Sticker {
   machine: StickerMachine;
+  /** The owner line it prints, or null for none. */
+  ownerLine: string | null;
   /** Fills an empty position on the last sheet (§3.7). */
   spare: boolean;
 }
@@ -31,6 +38,12 @@ export interface StickerRunInput {
   added: readonly StickerMachine[];
   /** Fill empty positions with spares (§4.11). */
   spares: boolean;
+  /** Show owner (§4.11): off, no sticker has an owner line. */
+  showOwner: boolean;
+  /** From filters' machines whose owner line is unchecked. */
+  noOwnerFrom: ReadonlySet<string>;
+  /** Added by hand's machines whose owner line is unchecked. */
+  noOwnerAdded: ReadonlySet<string>;
 }
 
 export interface StickerRun {
@@ -41,27 +54,42 @@ export interface StickerRun {
   spares: number;
 }
 
+function once(machines: readonly StickerMachine[]): StickerMachine[] {
+  const seen = new Set<string>();
+  return machines.filter((machine) => {
+    if (seen.has(machine.initials)) return false;
+    seen.add(machine.initials);
+    return true;
+  });
+}
+
 /**
- * From filters' checked machines, then Added by hand's, each list printing
- * a machine once however often it appears in it; a machine in both lists
- * prints once for each list (§3.6).
+ * The run's stickers, spares aside: From filters' checked machines, then
+ * Added by hand's, each list printing a machine once however often it
+ * appears in it; a machine in both lists prints once for each list (§3.6).
+ * Each list entry keeps its own owner line choice.
  */
-export function stickerRunMachines(
-  input: Pick<StickerRunInput, "fromFilters" | "unchecked" | "added">
-): StickerMachine[] {
-  const once = (machines: readonly StickerMachine[]): StickerMachine[] => {
-    const seen = new Set<string>();
-    return machines.filter((machine) => {
-      if (seen.has(machine.initials)) return false;
-      seen.add(machine.initials);
-      return true;
-    });
-  };
+export function stickerRunStickers(
+  input: Omit<StickerRunInput, "spares">
+): Sticker[] {
+  const sticker = (
+    machine: StickerMachine,
+    noOwner: ReadonlySet<string>
+  ): Sticker => ({
+    machine,
+    ownerLine:
+      input.showOwner &&
+      machine.ownerName !== null &&
+      !noOwner.has(machine.initials)
+        ? stickerOwnerLine(machine.ownerName)
+        : null,
+    spare: false,
+  });
   return [
-    ...once(input.fromFilters).filter(
-      (machine) => !input.unchecked.has(machine.initials)
-    ),
-    ...once(input.added),
+    ...once(input.fromFilters)
+      .filter((machine) => !input.unchecked.has(machine.initials))
+      .map((machine) => sticker(machine, input.noOwnerFrom)),
+    ...once(input.added).map((machine) => sticker(machine, input.noOwnerAdded)),
   ];
 }
 
@@ -79,22 +107,19 @@ export function paginateStickers(stickers: readonly Sticker[]): Sticker[][] {
  * spares repeating the run in its order until the last sheet is full (§3.7).
  */
 export function buildStickerRun(input: StickerRunInput): StickerRun {
-  const machines = stickerRunMachines(input);
-  const stickers: Sticker[] = machines.map((machine) => ({
-    machine,
-    spare: false,
-  }));
+  const run = stickerRunStickers(input);
   const empty =
-    (STICKERS_PER_SHEET - (machines.length % STICKERS_PER_SHEET)) %
+    (STICKERS_PER_SHEET - (run.length % STICKERS_PER_SHEET)) %
     STICKERS_PER_SHEET;
-  const spares = input.spares && machines.length > 0 ? empty : 0;
+  const spares = input.spares && run.length > 0 ? empty : 0;
+  const stickers = [...run];
   for (let index = 0; index < spares; index++) {
-    const machine = machines[index % machines.length];
-    if (machine) stickers.push({ machine, spare: true });
+    const sticker = run[index % run.length];
+    if (sticker) stickers.push({ ...sticker, spare: true });
   }
   return {
     sheets: paginateStickers(stickers),
-    stickers: machines.length,
+    stickers: run.length,
     spares,
   };
 }

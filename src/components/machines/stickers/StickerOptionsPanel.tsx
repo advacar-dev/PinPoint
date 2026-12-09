@@ -11,7 +11,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "~/components/ui/popover";
-import type { StickerMachine } from "~/lib/machines/stickers/run";
+import {
+  stickerOwnerLine,
+  type StickerMachine,
+} from "~/lib/machines/stickers/run";
 import { cn } from "~/lib/utils";
 
 const LEGEND_CLASS =
@@ -44,6 +47,15 @@ export interface StickerOptionsPanelProps {
   onAdd: (initials: string) => void;
   onRemoveAdded: (initials: string) => void;
   onClearAdded: () => void;
+  /** From filters' machines whose owner line is unchecked. */
+  noOwnerFrom: ReadonlySet<string>;
+  /** Added by hand's machines whose owner line is unchecked. */
+  noOwnerAdded: ReadonlySet<string>;
+  onOwnerLine: (
+    list: "from" | "added",
+    initials: string,
+    checked: boolean
+  ) => void;
   spares: boolean;
   showOwner: boolean;
   onOptions: (patch: { spares?: boolean; showOwner?: boolean }) => void;
@@ -75,6 +87,45 @@ function MachineName({
 }
 
 /**
+ * A row's second line: the owner line exactly as its sticker prints it,
+ * with a checkbox to leave it off that one sticker; a machine without an
+ * owner says so instead. Many owners' names are poorly filled in, so
+ * this is where a person checks them before printing.
+ */
+function OwnerLine({
+  machine,
+  checked,
+  onChange,
+}: {
+  machine: StickerMachine;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}): React.JSX.Element {
+  if (machine.ownerName === null) {
+    return <span className="text-xs text-muted-foreground">No owner</span>;
+  }
+  return (
+    <label
+      className={cn(
+        "inline-flex cursor-pointer items-start gap-1.5 py-1 text-xs leading-4 text-muted-foreground md:py-0",
+        !checked && "opacity-60"
+      )}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="size-3.5 shrink-0 accent-primary"
+      />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {stickerOwnerLine(machine.ownerName)}
+        <span className="sr-only">, on the {machine.name} sticker</span>
+      </span>
+    </label>
+  );
+}
+
+/**
  * Print stickers' Machines and Options (coin-door-stickers §4.3–§4.11):
  * From filters, Added by hand, then the two Options.
  */
@@ -95,6 +146,9 @@ export function StickerOptionsPanel({
   onAdd,
   onRemoveAdded,
   onClearAdded,
+  noOwnerFrom,
+  noOwnerAdded,
+  onOwnerLine,
   spares,
   showOwner,
   onOptions,
@@ -229,10 +283,13 @@ export function StickerOptionsPanel({
             {fromMachines.map((machine) => {
               const checked = !unchecked.has(machine.initials);
               return (
-                <li key={machine.initials}>
+                <li
+                  key={machine.initials}
+                  className="flex flex-col p-3 md:px-2.5 md:py-2"
+                >
                   <label
                     className={cn(
-                      "flex cursor-pointer items-start gap-3 p-3 text-sm leading-5 md:gap-2.5 md:px-2.5 md:py-2",
+                      "flex cursor-pointer items-start gap-3 text-sm leading-5 md:gap-2.5",
                       !checked && "text-muted-foreground"
                     )}
                   >
@@ -246,6 +303,18 @@ export function StickerOptionsPanel({
                     />
                     <MachineName machine={machine} muted={!checked} />
                   </label>
+                  {showOwner ? (
+                    // Lined up with the name, past the print checkbox.
+                    <div className="mt-0.5 pl-[30px] md:pl-[26px]">
+                      <OwnerLine
+                        machine={machine}
+                        checked={!noOwnerFrom.has(machine.initials)}
+                        onChange={(next) =>
+                          onOwnerLine("from", machine.initials, next)
+                        }
+                      />
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
@@ -290,9 +359,20 @@ export function StickerOptionsPanel({
                 key={machine.initials}
                 className="flex items-start gap-2 pl-3 text-sm md:py-0.5 md:pr-0.5 md:pl-2.5"
               >
-                <span className="flex min-w-0 flex-1 py-3 leading-5 md:py-1.5">
+                <div className="flex min-w-0 flex-1 flex-col py-3 leading-5 md:py-1.5">
                   <MachineName machine={machine} />
-                </span>
+                  {showOwner ? (
+                    <div className="mt-0.5">
+                      <OwnerLine
+                        machine={machine}
+                        checked={!noOwnerAdded.has(machine.initials)}
+                        onChange={(next) =>
+                          onOwnerLine("added", machine.initials, next)
+                        }
+                      />
+                    </div>
+                  ) : null}
+                </div>
                 <button
                   type="button"
                   aria-label={`Remove ${machine.name}`}
