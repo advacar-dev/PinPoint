@@ -417,6 +417,27 @@ function withMeResolved(
   };
 }
 
+/**
+ * The Owner filter's people: the scope's owners, plus any selected owner with
+ * nothing here, so the filter control can still show the selection. Me is a
+ * shortcut the control offers on its own (machine-views §3.13), never a
+ * person.
+ */
+function ownerOptionsFor(
+  selectedOwners: ReadonlyMap<string, string>,
+  baseRows: readonly MachineViewBaseRow[]
+): MachineViewResult["ownerOptions"] {
+  const ownerOptionsById = new Map<string, string>(
+    [...selectedOwners].filter(([id]) => id !== ME_OWNER_ID)
+  );
+  for (const row of baseRows) {
+    ownerOptionsById.set(row.ownerId ?? UNASSIGNED_OWNER_ID, row.ownerName);
+  }
+  return [...ownerOptionsById]
+    .map(([id, name]) => ({ id, name }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+}
+
 export async function loadMachineViewFromDatabase(
   tx: DbTransaction,
   args: LoadMachineViewFromDatabaseArgs
@@ -430,15 +451,6 @@ export async function loadMachineViewFromDatabase(
     candidates,
     scopeServiceDates,
   } = await buildMachineViewCandidates(tx, args);
-  // The scope's owners, plus any selected owner with nothing here, so the
-  // filter control can still show the selection. Me is a shortcut the
-  // control offers on its own (machine-views §3.13), never a person.
-  const ownerOptionsById = new Map<string, string>(
-    [...selectedOwners].filter(([id]) => id !== ME_OWNER_ID)
-  );
-  for (const row of baseRows) {
-    ownerOptionsById.set(row.ownerId ?? UNASSIGNED_OWNER_ID, row.ownerName);
-  }
   // The URL and the returned state keep `me`; only the filter resolves it.
   const applied = applyMachineViewState(
     candidates,
@@ -460,9 +472,7 @@ export async function loadMachineViewFromDatabase(
     totalCount: applied.totalCount,
     summary: summarizeMachineView(candidates),
     state,
-    ownerOptions: [...ownerOptionsById]
-      .map(([id, name]) => ({ id, name }))
-      .sort((left, right) => left.name.localeCompare(right.name)),
+    ownerOptions: ownerOptionsFor(selectedOwners, baseRows),
     tagOptions: groupFilters.tag.options,
     collectionOptions: groupFilters.collection.options,
     permittedFields: [...getMachineViewPreset(preset).permittedFields],
@@ -514,6 +524,101 @@ export async function loadMachineExportRows(
         lastActivityAt: candidate.lastActivityAt ?? null,
       },
     ];
+  });
+}
+
+/** A machine as a printed label names it: its identity and owner. */
+export interface MachineViewIdentity {
+  id: string;
+  initials: string;
+  name: string;
+  /** The owner's display name, or null when the machine has none. */
+  ownerName: string | null;
+}
+
+/** What a print page that picks machines by the list's filters needs. */
+export interface MachineViewMatches {
+  /** The validated View Configuration, as the list itself would run it. */
+  state: MachineViewState;
+  ownerOptions: MachineViewResult["ownerOptions"];
+  tagOptions: MachineViewResult["tagOptions"];
+  collectionOptions: MachineViewResult["collectionOptions"];
+  signedIn: boolean;
+  /** Every machine in the scope, in machine-title order. */
+  scope: MachineViewIdentity[];
+  /** Every matching machine's id across all pages, in the list's sort order. */
+  matchingIds: string[];
+}
+
+/**
+ * Every machine matching the View Configuration across all pages, with every
+ * machine in the scope, for a page that prints machines picked by the list's
+ * own filters (coin-door-stickers §4.4–§4.9). The list's pipeline picks and
+ * orders them, as for Export (machine-views §2.1).
+ */
+export async function loadMachineViewMatchesFromDatabase(
+  tx: DbTransaction,
+  args: LoadMachineViewFromDatabaseArgs
+): Promise<MachineViewMatches> {
+  const { baseRows, selectedOwners, groupFilters, validatedState, candidates } =
+    await buildMachineViewCandidates(tx, args);
+  const { matchingIds } = applyMachineViewState(
+    candidates,
+    withMeResolved(validatedState, args.viewerId),
+    machineGroupIds(groupFilters)
+  );
+  // The scope in title order: the list's own sort by machine, unfiltered.
+  const { matchingIds: scopeOrder } = applyMachineViewState(
+    candidates,
+    {
+      ...validatedState,
+      q: "",
+      presence: "all",
+      status: [],
+      severity: [],
+      owner: [],
+      tag: [],
+      collection: [],
+      sort: "machine",
+      dir: "asc",
+    },
+    null
+  );
+  const baseRowsById = new Map(baseRows.map((row) => [row.id, row]));
+  return {
+    state: validatedState,
+    ownerOptions: ownerOptionsFor(selectedOwners, baseRows),
+    tagOptions: groupFilters.tag.options,
+    collectionOptions: groupFilters.collection.options,
+    signedIn: args.viewerId !== null,
+    scope: scopeOrder.flatMap((id) => {
+      const row = baseRowsById.get(id);
+      if (row === undefined) return [];
+      return [
+        {
+          id: row.id,
+          initials: row.initials,
+          name: row.title,
+          ownerName: row.ownerId === null ? null : row.ownerName,
+        },
+      ];
+    }),
+    matchingIds,
+  };
+}
+
+/** {@link loadMachineViewMatchesFromDatabase} for the current viewer. */
+export async function loadMachineViewMatches({
+  scope,
+  preset,
+  searchParams,
+}: LoadMachineViewArgs): Promise<MachineViewMatches> {
+  const viewer = await getViewer();
+  return loadMachineViewMatchesFromDatabase(db, {
+    scope,
+    preset,
+    searchParams,
+    viewerId: viewer.userId ?? null,
   });
 }
 

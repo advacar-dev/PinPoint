@@ -61,12 +61,16 @@ export default async function MachinesPage({
       ? getQueuedApronCardIds(viewer.userId)
       : Promise.resolve([]),
   ]);
+  // Print stickers opens with the list's search and filters (coin-door-
+  // stickers §4.4), and Cancel returns to the list as it is now (§4.2).
+  const stickerQuery = viewSearchParams.toString();
   const pageActions = (
     <MachinesPageActions
       canViewLineup={canViewLineup}
       canCreateMachine={canCreateMachine}
       canPrintApronCards={canPrintApronCards}
       apronQueueCount={queuedApronCardIds.length}
+      printStickersHref={`/m/stickers/print${stickerQuery ? `?${stickerQuery}` : ""}`}
     />
   );
 

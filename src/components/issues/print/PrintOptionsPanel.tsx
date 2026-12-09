@@ -1,24 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, Plus, X } from "lucide-react";
-import { FilterPicker } from "~/components/list-view/FilterPicker";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerTitle,
-  DrawerTrigger,
-} from "~/components/ui/drawer";
+import { Plus } from "lucide-react";
+import type { ListFilterModel } from "~/components/list-view/types";
+import { PrintFilterEntry } from "~/components/print/PrintFilterEntry";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "~/components/ui/popover";
-import {
-  resetFilter,
-  type ListFilterModel,
-} from "~/components/list-view/types";
 import {
   PRINT_GROUP_FIELDS,
   PRINT_SORT_FIELDS,
@@ -32,8 +22,7 @@ import {
   fieldLabel,
   type PrintTagType,
 } from "~/lib/issues/print/sheets";
-import { cn } from "~/lib/utils";
-import { filterValueText, type FilterPart } from "./print-filters";
+import type { FilterPart } from "./print-filters";
 
 const SELECT_CLASS =
   "h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-base text-foreground md:h-9 md:text-sm";
@@ -44,8 +33,6 @@ const ORDER_GRID_CLASS =
   "flex flex-col gap-1 md:grid md:grid-cols-[6rem_minmax(0,1fr)] md:items-center md:gap-x-3 md:gap-y-2";
 const ORDER_LABEL_CLASS =
   "mt-2 text-sm text-muted-foreground first:mt-1 md:mt-0 md:first:mt-0";
-
-export type SaveState = "idle" | "saving" | "error";
 
 export interface PrintOptionsPanelProps {
   settings: PrintSettings;
@@ -62,130 +49,6 @@ export interface PrintOptionsPanelProps {
 
 function isFilterKey(id: string): id is PrintFilterKey {
   return id !== "q";
-}
-
-const ENTRY_TRIGGER_CLASS =
-  "flex min-h-11 min-w-0 flex-1 items-center rounded-md px-2.5 py-3 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:min-h-9 md:py-2";
-const SHEET_CLASS =
-  "bg-card data-[vaul-drawer-direction=bottom]:max-h-[92dvh] data-[vaul-drawer-direction=bottom]:rounded-t-2xl";
-
-/** A print filter's name and value; a long value wraps onto more lines. */
-function EntryFace({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}): React.JSX.Element {
-  return (
-    <span className="min-w-0 [overflow-wrap:anywhere]">
-      <span className="text-muted-foreground">{label}:</span> {value}
-    </span>
-  );
-}
-
-/**
- * One print filter: its value opens the list's own control (9.5), as a
- * popover on desktop and, on phones, the bottom sheet with 44px rows the
- * list's own phone filters use (list-views 7.5, 7.9).
- */
-function AddedFilter({
-  filter,
-  phone,
-  open,
-  onOpenChange,
-  onRemove,
-}: {
-  filter: ListFilterModel;
-  phone: boolean;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onRemove: () => void;
-}): React.JSX.Element {
-  const value = filterValueText(filter);
-  const face = <EntryFace label={filter.label} value={value} />;
-  return (
-    <li className="flex items-start rounded-md border border-border bg-background text-sm">
-      {phone ? (
-        <Drawer direction="bottom" open={open} onOpenChange={onOpenChange}>
-          <DrawerTrigger asChild>
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-label={`${filter.label}: ${value}`}
-              className={ENTRY_TRIGGER_CLASS}
-            >
-              {face}
-            </button>
-          </DrawerTrigger>
-          <DrawerContent className={SHEET_CLASS}>
-            <div className="flex shrink-0 items-center gap-1 border-b border-border p-1 pl-4">
-              <DrawerTitle className="flex-1 text-lg font-bold">
-                {filter.label}
-              </DrawerTitle>
-              <DrawerDescription className="sr-only">
-                Choose which issues print.
-              </DrawerDescription>
-              <button
-                type="button"
-                onClick={() => resetFilter(filter)}
-                className="min-h-11 rounded-md px-3 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                Reset
-              </button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-3">
-              <FilterPicker filter={filter} variant="sheet" />
-            </div>
-            <div className="shrink-0 border-t border-border px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
-              <button
-                type="button"
-                onClick={() => onOpenChange(false)}
-                className="min-h-11 w-full rounded-lg bg-primary text-base font-bold text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                Done
-              </button>
-            </div>
-          </DrawerContent>
-        </Drawer>
-      ) : (
-        <Popover open={open} onOpenChange={onOpenChange}>
-          <PopoverTrigger
-            type="button"
-            aria-label={`${filter.label}: ${value}`}
-            className={ENTRY_TRIGGER_CLASS}
-          >
-            {face}
-          </PopoverTrigger>
-          <PopoverContent
-            align="start"
-            aria-label={`Filter by ${filter.label.toLowerCase()}`}
-            className="w-72 overflow-hidden p-0"
-          >
-            <div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-sm font-semibold">
-              {filter.label}
-              <button
-                type="button"
-                onClick={() => resetFilter(filter)}
-                className="min-h-7 rounded-sm px-1 text-xs font-normal text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                Reset
-              </button>
-            </div>
-            <FilterPicker filter={filter} variant="popover" />
-          </PopoverContent>
-        </Popover>
-      )}
-      <button
-        type="button"
-        aria-label={`Remove ${filter.label} filter`}
-        onClick={onRemove}
-        className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:size-9"
-      >
-        <X className="size-4" aria-hidden="true" />
-      </button>
-    </li>
-  );
 }
 
 function TagTypeSelect({
@@ -300,10 +163,11 @@ export function PrintOptionsPanel({
             className="mt-2 flex flex-col gap-1.5"
           >
             {added.map((filter) => (
-              <AddedFilter
+              <PrintFilterEntry
                 key={filter.id}
                 filter={filter}
                 phone={phone}
+                description="Choose which issues print."
                 open={openFilter === filter.id}
                 onOpenChange={(open) => setOpenFilter(open ? filter.id : null)}
                 onRemove={() => {
@@ -509,87 +373,6 @@ export function PrintOptionsPanel({
           </label>
         ))}
       </fieldset>
-    </div>
-  );
-}
-
-export interface PrintDefaultsControlsProps {
-  signedIn: boolean;
-  /** The settings match the person's print defaults (9.17). */
-  isSaved: boolean;
-  saveState: SaveState;
-  saveError: string | null;
-  onSave: () => void;
-  /** The settings already match what Reset returns to. */
-  isReset: boolean;
-  onReset: () => void;
-  /** Phone controls are taller, for touch. */
-  compact: boolean;
-}
-
-/**
- * Save as default and Reset to default (issues-list 9.16, 9.17, 9.32). On
- * desktop they sit in the bar with Print, so they never scroll away.
- */
-export function PrintDefaultsControls({
-  signedIn,
-  isSaved,
-  saveState,
-  saveError,
-  onSave,
-  isReset,
-  onReset,
-  compact,
-}: PrintDefaultsControlsProps): React.JSX.Element {
-  const id = React.useId();
-  const saveDisabled = !signedIn || isSaved || saveState === "saving";
-  const saveLabel =
-    saveState === "saving"
-      ? "Saving…"
-      : signedIn && isSaved
-        ? "Saved as default"
-        : "Save as default";
-  const buttonClass = (disabled: boolean): string =>
-    cn(
-      "inline-flex flex-1 items-center justify-center rounded-md px-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-      compact ? "h-8" : "h-11 border border-input",
-      disabled ? "cursor-default text-muted-foreground" : "hover:bg-muted"
-    );
-  const note =
-    saveState === "error" && saveError ? (
-      <span className="inline-flex items-start justify-center gap-1 text-destructive-text">
-        <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        {saveError}
-      </span>
-    ) : signedIn ? null : (
-      <span id={`${id}-save-reason`} className="text-muted-foreground">
-        Sign in to save defaults
-      </span>
-    );
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={saveDisabled ? undefined : onSave}
-          aria-disabled={saveDisabled}
-          aria-describedby={signedIn ? undefined : `${id}-save-reason`}
-          className={buttonClass(saveDisabled)}
-        >
-          {saveLabel}
-        </button>
-        <button
-          type="button"
-          onClick={isReset ? undefined : onReset}
-          aria-disabled={isReset}
-          className={buttonClass(isReset)}
-        >
-          Reset to default
-        </button>
-      </div>
-      <span aria-live="polite" className="text-center text-xs">
-        {note}
-      </span>
     </div>
   );
 }

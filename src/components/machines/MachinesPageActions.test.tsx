@@ -17,6 +17,7 @@ describe("MachinesPageActions", () => {
         canCreateMachine
         canPrintApronCards={false}
         apronQueueCount={0}
+        printStickersHref="/m/stickers/print"
       />
     );
     const names = [
@@ -36,6 +37,7 @@ describe("MachinesPageActions", () => {
         canCreateMachine={false}
         canPrintApronCards
         apronQueueCount={3}
+        printStickersHref="/m/stickers/print"
       />
     );
     expect(screen.queryByText("3")).not.toBeInTheDocument();
@@ -46,6 +48,7 @@ describe("MachinesPageActions", () => {
         .getAllByRole("menuitem")
         .map((item) => item.getAttribute("aria-label") ?? item.textContent)
     ).toEqual([
+      "Print stickers",
       "Print settings sheets",
       "Print apron cards, 3 in your print queue",
     ]);
@@ -56,13 +59,14 @@ describe("MachinesPageActions", () => {
     ).toHaveAttribute("href", "/m/apron-cards");
   });
 
-  it("offers everyone Print settings sheets, and apron cards only to those who can print them", async () => {
+  it("offers everyone Print stickers and Print settings sheets, and apron cards only to those who can print them", async () => {
     render(
       <MachinesPageActions
         canViewLineup={false}
         canCreateMachine={false}
         canPrintApronCards={false}
         apronQueueCount={0}
+        printStickersHref="/m/stickers/print"
       />
     );
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
@@ -71,6 +75,22 @@ describe("MachinesPageActions", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent)
-    ).toEqual(["Print settings sheets"]);
+    ).toEqual(["Print stickers", "Print settings sheets"]);
+  });
+
+  it("carries the list's search and filters to Print stickers (coin-door-stickers §4.4)", async () => {
+    render(
+      <MachinesPageActions
+        canViewLineup={false}
+        canCreateMachine={false}
+        canPrintApronCards={false}
+        apronQueueCount={0}
+        printStickersHref="/m/stickers/print?q=god&presence=all"
+      />
+    );
+    const menu = await openActions();
+    expect(
+      within(menu).getByRole("menuitem", { name: "Print stickers" })
+    ).toHaveAttribute("href", "/m/stickers/print?q=god&presence=all");
   });
 });

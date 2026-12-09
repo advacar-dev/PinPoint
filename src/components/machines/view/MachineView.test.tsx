@@ -1285,6 +1285,7 @@ describe("MachineView", () => {
         canCreateMachine={false}
         canPrintApronCards={false}
         apronQueueCount={0}
+        printStickersHref="/m/stickers/print"
       />
     );
 

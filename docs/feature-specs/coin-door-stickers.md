@@ -63,9 +63,7 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence | Resolution |
-| :---------- | :--------- | :--------- |
-| §1–§4       | Not built. | PP-e0ra    |
+_None — the current implementation matches this spec._
 
 ---
 

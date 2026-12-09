@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { describeRange } from "~/components/issues/view/issue-filters";
-import type { ListFilterModel } from "~/components/list-view/types";
+import {
+  filterValueText,
+  type ListFilterModel,
+} from "~/components/list-view/types";
 import { OPEN_STATUSES } from "~/lib/issues/status";
 import { ISSUE_VIEW_PRESET } from "~/lib/issues/view/config";
 import type { PrintFilters } from "~/lib/issues/print/settings";
 import type { IssueViewState } from "~/lib/types";
 import {
   emptyPrintFilter,
-  filterValueText,
   listFilterParts,
   printFilterModels,
   sheetFilterParts,
