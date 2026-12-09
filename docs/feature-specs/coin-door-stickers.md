@@ -1,6 +1,6 @@
 # Coin Door Stickers — Feature Spec
 
-**Status: draft.**
+**Status: approved.**
 
 **What this document is.** The requirements for coin door stickers: the small laminated QR stickers that open a machine's scan hub from its coin door, and the Print stickers page that prints them. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
@@ -26,7 +26,7 @@
 - **2.4** The right of the sticker holds, top to bottom: the PinPoint logo and name; three rows naming what the scan offers, posting a top score, reporting a problem, and getting tips and strategies, in that order; the machine's name; and the owner line.
 - **2.5** Every sticker shows all three rows, whatever the machine currently offers.
 - **2.6** The machine's name wraps to at most two lines, ending in "…" when it is longer.
-- **2.7** The owner line reads "On loan from" and the owner's display name (CORE-SEC-007). A machine with no owner has no owner line. With Show owner off (§4.11), no sticker has an owner line.
+- **2.7** The owner line reads "On loan from" and the owner's display name (CORE-SEC-007). A machine with no owner has no owner line. With Show owner off (§4.11), no sticker has an owner line, and a person can leave the owner line off one machine's sticker (§4.18).
 
 ## 3. Sticker sheet
 
@@ -49,7 +49,7 @@
 - **4.7** With every filter and the search removed, From filters lists no machines.
 - **4.8** From filters shows how many of its machines will print out of how many it lists.
 - **4.9** Added by hand offers adding any machine by name, one at a time. Each added machine can be removed, and Clear empties Added by hand without changing From filters.
-- **4.10** Both lists show each machine's name, wrapping rather than truncating, and its initials.
+- **4.10** Both lists show each machine's name, wrapping rather than truncating, its initials, and its owner line as it will print, or that it has no owner.
 - **4.11** Options offers Fill empty positions with spares and Show owner, both on by default.
 - **4.12** The page shows how many stickers, sheets, and spares will print. When no machine would print, it says so and Print is unavailable.
 - **4.13** The preview shows the sheets one at a time. It offers zoom levels Fit, 25%, 50%, 75%, and 100%, where 100% is the sheet at its real size; Fit is the default. On phones the preview opens from a Preview action.
@@ -57,6 +57,7 @@
 - **4.15** A signed-in person can save the Options as their sticker print defaults, which the page then opens with. Filters and machines are never saved.
 - **4.16** The save action reads as saved while the Options match the person's defaults. For a person who is not signed in it is unavailable, and says that signing in enables it.
 - **4.17** The page offers a reset that returns the Options to the person's defaults, or to the defaults in §4.11 for a person without any. It is unavailable while the Options already match.
+- **4.18** Each list entry whose machine has an owner line has a checkbox for that line, checked when it first appears; unchecking it prints that sticker without an owner line. While Show owner is off, the lists show no owner lines.
 
 ---
 
@@ -72,4 +73,5 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-09 | Approved. Added per-machine owner line checkboxes and owner lines in the machine lists (§2.7, §4.10, §4.18). |
 | 2026-12-08 | Spec created from the Print stickers design settled on the printing canvas. |
