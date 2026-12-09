@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ChevronDown, ChevronLeft, Printer, ZoomIn } from "lucide-react";
 import {
   resetFilter,
@@ -10,6 +10,7 @@ import {
 } from "~/components/list-view/types";
 import { barlow, barlowCondensed } from "~/components/machines/apron/fonts";
 import { savePrintStickerDefaultsAction } from "~/app/(print)/m/stickers/print/actions";
+import { usePrintAddress } from "~/components/print/use-print-address";
 import { buildMachineFilters } from "~/components/machines/view/machine-filters";
 import {
   PrintDefaultsControls,
@@ -169,7 +170,6 @@ export function StickerPrintOptions({
 }: {
   data: StickerPrintData;
 }): React.JSX.Element {
-  const router = useRouter();
   const pathname = usePathname();
   const [fromState, setFromState] = React.useState(data.fromState);
   const [choices, setChoices] = React.useState<Choices>({
@@ -203,7 +203,7 @@ export function StickerPrintOptions({
   );
   // A From filters change reloads its machines; until it lands, the
   // preview and the count are stale and Print waits.
-  const [pending, startTransition] = React.useTransition();
+  const { pending, writeAddress } = usePrintAddress();
   const [deskRef, deskSize] = useContentSize();
   const [phoneRef, phoneSize] = useContentSize();
 
@@ -216,12 +216,7 @@ export function StickerPrintOptions({
       { listQuery: data.listQuery, ...next },
       resetTarget
     );
-    const href = query ? `${pathname}?${query}` : pathname;
-    if (reload) {
-      startTransition(() => router.replace(href, { scroll: false }));
-    } else {
-      window.history.replaceState(null, "", href);
-    }
+    writeAddress(query ? `${pathname}?${query}` : pathname, reload);
   };
 
   const changeFrom = (next: MachineViewState): void => {
@@ -331,10 +326,14 @@ export function StickerPrintOptions({
 
   const print = (): void => {
     if (unavailable) return;
-    // Stickers set in a fallback font would print wider.
-    const ready =
-      "fonts" in document ? document.fonts.ready : Promise.resolve();
-    void ready.then(() => window.print());
+    // Stickers set in a fallback font would print wider, so a print waits
+    // for fonts still loading. Otherwise it prints at once: Safari ignores
+    // a print() that runs after the tap's promise callback.
+    if ("fonts" in document && document.fonts.status === "loading") {
+      void document.fonts.ready.then(() => window.print());
+    } else {
+      window.print();
+    }
   };
 
   const panel = (phone: boolean): React.JSX.Element => (
@@ -372,7 +371,9 @@ export function StickerPrintOptions({
           false
         )
       }
-      hasFilters={hasFromFilters(fromState)}
+      // From the loaded filters, like the list, so the two agree while a
+      // reload is pending.
+      hasFilters={hasFromFilters(data.fromState)}
       added={addedMachines}
       machines={data.machines}
       onAdd={(initials) => {

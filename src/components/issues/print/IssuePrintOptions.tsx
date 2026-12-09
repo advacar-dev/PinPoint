@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { ChevronLeft, Printer } from "lucide-react";
 import {
   PrintDefaultsControls,
   useSaveDefaults,
 } from "~/components/print/PrintDefaultsControls";
 import { PreviewPager } from "~/components/print/PreviewPager";
+import { usePrintAddress } from "~/components/print/use-print-address";
 import { useContentSize } from "~/components/print/use-content-size";
 import { Button } from "~/components/ui/button";
 import { savePrintIssueDefaultsAction } from "~/app/(print)/issues/print/actions";
@@ -194,7 +195,6 @@ export function IssuePrintOptions({
 }: {
   data: IssuePrintData;
 }): React.JSX.Element {
-  const router = useRouter();
   const pathname = usePathname();
   const [settings, setSettings] = React.useState<PrintSettings>(data.settings);
   const { saved, saveState, saveError, save, clearError } = useSaveDefaults(
@@ -208,7 +208,7 @@ export function IssuePrintOptions({
   );
   // A print-filter change reloads the issues; until it lands, the preview
   // and the count are stale and Print waits (issues-list 9.18).
-  const [pending, startTransition] = React.useTransition();
+  const { pending, writeAddress } = usePrintAddress();
   const [deskRef, deskSize] = useContentSize();
   const [phoneRef, phoneSize] = useContentSize();
 
@@ -227,12 +227,7 @@ export function IssuePrintOptions({
     clearError();
     const query = new URLSearchParams(data.listQuery);
     query.set(PRINT_SETTINGS_PARAM, JSON.stringify(canonical(next)));
-    const href = `${pathname}?${query.toString()}`;
-    if (refetch) {
-      startTransition(() => router.replace(href, { scroll: false }));
-    } else {
-      window.history.replaceState(null, "", href);
-    }
+    writeAddress(`${pathname}?${query.toString()}`, refetch);
   };
 
   const changeSettings = (patch: Partial<PrintSettings>): void =>
@@ -396,7 +391,7 @@ export function IssuePrintOptions({
 
       {/* Desktop: the panel beside the preview. */}
       <div className="issue-print__screen hidden h-full md:flex">
-        <aside className="flex w-100 shrink-0 flex-col border-r border-border bg-card">
+        <aside className="flex w-80 shrink-0 flex-col border-r border-border bg-card">
           <div className="issue-print__options flex-1 overflow-y-scroll p-6">
             <h1 className="mb-4 text-lg font-bold">Print issues</h1>
             {panel(false)}

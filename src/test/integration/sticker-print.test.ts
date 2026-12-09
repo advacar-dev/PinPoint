@@ -100,6 +100,58 @@ describe("Print stickers' defaults — PGlite integration", () => {
     expect((await opened("")).saved).toBeNull();
   });
 
+  async function addMarsMachines(): Promise<void> {
+    const db = await getTestDb();
+    await db.insert(machines).values([
+      createTestMachine({
+        initials: "ZM",
+        name: "Mars Zulu",
+        ownerId: VIEWER,
+      }),
+      createTestMachine({ initials: "MA", name: "Mars Alpha" }),
+      createTestMachine({ initials: "MM", name: "Mars Mid" }),
+    ]);
+  }
+
+  it("4.7: lists no From machines without a From filter", async () => {
+    await addMarsMachines();
+    // The list's default presence is itself a filter, so "none" needs `all`.
+    const data = await loadStickerPrint({ presence: "all" });
+    expect(data.fromMachines).toEqual([]);
+    expect(data.machines.length).toBe(4);
+  });
+
+  it("4.7: lists From machines in title order, with no owner as null", async () => {
+    await addMarsMachines();
+    const data = await loadStickerPrint({ q: "mars" });
+    expect(data.fromMachines).toEqual([
+      { initials: "MA", name: "Mars Alpha", ownerName: null },
+      { initials: "MM", name: "Mars Mid", ownerName: null },
+      { initials: "ZM", name: "Mars Zulu", ownerName: "Vera Viewer" },
+    ]);
+  });
+
+  it("4.6: prunes unchecked and owner-line-unchecked initials to machines present", async () => {
+    await addMarsMachines();
+    const data = await loadStickerPrint({
+      q: "mars",
+      skip: "MA,AA,NOPE",
+      noOwner: "ZM,AA,NOPE",
+      add: "AA",
+      noOwnerAdd: "AA,MM",
+    });
+    // AA exists but is not a From match; NOPE does not exist.
+    expect(data.unchecked).toEqual(["MA"]);
+    expect(data.noOwnerFrom).toEqual(["ZM"]);
+    // Added-by-hand owner-line entries are kept only for added machines.
+    expect(data.noOwnerAdded).toEqual(["AA"]);
+  });
+
+  it("4.9: drops Added by hand initials that match no machine", async () => {
+    const data = await loadStickerPrint({ add: "ZZ,AA,GONE" });
+    expect(data.added).toEqual(["AA"]);
+  });
+
   it("4.15: saves only the Options as the person's defaults", async () => {
     const options = { spares: false, showOwner: true, added: ["AA"] };
     const result = await savePrintStickerDefaultsAction(options);
