@@ -136,6 +136,13 @@ export const userProfiles = pgTable(
      * predate a later change to the options.
      */
     printIssueDefaults: jsonb("print_issue_defaults"),
+    /**
+     * The person's saved print defaults for coin door stickers
+     * (coin-door-stickers 4.15): the Options only, never machines or
+     * filters. Null until they first save. Read it through the sticker
+     * print-defaults parser, never as trusted shape.
+     */
+    printStickerDefaults: jsonb("print_sticker_defaults"),
     termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
