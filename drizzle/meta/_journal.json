@@ -813,6 +813,13 @@
       "when": 1796568411741,
       "tag": "0115_print-issue-defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1796845152712,
+      "tag": "0116_print-sticker-defaults",
+      "breakpoints": true
     }
   ]
 }
