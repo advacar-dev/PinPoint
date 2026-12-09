@@ -10,8 +10,8 @@
 
 ## 1. Concepts
 
-- **Scan hub** — the page a machine's apron-card QR opens. One hub per machine, at its own URL, distinct from the machine page and its tabs. Player-facing: it exists so the person standing at the machine can post a score, report a problem, and see what others have posted — not to maintain the machine.
-- **Scan source** — the `apron` source tag the QR carries. The hub reads it and passes it on to the actions it launches, so scan traffic stays attributable.
+- **Scan hub** — the page a machine's apron-card QR and coin door sticker QR open. One hub per machine, at its own URL, distinct from the machine page and its tabs. Player-facing: it exists so the person standing at the machine can post a score, report a problem, and see what others have posted — not to maintain the machine.
+- **Scan source** — the `apron` source tag the apron card's QR carries; the coin door sticker's QR carries none (coin-door-stickers §2.3). The hub reads it and passes it on to the actions it launches, so scan traffic stays attributable.
 - **Thumb zone** — _Retired 2026-11-23._ The hub has no pinned bar; its action buttons sit in the page flow (§3.4).
 - **PinBrain** — the Collective's Gemini Notebook, linked from the hub (PinBrain spec §1).
 
@@ -64,6 +64,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-08 | §1: the coin door sticker's QR also opens the hub, and carries no scan source. |
 | 2026-11-23 | §1 Thumb zone retired and PinBrain added. §3.1: the identity block no longer links to the Info page. §3.4: the action buttons move into the page flow after the artwork band, with a second row holding Game details and Ask PinBrain. §3.7: the band leaves both button rows and the top of Top scores visible. §4.2: Report a problem spans its row. §4.5–§4.6 added. §5.5: nothing is pinned. §5.6 retired. §6.1: the second-row buttons are outlined. |
 | 2026-10-02 | §2.2: the tab strip includes the Apron card tab. |
 | 2026-10-02 | §6.1: Report a problem stays on the `warning` token, described as yellow; the tie to the Major severity color is dropped (Major is orange under the PP-jb9v.1 state palette). |
