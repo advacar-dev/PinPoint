@@ -9,10 +9,12 @@
  * - `add`: Added by hand, in the order added (§4.9).
  * - `noOwner`, `noOwnerAdd`: From filters' and Added by hand's machines
  *   whose owner line is unchecked, each list on its own.
- * - `spares=off`, `ownerLine=off`: the Options turned off (§4.11).
+ * - `spares`, `ownerLine` (`on` or `off`): an Option set apart from the
+ *   person's defaults (§4.11, §4.15); absent, it is their default.
  */
 
 import type { MachineViewState } from "~/lib/types";
+import type { StickerOptions } from "./defaults";
 
 const FROM = "from";
 const SKIP = "skip";
@@ -21,6 +23,7 @@ const SPARES = "spares";
 const OWNER_LINE = "ownerLine";
 const NO_OWNER_FROM = "noOwner";
 const NO_OWNER_ADDED = "noOwnerAdd";
+const ON = "on";
 const OFF = "off";
 
 const STICKER_PARAMS: readonly string[] = [
@@ -49,12 +52,19 @@ export interface StickerQuery {
   unchecked: string[];
   /** Initials added by hand, in the order added. */
   added: string[];
-  spares: boolean;
-  showOwner: boolean;
+  /** Each Option the address sets, or null to use the person's default. */
+  spares: boolean | null;
+  showOwner: boolean | null;
   /** From filters' machines whose owner line is unchecked. */
   noOwnerFrom: string[];
   /** Added by hand's machines whose owner line is unchecked. */
   noOwnerAdded: string[];
+}
+
+function option(value: string | null): boolean | null {
+  if (value === ON) return true;
+  if (value === OFF) return false;
+  return null;
 }
 
 /** Machine initials from a comma list, each once, in order. */
@@ -79,8 +89,8 @@ export function parseStickerQuery(params: URLSearchParams): StickerQuery {
     fromQuery,
     unchecked: initialsList(params.get(SKIP)),
     added: initialsList(params.get(ADD)),
-    spares: params.get(SPARES) !== OFF,
-    showOwner: params.get(OWNER_LINE) !== OFF,
+    spares: option(params.get(SPARES)),
+    showOwner: option(params.get(OWNER_LINE)),
     noOwnerFrom: initialsList(params.get(NO_OWNER_FROM)),
     noOwnerAdded: initialsList(params.get(NO_OWNER_ADDED)),
   };
@@ -98,14 +108,25 @@ export interface StickerPageState {
   noOwnerAdded: readonly string[];
 }
 
-/** The page's address for its current choices, the list's query first. */
-export function stickerPageQuery(state: StickerPageState): string {
+/**
+ * The page's address for its current choices, the list's query first. An
+ * Option goes in only where it differs from `defaults`, the Options the
+ * page opens with when the address leaves them out.
+ */
+export function stickerPageQuery(
+  state: StickerPageState,
+  defaults: StickerOptions
+): string {
   const query = new URLSearchParams(state.listQuery);
   if (state.from !== null) query.set(FROM, state.from);
   if (state.unchecked.length > 0) query.set(SKIP, state.unchecked.join(","));
   if (state.added.length > 0) query.set(ADD, state.added.join(","));
-  if (!state.spares) query.set(SPARES, OFF);
-  if (!state.showOwner) query.set(OWNER_LINE, OFF);
+  if (state.spares !== defaults.spares) {
+    query.set(SPARES, state.spares ? ON : OFF);
+  }
+  if (state.showOwner !== defaults.showOwner) {
+    query.set(OWNER_LINE, state.showOwner ? ON : OFF);
+  }
   if (state.noOwnerFrom.length > 0) {
     query.set(NO_OWNER_FROM, state.noOwnerFrom.join(","));
   }

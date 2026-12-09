@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import type { ListFilterModel } from "~/components/list-view/types";
 import { PrintFilterEntry } from "~/components/print/PrintFilterEntry";
 import {
@@ -22,7 +22,6 @@ import {
   fieldLabel,
   type PrintTagType,
 } from "~/lib/issues/print/sheets";
-import { cn } from "~/lib/utils";
 import type { FilterPart } from "./print-filters";
 
 const SELECT_CLASS =
@@ -34,8 +33,6 @@ const ORDER_GRID_CLASS =
   "flex flex-col gap-1 md:grid md:grid-cols-[6rem_minmax(0,1fr)] md:items-center md:gap-x-3 md:gap-y-2";
 const ORDER_LABEL_CLASS =
   "mt-2 text-sm text-muted-foreground first:mt-1 md:mt-0 md:first:mt-0";
-
-export type SaveState = "idle" | "saving" | "error";
 
 export interface PrintOptionsPanelProps {
   settings: PrintSettings;
@@ -376,87 +373,6 @@ export function PrintOptionsPanel({
           </label>
         ))}
       </fieldset>
-    </div>
-  );
-}
-
-export interface PrintDefaultsControlsProps {
-  signedIn: boolean;
-  /** The settings match the person's print defaults (9.17). */
-  isSaved: boolean;
-  saveState: SaveState;
-  saveError: string | null;
-  onSave: () => void;
-  /** The settings already match what Reset returns to. */
-  isReset: boolean;
-  onReset: () => void;
-  /** Phone controls are taller, for touch. */
-  compact: boolean;
-}
-
-/**
- * Save as default and Reset to default (issues-list 9.16, 9.17, 9.32). On
- * desktop they sit in the bar with Print, so they never scroll away.
- */
-export function PrintDefaultsControls({
-  signedIn,
-  isSaved,
-  saveState,
-  saveError,
-  onSave,
-  isReset,
-  onReset,
-  compact,
-}: PrintDefaultsControlsProps): React.JSX.Element {
-  const id = React.useId();
-  const saveDisabled = !signedIn || isSaved || saveState === "saving";
-  const saveLabel =
-    saveState === "saving"
-      ? "Saving…"
-      : signedIn && isSaved
-        ? "Saved as default"
-        : "Save as default";
-  const buttonClass = (disabled: boolean): string =>
-    cn(
-      "inline-flex flex-1 items-center justify-center rounded-md px-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
-      compact ? "h-8" : "h-11 border border-input",
-      disabled ? "cursor-default text-muted-foreground" : "hover:bg-muted"
-    );
-  const note =
-    saveState === "error" && saveError ? (
-      <span className="inline-flex items-start justify-center gap-1 text-destructive-text">
-        <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-        {saveError}
-      </span>
-    ) : signedIn ? null : (
-      <span id={`${id}-save-reason`} className="text-muted-foreground">
-        Sign in to save defaults
-      </span>
-    );
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={saveDisabled ? undefined : onSave}
-          aria-disabled={saveDisabled}
-          aria-describedby={signedIn ? undefined : `${id}-save-reason`}
-          className={buttonClass(saveDisabled)}
-        >
-          {saveLabel}
-        </button>
-        <button
-          type="button"
-          onClick={isReset ? undefined : onReset}
-          aria-disabled={isReset}
-          className={buttonClass(isReset)}
-        >
-          Reset to default
-        </button>
-      </div>
-      <span aria-live="polite" className="text-center text-xs">
-        {note}
-      </span>
     </div>
   );
 }

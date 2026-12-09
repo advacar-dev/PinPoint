@@ -435,6 +435,18 @@ const PERMISSIONS_MATRIX_DEFINITION = [
         },
       },
       {
+        id: "machines.stickers.defaults",
+        label: "Save sticker print defaults",
+        description: "Save the Options for printing coin door stickers",
+        access: {
+          unauthenticated: false,
+          guest: true,
+          member: true,
+          technician: true,
+          admin: true,
+        },
+      },
+      {
         id: "machines.delete",
         label: "Delete machines",
         description: "Permanently delete machines from the system",

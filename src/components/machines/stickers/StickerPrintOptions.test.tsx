@@ -39,6 +39,12 @@ const navigation = vi.hoisted(() => {
   return { replace, router: { replace }, pathname: "/m/stickers/print" };
 });
 
+const saveAction = vi.hoisted(() => vi.fn());
+
+vi.mock("~/app/(print)/m/stickers/print/actions", () => ({
+  savePrintStickerDefaultsAction: saveAction,
+}));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => navigation.router,
   usePathname: () => navigation.pathname,
@@ -82,6 +88,7 @@ function stickerData(
     added: [],
     spares: true,
     showOwner: true,
+    saved: null,
     noOwnerFrom: [],
     noOwnerAdded: [],
     scanSiteUrl: PRODUCTION_SITE_URL,
@@ -146,6 +153,7 @@ describe("StickerPrintOptions", () => {
 
   beforeEach(() => {
     navigation.replace.mockReset();
+    saveAction.mockReset();
     print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     replaceState = vi.spyOn(window.history, "replaceState");
   });
@@ -362,6 +370,108 @@ describe("StickerPrintOptions", () => {
       desk.queryAllByRole("checkbox", { name: /^On loan from/ })
     ).toHaveLength(0);
     expect(desk.queryByText("No owner")).not.toBeInTheDocument();
+  });
+
+  describe("sticker print defaults (§4.15–§4.17)", () => {
+    it("4.15, 4.16: Save reads as saved while the Options match the saved defaults, and saves only the Options", async () => {
+      saveAction.mockResolvedValue({ ok: true, value: null });
+      const { user, desk } = renderStickers({
+        signedIn: true,
+        saved: { spares: true, showOwner: true },
+        added: ["MM"],
+        noOwnerAdded: ["MM"],
+      });
+      expect(
+        desk.getByRole("button", { name: "Saved as default" })
+      ).toHaveAttribute("aria-disabled", "true");
+
+      await user.click(desk.getByRole("checkbox", { name: "Show owner" }));
+      const save = desk.getByRole("button", { name: "Save as default" });
+      expect(save).toHaveAttribute("aria-disabled", "false");
+      await user.click(save);
+
+      expect(saveAction).toHaveBeenCalledWith({
+        spares: true,
+        showOwner: false,
+      });
+      expect(
+        await desk.findByRole("button", { name: "Saved as default" })
+      ).toHaveAttribute("aria-disabled", "true");
+      // Now the default, Show owner off leaves the address.
+      await user.click(
+        desk.getByRole("checkbox", { name: "Fill empty positions with spares" })
+      );
+      const address = lastAddress(replaceState).searchParams;
+      expect(address.get("ownerLine")).toBeNull();
+      expect(address.get("spares")).toBe("off");
+    });
+
+    it("4.15: opens with the saved Options, and the address sets one apart from them", () => {
+      const { desk, printed } = renderStickers({
+        saved: { spares: false, showOwner: false },
+        spares: false,
+        showOwner: false,
+      });
+      expect(
+        desk.getByRole("checkbox", { name: "Fill empty positions with spares" })
+      ).not.toBeChecked();
+      expect(
+        desk.getByRole("checkbox", { name: "Show owner" })
+      ).not.toBeChecked();
+      expect(printedNames(printed)).toHaveLength(3);
+      expect(printed.querySelectorAll(".sticker__owner")).toHaveLength(0);
+    });
+
+    it("4.17: Reset returns the Options to the saved defaults, and is unavailable while they match", async () => {
+      const { user, desk } = renderStickers({
+        saved: { spares: false, showOwner: true },
+        spares: true,
+      });
+      const reset = desk.getByRole("button", { name: "Reset to default" });
+      expect(reset).toHaveAttribute("aria-disabled", "false");
+
+      await user.click(reset);
+
+      expect(
+        desk.getByRole("checkbox", { name: "Fill empty positions with spares" })
+      ).not.toBeChecked();
+      expect(reset).toHaveAttribute("aria-disabled", "true");
+      expect(lastAddress(replaceState).searchParams.get("spares")).toBeNull();
+    });
+
+    it("4.17: without saved defaults, Reset returns to both Options on", async () => {
+      const { user, desk } = renderStickers({ showOwner: false });
+      await user.click(desk.getByRole("button", { name: "Reset to default" }));
+      expect(desk.getByRole("checkbox", { name: "Show owner" })).toBeChecked();
+      expect(
+        desk.getByRole("checkbox", { name: "Fill empty positions with spares" })
+      ).toBeChecked();
+    });
+
+    it("4.16: for someone signed out, Save is unavailable and says signing in enables it", async () => {
+      const { user, desk } = renderStickers({ signedIn: false });
+      const save = desk.getByRole("button", { name: "Save as default" });
+      expect(save).toHaveAttribute("aria-disabled", "true");
+      expect(save).toHaveAccessibleDescription("Sign in to save defaults");
+      await user.click(save);
+      expect(saveAction).not.toHaveBeenCalled();
+    });
+
+    it("shows a failed save's message", async () => {
+      saveAction.mockResolvedValue({
+        ok: false,
+        code: "SERVER",
+        message: "Your sticker defaults could not be saved. Try again.",
+      });
+      const { user, desk } = renderStickers({ signedIn: true });
+      await user.click(desk.getByRole("checkbox", { name: "Show owner" }));
+      await user.click(desk.getByRole("button", { name: "Save as default" }));
+      expect(
+        await desk.findByText(
+          "Your sticker defaults could not be saved. Try again."
+        )
+      ).toBeVisible();
+    });
   });
 
   it("4.11: spares off leaves the last sheet short", async () => {

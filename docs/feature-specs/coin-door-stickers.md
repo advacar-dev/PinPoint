@@ -63,9 +63,7 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence                                    | Resolution |
-| :---------- | :-------------------------------------------- | :--------- |
-| §4.15–§4.17 | No saved sticker print defaults or reset yet. | PP-e0ra    |
+_None — the current implementation matches this spec._
 
 ---
 

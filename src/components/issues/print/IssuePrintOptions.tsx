@@ -4,6 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft, Printer } from "lucide-react";
+import {
+  PrintDefaultsControls,
+  useSaveDefaults,
+} from "~/components/print/PrintDefaultsControls";
 import { PreviewPager } from "~/components/print/PreviewPager";
 import { useContentSize } from "~/components/print/use-content-size";
 import { Button } from "~/components/ui/button";
@@ -38,11 +42,7 @@ import {
   sheetFilterParts,
   type FilterPart,
 } from "./print-filters";
-import {
-  PrintDefaultsControls,
-  PrintOptionsPanel,
-  type SaveState,
-} from "./PrintOptionsPanel";
+import { PrintOptionsPanel } from "./PrintOptionsPanel";
 import "./issue-print.css";
 import { useMeasuredSheets } from "./use-measured-sheets";
 
@@ -197,9 +197,11 @@ export function IssuePrintOptions({
   const router = useRouter();
   const pathname = usePathname();
   const [settings, setSettings] = React.useState<PrintSettings>(data.settings);
-  const [saved, setSaved] = React.useState<PrintSettings | null>(data.saved);
-  const [saveState, setSaveState] = React.useState<SaveState>("idle");
-  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const { saved, saveState, saveError, save, clearError } = useSaveDefaults(
+    data.saved,
+    (next: PrintSettings) => savePrintIssueDefaultsAction(canonical(next)),
+    "Your print defaults could not be saved. Try again."
+  );
   const [page, setPage] = React.useState(0);
   const [phoneView, setPhoneView] = React.useState<"options" | "preview">(
     "options"
@@ -222,7 +224,7 @@ export function IssuePrintOptions({
     );
     setSettings(next);
     setPage(0);
-    if (saveState === "error") setSaveState("idle");
+    clearError();
     const query = new URLSearchParams(data.listQuery);
     query.set(PRINT_SETTINGS_PARAM, JSON.stringify(canonical(next)));
     const href = `${pathname}?${query.toString()}`;
@@ -302,25 +304,6 @@ export function IssuePrintOptions({
   const resetTarget = saved ?? PRINT_DEFAULTS;
   const isReset = samePrintSettings(settings, resetTarget);
   const reset = (): void => update(resetTarget);
-  const save = (): void => {
-    setSaveState("saving");
-    setSaveError(null);
-    savePrintIssueDefaultsAction(canonical(settings))
-      .then((result) => {
-        if (result.ok) {
-          setSaved(settings);
-          setSaveState("idle");
-        } else {
-          setSaveState("error");
-          setSaveError(result.message);
-        }
-      })
-      .catch(() => {
-        // A rejected call (network or deploy skew) must not leave Save stuck.
-        setSaveState("error");
-        setSaveError("Your print defaults could not be saved. Try again.");
-      });
-  };
   const unavailable = empty || pending;
   const print = (): void => {
     if (!unavailable) window.print();
@@ -350,7 +333,7 @@ export function IssuePrintOptions({
       isSaved={isSaved}
       saveState={saveState}
       saveError={saveError}
-      onSave={save}
+      onSave={() => save(settings)}
       isReset={isReset}
       onReset={reset}
       compact={compact}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getMachineViewPreset } from "~/lib/machines/view/config";
+import { STICKER_DEFAULTS } from "./defaults";
 import { hasFromFilters, parseStickerQuery, stickerPageQuery } from "./query";
 
 const PRESET = getMachineViewPreset("machines").defaultState;
@@ -36,10 +37,10 @@ describe("parseStickerQuery (coin-door-stickers §4)", () => {
     expect(query.noOwnerAdded).toEqual(["MM"]);
   });
 
-  it("turns both Options on by default (§4.11)", () => {
-    const query = parseStickerQuery(new URLSearchParams());
-    expect(query.spares).toBe(true);
-    expect(query.showOwner).toBe(true);
+  it("leaves an Option it does not set to the person's default (§4.15)", () => {
+    const query = parseStickerQuery(new URLSearchParams("spares=maybe"));
+    expect(query.spares).toBeNull();
+    expect(query.showOwner).toBeNull();
     expect(query.unchecked).toEqual([]);
     expect(query.added).toEqual([]);
     expect(query.noOwnerFrom).toEqual([]);
@@ -47,16 +48,19 @@ describe("parseStickerQuery (coin-door-stickers §4)", () => {
   });
 
   it("round-trips the page's choices after the list's query", () => {
-    const href = stickerPageQuery({
-      listQuery: "q=god",
-      from: "presence=all&q=god",
-      unchecked: ["GZ"],
-      added: ["MM", "TMNT"],
-      spares: false,
-      showOwner: true,
-      noOwnerFrom: ["GZ"],
-      noOwnerAdded: ["MM"],
-    });
+    const href = stickerPageQuery(
+      {
+        listQuery: "q=god",
+        from: "presence=all&q=god",
+        unchecked: ["GZ"],
+        added: ["MM", "TMNT"],
+        spares: false,
+        showOwner: true,
+        noOwnerFrom: ["GZ"],
+        noOwnerAdded: ["MM"],
+      },
+      STICKER_DEFAULTS
+    );
     expect(href).toBe(
       "q=god&from=presence%3Dall%26q%3Dgod&skip=GZ&add=MM%2CTMNT&spares=off&noOwner=GZ&noOwnerAdd=MM"
     );
@@ -66,9 +70,30 @@ describe("parseStickerQuery (coin-door-stickers §4)", () => {
     expect(query.unchecked).toEqual(["GZ"]);
     expect(query.added).toEqual(["MM", "TMNT"]);
     expect(query.spares).toBe(false);
-    expect(query.showOwner).toBe(true);
+    // Show owner is on, as by default, so the address leaves it out.
+    expect(query.showOwner).toBeNull();
     expect(query.noOwnerFrom).toEqual(["GZ"]);
     expect(query.noOwnerAdded).toEqual(["MM"]);
+  });
+
+  it("writes an Option only where it differs from the person's defaults", () => {
+    const state = {
+      listQuery: "",
+      from: null,
+      unchecked: [],
+      added: [],
+      spares: true,
+      showOwner: false,
+      noOwnerFrom: [],
+      noOwnerAdded: [],
+    };
+    const saved = { spares: false, showOwner: false };
+    const href = stickerPageQuery(state, saved);
+    expect(href).toBe("spares=on");
+    const query = parseStickerQuery(new URLSearchParams(href));
+    expect(query.spares).toBe(true);
+    expect(query.showOwner).toBeNull();
+    expect(stickerPageQuery({ ...state, spares: false }, saved)).toBe("");
   });
 });
 

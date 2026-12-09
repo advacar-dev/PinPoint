@@ -9,13 +9,23 @@ import {
   type ListFilterModel,
 } from "~/components/list-view/types";
 import { barlow, barlowCondensed } from "~/components/machines/apron/fonts";
+import { savePrintStickerDefaultsAction } from "~/app/(print)/m/stickers/print/actions";
 import { buildMachineFilters } from "~/components/machines/view/machine-filters";
+import {
+  PrintDefaultsControls,
+  useSaveDefaults,
+} from "~/components/print/PrintDefaultsControls";
 import { PreviewPager } from "~/components/print/PreviewPager";
 import {
   useContentSize,
   type ContentSize,
 } from "~/components/print/use-content-size";
 import { Button } from "~/components/ui/button";
+import {
+  sameStickerOptions,
+  STICKER_DEFAULTS,
+  type StickerOptions,
+} from "~/lib/machines/stickers/defaults";
 import type { StickerPrintData } from "~/lib/machines/stickers/load";
 import {
   hasFromFilters,
@@ -171,6 +181,14 @@ export function StickerPrintOptions({
     noOwnerFrom: data.noOwnerFrom,
     noOwnerAdded: data.noOwnerAdded,
   });
+  const { saved, saveState, saveError, save, clearError } = useSaveDefaults(
+    data.saved,
+    savePrintStickerDefaultsAction,
+    "Your sticker defaults could not be saved. Try again."
+  );
+  // Reset returns to the person's defaults, or §4.11's (§4.17); the address
+  // leaves out an Option that matches them.
+  const resetTarget = saved ?? STICKER_DEFAULTS;
   // The filters showing as entries: those set, and those just added at Any.
   const [shownFilters, setShownFilters] = React.useState(() =>
     setFilterIds(data.fromState)
@@ -193,7 +211,11 @@ export function StickerPrintOptions({
     const next = { ...choices, ...patch };
     setChoices(next);
     setSheetIndex(0);
-    const query = stickerPageQuery({ listQuery: data.listQuery, ...next });
+    clearError();
+    const query = stickerPageQuery(
+      { listQuery: data.listQuery, ...next },
+      resetTarget
+    );
     const href = query ? `${pathname}?${query}` : pathname;
     if (reload) {
       startTransition(() => router.replace(href, { scroll: false }));
@@ -392,6 +414,22 @@ export function StickerPrintOptions({
   );
 
   const countId = React.useId();
+  const options: StickerOptions = {
+    spares: choices.spares,
+    showOwner: choices.showOwner,
+  };
+  const defaultsControls = (compact: boolean): React.JSX.Element => (
+    <PrintDefaultsControls
+      signedIn={data.signedIn}
+      isSaved={saved !== null && sameStickerOptions(options, saved)}
+      saveState={saveState}
+      saveError={saveError}
+      onSave={() => save(options)}
+      isReset={sameStickerOptions(options, resetTarget)}
+      onReset={() => commit(resetTarget, false)}
+      compact={compact}
+    />
+  );
   const count = (layout: string): React.JSX.Element => (
     <p
       id={`${countId}-${layout}`}
@@ -466,6 +504,7 @@ export function StickerPrintOptions({
                 <Link href={listHref}>Cancel</Link>
               </Button>
             </div>
+            {defaultsControls(true)}
           </div>
         </aside>
         <section
@@ -513,6 +552,9 @@ export function StickerPrintOptions({
               </div>
             </div>
             {panel(true)}
+            <div className="border-t border-border pt-4">
+              {defaultsControls(false)}
+            </div>
           </div>
         ) : (
           <section

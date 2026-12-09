@@ -1,9 +1,18 @@
 import "server-only";
 
+import { eq } from "drizzle-orm";
+import { getViewer } from "~/lib/auth/viewer";
 import { toListSearchParams } from "~/lib/list-view/url-state";
 import { loadMachineViewMatches } from "~/lib/machines/view/queries";
 import type { MachineViewResult, MachineViewState } from "~/lib/types";
 import { PRODUCTION_SITE_URL } from "~/lib/url";
+import { db } from "~/server/db";
+import { userProfiles } from "~/server/db/schema";
+import {
+  parseStickerOptions,
+  STICKER_DEFAULTS,
+  type StickerOptions,
+} from "./defaults";
 import { hasFromFilters, parseStickerQuery } from "./query";
 import type { StickerMachine } from "./run";
 
@@ -28,14 +37,30 @@ export interface StickerPrintData {
   unchecked: string[];
   /** Added by hand's machines that exist, in the order added. */
   added: string[];
+  /** The Options the page opens with (§4.11, §4.15). */
   spares: boolean;
   showOwner: boolean;
+  /** The person's saved Options, or null when they have none (§4.15). */
+  saved: StickerOptions | null;
   /** From filters' machines, still matching, whose owner line is unchecked. */
   noOwnerFrom: string[];
   /** Added by hand's machines whose owner line is unchecked. */
   noOwnerAdded: string[];
   /** Where every sticker's QR code points: production (§2.3). */
   scanSiteUrl: string;
+}
+
+/** The person's saved sticker Options, read leniently (§4.15). */
+async function loadSavedStickerOptions(
+  userId: string
+): Promise<StickerOptions | null> {
+  const profile = await db.query.userProfiles.findFirst({
+    where: eq(userProfiles.id, userId),
+    columns: { printStickerDefaults: true },
+  });
+  return profile?.printStickerDefaults == null
+    ? null
+    : parseStickerOptions(profile.printStickerDefaults);
 }
 
 const toSticker = ({
@@ -53,11 +78,18 @@ export async function loadStickerPrint(
   searchParams: Record<string, string | string[] | undefined>
 ): Promise<StickerPrintData> {
   const query = parseStickerQuery(toListSearchParams(searchParams));
-  const matches = await loadMachineViewMatches({
-    scope: { kind: "all" },
-    preset: "machines",
-    searchParams: query.fromQuery,
-  });
+  const viewer = await getViewer();
+  const [matches, saved] = await Promise.all([
+    loadMachineViewMatches({
+      scope: { kind: "all" },
+      preset: "machines",
+      searchParams: query.fromQuery,
+    }),
+    viewer.userId === undefined
+      ? Promise.resolve(null)
+      : loadSavedStickerOptions(viewer.userId),
+  ]);
+  const base = saved ?? STICKER_DEFAULTS;
   const byId = new Map(matches.scope.map((machine) => [machine.id, machine]));
   const fromMachines = hasFromFilters(matches.state)
     ? matches.matchingIds.flatMap((id) => {
@@ -82,8 +114,9 @@ export async function loadStickerPrint(
     machines: matches.scope.map(toSticker),
     unchecked: query.unchecked.filter((initials) => matching.has(initials)),
     added,
-    spares: query.spares,
-    showOwner: query.showOwner,
+    spares: query.spares ?? base.spares,
+    showOwner: query.showOwner ?? base.showOwner,
+    saved,
     noOwnerFrom: query.noOwnerFrom.filter((initials) => matching.has(initials)),
     noOwnerAdded: query.noOwnerAdded.filter((initials) =>
       added.includes(initials)
