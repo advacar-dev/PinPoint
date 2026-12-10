@@ -10,11 +10,13 @@ import {
   DRAFT_VERSION,
   REPORT_DRAFT_KEY,
   LEGACY_DRAFT_KEY,
+  INITIAL_ENTRY_IDEMPOTENCY_KEY,
   type SharedEntry,
   type SingleOnlyState,
 } from "./report-draft-schema";
 
 export type { SharedEntry, SingleOnlyState };
+export { INITIAL_ENTRY_IDEMPOTENCY_KEY };
 
 export interface Assignee {
   id: string;
@@ -55,23 +57,6 @@ const ReportDraftContext = React.createContext<ReportDraftValue | null>(null);
 function blankEntry(): SharedEntry {
   return defaultEntry(crypto.randomUUID());
 }
-
-/**
- * Deterministic idempotency key for the initial blank entry. The provider's
- * initial state runs on the server (SSR) and again on the first client render;
- * a real `crypto.randomUUID()` here produces a different value each time, so
- * the DOM attributes derived from it — QuickReportGrid's
- * `data-testid="machine-<key>"`, the row's `<key>-watch` checkbox id, and the
- * Single form's hidden `idempotencyKey` input value — mismatch between server
- * and client and trigger a React hydration warning (PP-hqqib). Using a fixed
- * key makes the first render identical on both sides; the mount-time hydrate
- * effect below swaps it for a fresh unique key (via `withRealKeys`) before the
- * user can submit, so submission idempotency is preserved. It is a valid
- * UUIDv4 shape so it passes the draft schema's `.uuid()` guard if it is briefly
- * persisted.
- */
-export const INITIAL_ENTRY_IDEMPOTENCY_KEY =
-  "00000000-0000-4000-8000-000000000000";
 
 function placeholderEntry(): SharedEntry {
   return defaultEntry(INITIAL_ENTRY_IDEMPOTENCY_KEY);

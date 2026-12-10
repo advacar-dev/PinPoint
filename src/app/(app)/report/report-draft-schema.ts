@@ -84,6 +84,25 @@ export interface ReportDraft {
   single: SingleOnlyState;
 }
 
+/**
+ * Deterministic idempotency key for the initial blank entry. The provider's
+ * initial state runs on the server (SSR) and again on the first client render;
+ * a real `crypto.randomUUID()` here produces a different value each time, so
+ * the DOM attributes derived from it — QuickReportGrid's
+ * `data-testid="machine-<key>"`, the row's `<key>-watch` checkbox id, and the
+ * Single form's hidden `idempotencyKey` input value — mismatch between server
+ * and client and trigger a React hydration warning (PP-hqqib). Using a fixed
+ * key makes the first render identical on both sides; the mount-time hydrate
+ * effect below swaps it for a fresh unique key (via `withRealKeys`) before the
+ * user can submit, so submission idempotency is preserved. It is a valid
+ * UUIDv4 shape so it passes the draft schema's `.uuid()` guard if it is briefly
+ * persisted. The report schemas reject it, so a submit that somehow carries it
+ * (JS off, pre-hydration) fails loudly instead of deduping unrelated reports
+ * onto one issue.
+ */
+export const INITIAL_ENTRY_IDEMPOTENCY_KEY =
+  "00000000-0000-4000-8000-000000000000";
+
 /** Default synced fields for a fresh entry #1 (mirrors the Single form's
  *  defaults, since Single is the default tab). `idempotencyKey` is supplied by
  *  the caller so tests are deterministic and the store owns key rotation. */

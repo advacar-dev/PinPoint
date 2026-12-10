@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parsePublicIssueForm } from "./validation";
+import { INITIAL_ENTRY_IDEMPOTENCY_KEY } from "./report-draft-schema";
 
 describe("Public Issue Form Validation", () => {
   it("should fail validation when machineId is missing", () => {
@@ -162,6 +163,22 @@ describe("Public Issue Form Validation", () => {
     if (!result.success) {
       // The field path must not leak into the message (PP-idrb §7).
       expect(result.error).not.toContain("assignedTo");
+    }
+  });
+
+  it("rejects the SSR placeholder idempotency key (PP-hqqib)", () => {
+    const formData = new FormData();
+    formData.set("machineId", "00000000-0000-0000-0000-000000000000");
+    formData.set("title", "Valid Title");
+    formData.set("severity", "minor");
+    formData.set("frequency", "intermittent");
+    formData.set("idempotencyKey", INITIAL_ENTRY_IDEMPOTENCY_KEY);
+
+    const result = parsePublicIssueForm(formData);
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toBe("Invalid idempotency key");
     }
   });
 });
