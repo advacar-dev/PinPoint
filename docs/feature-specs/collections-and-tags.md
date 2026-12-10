@@ -86,7 +86,7 @@
 ## 6. A Person's Machines
 
 - **6.1–6.3** _Retired 2026-10-07._ Owner Collections were replaced by the Owner filter (6.4). Numbers kept so older citations don't dangle.
-- **6.4** A person's machines are the Machines list filtered to Owner = that person, and their machines' issues are the Issues list filtered to Machine owner = that person. Every link to a person's machines, from My Collections, the account menu, a profile, or a person's hover card, opens the Machines list filtered this way.
+- **6.4** A person's machines are the Machines list filtered to Owner = that person, and their machines' issues are the Issues list filtered to Machine owner = that person. Every link to a person's machines, from My Collections, the account menu, a profile, or a person's hover card, opens the Machines list filtered this way, with Presence set to every state except Removed. A count of a person's machines leaves out Removed machines, so the count and the opened list show the same machines.
 - **6.5** An old Owner Collection link opens the matching filtered list: its Overview and Timeline tabs open Machines filtered to that owner, and its Issues tab opens Issues filtered to that machine owner.
 
 ---
@@ -188,6 +188,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-10 | 6.4: a person's machines link opens the Machines list with every presence except Removed, so the count beside it matches the list (it used to open On the Floor only). |
 | 2026-12-05 | 12.2: the Tag filter's tag type headings open and close their groups and show how many of their tags are selected; groups start closed unless one of their tags is selected, and a search shows matches in every group. |
 | 2026-12-05 | 4.12: a description's last shown line that ends its paragraph, list item, or heading takes "Show more" without the "…". |
 | 2026-12-05 | Exclusive tag types are now single-choice tag types, and the others multiple-choice tag types (§1, 11.1, 11.5–11.7, 11.16, 11.18). A hand-applied tag type is marked single choice or multiple choice on its page, in the tag browse, and where its tags are applied (7.10). |
