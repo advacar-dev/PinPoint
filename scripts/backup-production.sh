@@ -40,9 +40,12 @@ mkdir -p "$BACKUP_DIR"
 # Run supabase db dump
 # We use --data-only because we want to seed a local DB that already has the schema applied via Drizzle
 # We restrict to --schema public to avoid conflicts with local auth/internal tables
+# --remote is required: since Supabase CLI v3 a bare `db dump` dumps the LOCAL
+# stack, which would silently write local data into a pinpoint_prod_* file.
+# Bare --remote means the linked project, verified to be PROD_REF above.
 echo -e "${BLUE}📥 Dumping production data (public schema, data-only)...${NC}"
 
-if supabase db dump --data-only --schema public > "$BACKUP_FILE"; then
+if supabase db dump --remote --data-only --schema public > "$BACKUP_FILE"; then
     echo -e "${GREEN}✅ Backup successful!${NC}"
     echo -e "${GREEN}📄 Location: $BACKUP_FILE${NC}"
 
@@ -57,16 +60,16 @@ if supabase db dump --data-only --schema public > "$BACKUP_FILE"; then
     # per-backup step and break the next `pnpm run db:backup`.
     #
     # Scope of the risk, stated precisely so nobody over- or under-reacts:
-    # a bare `supabase db reset` is LOCAL-only (verified against CLI 2.109.1 —
-    # remote requires an explicit `--linked` or `--db-url`). What DOES default
-    # to the linked project from this directory is `db dump`, `db push`,
-    # `db pull`, `migration up --linked`, `db reset --linked`, and `secrets`.
+    # since CLI v3, commands that can run locally (db dump/push/pull/reset,
+    # migration *) target the local stack unless given `--remote`, and every
+    # hosted change asks for confirmation. What targets prod from this
+    # directory is a bare `--remote` (or the deprecated `--linked`), plus the
+    # hosted-only commands (`secrets`, `backups`, `functions deploy`).
     echo ""
     echo -e "${YELLOW}⚠️  This directory is still linked to PRODUCTION ($PROD_REF).${NC}"
-    echo -e "${YELLOW}   Supabase CLI commands that default to the linked project —${NC}"
-    echo -e "${YELLOW}   db dump / db push / db pull / migration up --linked /${NC}"
-    echo -e "${YELLOW}   db reset --linked / secrets — will target prod from here.${NC}"
-    echo -e "${YELLOW}   (A bare 'supabase db reset' is local-only and is NOT affected.)${NC}"
+    echo -e "${YELLOW}   Supabase CLI commands run with a bare --remote (or --linked),${NC}"
+    echo -e "${YELLOW}   and hosted-only commands such as secrets, will target prod from here.${NC}"
+    echo -e "${YELLOW}   (Commands without --remote target the local stack and are NOT affected.)${NC}"
     echo -e "${BLUE}   Drop the link when you're done: supabase unlink${NC}"
 else
     echo -e "\033[0;31m❌ Backup failed!${NC}"

@@ -164,7 +164,7 @@ function fetchBackups() {
   try {
     stdout = execFileSync(
       "supabase",
-      ["backups", "list", "--project-ref", PROD_REF, "--output", "json"],
+      ["backups", "list", `--remote=${PROD_REF}`, "--output", "json"],
       {
         encoding: "utf8",
         timeout: CLI_TIMEOUT_MS,
