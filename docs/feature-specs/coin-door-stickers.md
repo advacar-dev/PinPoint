@@ -26,7 +26,7 @@
 - **2.4** The right of the sticker holds, top to bottom: the PinPoint logo and name; three rows naming what the scan offers, posting a top score, reporting a problem, and getting tips and strategies, in that order; the machine's name; and the owner line.
 - **2.5** Every sticker shows all three rows, whatever the machine currently offers.
 - **2.6** The machine's name wraps to at most two lines, ending in "…" when it is longer.
-- **2.7** The owner line reads "On loan from" and the owner's display name (CORE-SEC-007). A machine with no owner has no owner line. With Show owner off (§4.11), no sticker has an owner line, and a person can leave the owner line off one machine's sticker (§4.18).
+- **2.7** The owner line reads "On loan from" and the owner's display name (CORE-SEC-007). A machine with no owner has the owner line "On loan from a member of the APC". With Show owner off (§4.11), no sticker has an owner line, and a person can leave the owner line off one machine's sticker (§4.18).
 
 ## 3. Sticker sheet
 
@@ -49,7 +49,7 @@
 - **4.7** With every filter and the search removed, From filters lists no machines.
 - **4.8** From filters shows how many of its machines will print out of how many it lists.
 - **4.9** Added by hand offers adding any machine by name, one at a time. Each added machine can be removed, and Clear empties Added by hand without changing From filters.
-- **4.10** Both lists show each machine's name, wrapping rather than truncating, its initials, and its owner line as it will print, or that it has no owner.
+- **4.10** Both lists show each machine's name, wrapping rather than truncating, its initials, and its owner line as it will print.
 - **4.11** Options offers Fill empty positions with spares and Show owner, both on by default.
 - **4.12** The page shows how many stickers, sheets, and spares will print. When no machine would print, it says so and Print is unavailable.
 - **4.13** The preview shows the sheets one at a time. It offers zoom levels Fit, 25%, 50%, 75%, and 100%, where 100% is the sheet at its real size; Fit is the default. On phones the preview opens from a Preview action.
@@ -71,5 +71,6 @@ _None — the current implementation matches this spec._
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-10 | A machine with no owner credits a member of the APC on its owner line (§2.7, §4.10). |
 | 2026-12-09 | Approved. Added per-machine owner line checkboxes and owner lines in the machine lists (§2.7, §4.10, §4.18). |
 | 2026-12-08 | Spec created from the Print stickers design settled on the printing canvas. |
