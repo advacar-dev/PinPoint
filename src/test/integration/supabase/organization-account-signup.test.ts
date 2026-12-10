@@ -11,7 +11,7 @@
  * supabase suite (requires `pnpm supabase:start`).
  */
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 
@@ -29,95 +29,95 @@ const admin = createClient(supabaseUrl, serviceRoleKey);
 const sql = postgres(databaseUrl);
 
 const stamp = process.hrtime.bigint().toString();
-const email = `org-${stamp}@example.com`;
-const otherEmail = `org-other-${stamp}@example.com`;
-const thirdEmail = `org-third-${stamp}@example.com`;
+/** A unique address per use, all cleaned up after each test. */
+const address = (label: string): string => `org-${label}-${stamp}@example.com`;
+const createdUserIds: string[] = [];
 
-let invitedId: string | undefined;
-let newUserId: string | undefined;
+const MARK_TAKEN = /already the Organization account/;
+
+async function signUp(email: string, firstName: string): Promise<string> {
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    email_confirm: true,
+    user_metadata: { first_name: firstName, last_name: "" },
+  });
+  expect(error).toBeNull();
+  const id = data.user?.id;
+  if (id === undefined) throw new Error(`signup failed for ${email}`);
+  createdUserIds.push(id);
+  return id;
+}
+
+async function invite(email: string, marked: boolean): Promise<void> {
+  await sql`
+    INSERT INTO invited_users (email, first_name, last_name, role, is_organization_account)
+    VALUES (${email}, 'Org', 'Test', 'member', ${marked})
+  `;
+}
+
+async function isMarked(userId: string): Promise<boolean | undefined> {
+  const [row] = await sql<{ marked: boolean }[]>`
+    SELECT is_organization_account AS marked FROM user_profiles WHERE id = ${userId}
+  `;
+  return row?.marked;
+}
 
 beforeAll(() => {
   expectLocalSupabaseUrl(supabaseUrl);
 });
 
+afterEach(async () => {
+  await sql`DELETE FROM invited_users WHERE email LIKE ${`%-${stamp}@example.com`}`;
+  for (const id of createdUserIds.splice(0)) {
+    await admin.auth.admin.deleteUser(id);
+  }
+});
+
 afterAll(async () => {
-  await sql`DELETE FROM invited_users WHERE email IN (${email}, ${otherEmail}, ${thirdEmail})`;
-  if (newUserId) await admin.auth.admin.deleteUser(newUserId);
   await sql.end();
 });
 
 describe("Organization account (PP-t64an)", () => {
   it("allows only one invited Organization account", async () => {
-    const [invited] = await sql<{ id: string }[]>`
-      INSERT INTO invited_users (email, first_name, last_name, role, is_organization_account)
-      VALUES (${email}, 'APC', '', 'member', true)
-      RETURNING id
-    `;
-    invitedId = invited?.id;
-    expect(invitedId).toBeDefined();
-
-    await expect(sql`
-      INSERT INTO invited_users (email, first_name, last_name, role, is_organization_account)
-      VALUES (${otherEmail}, 'Other', 'Org', 'member', true)
-    `).rejects.toThrow(/idx_invited_users_one_organization_account/);
+    await invite(address("a"), true);
+    await expect(invite(address("b"), true)).rejects.toThrow(
+      /idx_invited_users_one_organization_account/
+    );
   });
 
   it("keeps the mark when the invited account signs up", async () => {
-    const { data, error } = await admin.auth.admin.createUser({
-      email,
-      email_confirm: true,
-      user_metadata: { first_name: "APC", last_name: "" },
-    });
-    expect(error).toBeNull();
-    newUserId = data.user?.id;
-    expect(newUserId).toBeDefined();
+    const email = address("signup");
+    await invite(email, true);
 
-    const rows = await sql<{ isOrganizationAccount: boolean }[]>`
-      SELECT is_organization_account AS "isOrganizationAccount"
-      FROM user_profiles WHERE id = ${newUserId ?? ""}
-    `;
-    expect(rows).toEqual([{ isOrganizationAccount: true }]);
+    const userId = await signUp(email, "APC");
 
+    expect(await isMarked(userId)).toBe(true);
     const leftover =
-      await sql`SELECT 1 FROM invited_users WHERE id = ${invitedId ?? ""}`;
+      await sql`SELECT 1 FROM invited_users WHERE email = ${email}`;
     expect(leftover).toHaveLength(0);
   });
 
   it("leaves an ordinary signup unmarked", async () => {
-    const { data, error } = await admin.auth.admin.createUser({
-      email: otherEmail,
-      email_confirm: true,
-      user_metadata: { first_name: "Plain", last_name: "Member" },
-    });
-    expect(error).toBeNull();
-    const id = data.user?.id;
-    expect(id).toBeDefined();
-    try {
-      const rows = await sql<{ isOrganizationAccount: boolean }[]>`
-        SELECT is_organization_account AS "isOrganizationAccount"
-        FROM user_profiles WHERE id = ${id ?? ""}
-      `;
-      expect(rows).toEqual([{ isOrganizationAccount: false }]);
-    } finally {
-      if (id) await admin.auth.admin.deleteUser(id);
-    }
+    const userId = await signUp(address("plain"), "Plain");
+    expect(await isMarked(userId)).toBe(false);
   });
 
   it("allows only one Organization account across both tables", async () => {
-    // The signed-up account from the test above holds the mark.
-    await expect(sql`
-      INSERT INTO invited_users (email, first_name, last_name, role, is_organization_account)
-      VALUES (${thirdEmail}, 'Third', 'Org', 'member', true)
-    `).rejects.toThrow(/already the Organization account/);
+    const profileEmail = address("profile");
+    const userId = await signUp(profileEmail, "Profile");
 
-    // Move the mark to an invite; now no other profile may take it.
-    await sql`UPDATE user_profiles SET is_organization_account = false WHERE id = ${newUserId ?? ""}`;
-    await sql`
-      INSERT INTO invited_users (email, first_name, last_name, role, is_organization_account)
-      VALUES (${thirdEmail}, 'Third', 'Org', 'member', true)
-    `;
-    await expect(sql`
-      UPDATE user_profiles SET is_organization_account = true WHERE id = ${newUserId ?? ""}
-    `).rejects.toThrow(/already the Organization account/);
+    // An invite holds the mark: no profile may take it.
+    await invite(address("invite-1"), true);
+    await expect(
+      sql`UPDATE user_profiles SET is_organization_account = true WHERE id = ${userId}`
+    ).rejects.toThrow(MARK_TAKEN);
+
+    // A profile holds the mark: no other invite may take it.
+    await sql`UPDATE invited_users SET is_organization_account = false WHERE email = ${address("invite-1")}`;
+    await sql`UPDATE user_profiles SET is_organization_account = true WHERE id = ${userId}`;
+    await expect(invite(address("invite-2"), true)).rejects.toThrow(MARK_TAKEN);
+
+    // An invite with the marked profile's own email is the same person.
+    await invite(profileEmail, true);
   });
 });

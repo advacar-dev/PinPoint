@@ -55,6 +55,11 @@ BEGIN
   END IF;
 
   -- Create user profile
+  -- Same lock as guard_one_organization_account (drizzle/0117).
+  IF v_is_organization_account THEN
+    PERFORM pg_advisory_xact_lock(hashtext('pinpoint.organization_account'));
+  END IF;
+
   INSERT INTO public.user_profiles (
     id, email, first_name, last_name, avatar_url, role, is_organization_account
   )
