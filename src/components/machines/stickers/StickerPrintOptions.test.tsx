@@ -291,7 +291,11 @@ describe("StickerPrintOptions", () => {
       Array.from(printed.querySelectorAll(".sticker__owner")).map(
         (line) => line.textContent
       )
-    ).toEqual(["On loan from Sarah K.", "On loan from Chris M."]);
+    ).toEqual([
+      "On loan from a member of the APC",
+      "On loan from Sarah K.",
+      "On loan from Chris M.",
+    ]);
 
     await user.click(desk.getByRole("checkbox", { name: "Show owner" }));
 
@@ -306,12 +310,16 @@ describe("StickerPrintOptions", () => {
     });
     const fromList = within(desk.getByRole("list", { name: "From filters" }));
     const addedList = within(desk.getByRole("list", { name: "Added by hand" }));
-    expect(fromList.getByText("No owner")).toBeVisible();
+    expect(
+      fromList.getByRole("checkbox", {
+        name: "On loan from a member of the APC, on the Cactus Canyon sticker",
+      })
+    ).toBeChecked();
     expect(
       fromList.getAllByRole("checkbox", { name: /^On loan from/ })
-    ).toHaveLength(2);
+    ).toHaveLength(3);
     expect(printedOwnerLines(printed)).toEqual([
-      null,
+      "On loan from a member of the APC",
       "On loan from Sarah K.",
       "On loan from Chris M.",
       "On loan from Sarah K.",
@@ -327,7 +335,7 @@ describe("StickerPrintOptions", () => {
       addedList.getByRole("checkbox", { name: /^On loan from Sarah K\./ })
     ).toBeChecked();
     expect(printedOwnerLines(printed)).toEqual([
-      null,
+      "On loan from a member of the APC",
       null,
       "On loan from Chris M.",
       "On loan from Sarah K.",
@@ -362,14 +370,13 @@ describe("StickerPrintOptions", () => {
     const { user, desk } = renderStickers({ added: ["MM"] });
     expect(
       desk.getAllByRole("checkbox", { name: /^On loan from/ })
-    ).toHaveLength(3);
+    ).toHaveLength(4);
 
     await user.click(desk.getByRole("checkbox", { name: "Show owner" }));
 
     expect(
       desk.queryAllByRole("checkbox", { name: /^On loan from/ })
     ).toHaveLength(0);
-    expect(desk.queryByText("No owner")).not.toBeInTheDocument();
   });
 
   describe("sticker print defaults (§4.15–§4.17)", () => {
