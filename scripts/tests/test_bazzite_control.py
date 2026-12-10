@@ -356,3 +356,17 @@ def test_game_mode_stops_an_image_build_at_once(box):
     control.start_game_mode("Hades", now=1000.0)
     assert "systemctl --user stop ci-image.service" in box["ran"]
     assert box["services"]["gh-runner.service"]  # the runner still finishes its run
+
+
+@pytest.mark.parametrize(
+    ("reported", "running"),
+    [("active", True), ("activating", True), ("inactive", False), ("failed", False)],
+)
+def test_a_oneshot_build_counts_as_running_while_it_runs(
+    monkeypatch, reported, running
+):
+    class Done:
+        stdout = reported + "\n"
+
+    monkeypatch.setattr(control.subprocess, "run", lambda *a, **k: Done())
+    assert control.unit_active("ci-image.service", user=True) is running

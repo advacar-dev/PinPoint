@@ -171,8 +171,10 @@ def sh(*cmd: str) -> bool:
 
 
 def unit_active(unit: str, user: bool = False) -> bool:
-    cmd = ["systemctl", *(["--user"] if user else []), "is-active", "--quiet", unit]
-    return subprocess.run(cmd, timeout=10).returncode == 0
+    """Running or starting: a oneshot unit (ci-image) is "activating" until done."""
+    cmd = ["systemctl", *(["--user"] if user else []), "is-active", unit]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+    return r.stdout.strip() in ("active", "activating", "reloading")
 
 
 def crabbox_busy() -> bool:
