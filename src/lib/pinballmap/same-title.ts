@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 import { db } from "~/server/db";
 import { machines } from "~/server/db/schema";
@@ -34,4 +34,34 @@ export async function getSameTitleMachines(
     })
     .from(machines)
     .where(eq(machines.pinballmapMachineId, pinballmapMachineId));
+}
+
+/**
+ * {@link getSameTitleMachines} for many titles at once, keyed by catalog title:
+ * one query for a whole page of machines rather than one per title. A title no
+ * cabinet carries is absent from the map.
+ */
+export async function getSameTitleMachinesByTitle(
+  pinballmapMachineIds: readonly number[]
+): Promise<Map<number, SameTitleMachine[]>> {
+  if (pinballmapMachineIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      titleId: machines.pinballmapMachineId,
+      id: machines.id,
+      initials: machines.initials,
+      name: machines.name,
+      intent: machines.pinballmapIntent,
+      icIntent: machines.pinballmapIcIntent,
+    })
+    .from(machines)
+    .where(inArray(machines.pinballmapMachineId, [...pinballmapMachineIds]));
+  const byTitle = new Map<number, SameTitleMachine[]>();
+  for (const { titleId, ...sibling } of rows) {
+    if (titleId === null) continue;
+    const group = byTitle.get(titleId) ?? [];
+    group.push(sibling);
+    byTitle.set(titleId, group);
+  }
+  return byTitle;
 }
