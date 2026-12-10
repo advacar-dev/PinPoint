@@ -176,6 +176,56 @@ def test_interrupt_is_forwarded_and_reported(tmp_path: Path) -> None:
     assert _artifact_from(stderr).exists()
 
 
+def test_interrupt_before_child_handle_is_assigned_is_still_forwarded(
+    tmp_path: Path,
+) -> None:
+    """A signal landing between spawn and `process = Popen(...)` must not be lost.
+
+    The driver wraps `subprocess.Popen` so SIGINT is raised once the child is
+    running but before quiet-run has its handle. This is the window a loaded
+    runner can widen at random; here it is forced. (PP-126id.)
+    """
+    driver = f"""
+import importlib.util, os, signal, subprocess, sys, time
+from pathlib import Path
+
+ready = Path({str(tmp_path / "ready")!r})
+real_popen = subprocess.Popen
+
+def popen_then_interrupt(*args, **kwargs):
+    child = real_popen(*args, **kwargs)
+    deadline = time.monotonic() + 15
+    while not ready.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    os.kill(os.getpid(), signal.SIGINT)
+    return child
+
+subprocess.Popen = popen_then_interrupt
+spec = importlib.util.spec_from_file_location("quiet_run", {str(QUIET_RUN)!r})
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+sys.argv = [
+    "quiet-run.py", "--label", "test", "--", sys.executable, "-c",
+    "from pathlib import Path; import time; "
+    "Path({str(tmp_path / "ready")!r}).write_text('ready'); time.sleep(30)",
+]
+raise SystemExit(module.main())
+"""
+    env = os.environ.copy()
+    env["PINPOINT_QUIET_LOG_DIR"] = str(tmp_path / "logs")
+    result = subprocess.run(
+        [sys.executable, "-c", driver],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+
+    assert result.returncode == 128 + signal.SIGINT
+    assert "test: INTERRUPTED by SIGINT" in result.stderr
+
+
 def test_success_prunes_logs_older_than_retention(tmp_path: Path) -> None:
     log_dir = tmp_path / "logs"
     log_dir.mkdir()
