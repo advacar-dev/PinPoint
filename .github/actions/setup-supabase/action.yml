@@ -121,8 +121,8 @@ runs:
           "POSTGRES_URL_NON_POOLING="              + (.DB_URL | gsub("127\\.0\\.0\\.1";"localhost")),
           "NEXT_PUBLIC_SITE_URL=http://localhost:3000",
           "PORT=3000",
-          "MAILPIT_PORT="  + (.INBUCKET_URL | split(":") | last),
-          "INBUCKET_PORT=" + (.INBUCKET_URL | split(":") | last)
+          "MAILPIT_PORT="  + (.MAILPIT_URL | split(":") | last),
+          "INBUCKET_PORT=" + (.MAILPIT_URL | split(":") | last)
         ')
 
         # SMTP port is not in status output — read from config.toml
