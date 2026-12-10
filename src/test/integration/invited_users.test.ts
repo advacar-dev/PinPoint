@@ -709,6 +709,36 @@ describe("Invited Users Integration", () => {
     expect(deletedInvited).toBeUndefined();
   });
 
+  it("keeps an invited Organization account's mark through ensureUserProfile (users-list §4.6)", async () => {
+    const db = await getTestDb();
+    await db.insert(invitedUsers).values({
+      firstName: "APC",
+      lastName: "",
+      email: "org-invite@example.com",
+      isOrganizationAccount: true,
+    });
+    const userId = randomUUID();
+    await db
+      .insert(authUsers)
+      .values({ id: userId, email: "org-invite@example.com" });
+    const user: User = {
+      id: userId,
+      email: "org-invite@example.com",
+      user_metadata: { first_name: "APC", last_name: "" },
+      app_metadata: {},
+      aud: "authenticated",
+      created_at: new Date().toISOString(),
+    };
+
+    await ensureUserProfile(user);
+
+    const profile = await db.query.userProfiles.findFirst({
+      where: eq(userProfiles.id, userId),
+      columns: { isOrganizationAccount: true },
+    });
+    expect(profile?.isOrganizationAccount).toBe(true);
+  });
+
   it("should initialize notification preferences with current defaults", async () => {
     const db = await getTestDb();
     const userId = randomUUID();

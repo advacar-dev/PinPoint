@@ -117,8 +117,14 @@ export async function ensureUserProfile(user: User): Promise<void> {
         avatarUrl,
         role, // Inherited from invited user or default "guest"
         // An invited Organization account stays it after signup (users-list
-        // §4.6). Mirrors handle_new_user in drizzle/0117.
-        isOrganizationAccount: invited?.isOrganizationAccount ?? false,
+        // §4.6), unless a profile already holds the mark. Mirrors
+        // handle_new_user in drizzle/0117.
+        isOrganizationAccount:
+          (invited?.isOrganizationAccount ?? false) &&
+          (await tx.query.userProfiles.findFirst({
+            where: eq(userProfiles.isOrganizationAccount, true),
+            columns: { id: true },
+          })) === undefined,
       });
 
       // Recreate notification preferences
