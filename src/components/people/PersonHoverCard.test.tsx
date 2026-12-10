@@ -19,6 +19,7 @@ import {
   fireEvent,
 } from "@testing-library/react";
 import { describe, it, expect, afterEach, vi } from "vitest";
+import { ownerMachinesHref } from "~/lib/machines/links";
 import { PersonHoverCard } from "./PersonHoverCard";
 
 afterEach(() => {
@@ -66,6 +67,6 @@ describe("PersonHoverCard", () => {
     // A person's machines are Machines filtered by Owner (collections-and-tags 6.4).
     expect(
       screen.getByRole("link", { name: "Owns 4 machines" })
-    ).toHaveAttribute("href", "/m?owner=abc");
+    ).toHaveAttribute("href", ownerMachinesHref("abc"));
   });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { ownerMachinesHref } from "~/lib/machines/links";
 import { OwnedMachines } from "~/app/(app)/u/[id]/owned-machines";
 
 const machines = [
@@ -39,7 +40,7 @@ describe("OwnedMachines", () => {
     );
     expect(
       screen.getByRole("link", { name: /view in machines/i })
-    ).toHaveAttribute("href", "/m?owner=x");
+    ).toHaveAttribute("href", ownerMachinesHref("x"));
   });
 
   it("returns null when nothing is owned", () => {
@@ -67,7 +68,7 @@ describe("OwnedMachines", () => {
     );
     expect(screen.getByRole("link", { name: /view all 9/i })).toHaveAttribute(
       "href",
-      "/m?owner=x"
+      ownerMachinesHref("x")
     );
   });
 });
