@@ -34,6 +34,7 @@
   .status { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
   .status .label { font-size: 13px; color: var(--muted); }
   .status .value { font-size: 17px; font-weight: 600; }
+  .status .sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; background: var(--off); }
   .dot.on { background: var(--on); } .dot.warn { background: var(--warn); }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -80,6 +81,7 @@
     <div><div class="label">Crabbox and Docker</div><div class="value" id="s-docker">—</div></div>
     <div><div class="label">Steam game</div><div class="value" id="s-game">—</div></div>
     <div><div class="label">CI VMs running</div><div class="value" id="s-vms">—</div></div>
+    <div><div class="label">VM image</div><div class="value" id="s-image">—</div><div class="sub" id="s-image-sub"></div></div>
   </section>
 
   <section class="card" id="apps-card" hidden>
@@ -126,7 +128,9 @@ let busy = false;
 
 function ago(sec) {
   const m = Math.round(sec / 60);
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  return m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
 }
 
 function renderState() {
@@ -153,6 +157,7 @@ function renderState() {
   const dockerText = st.docker.active ? (st.crabbox_busy ? 'Running a job' : 'Running') : 'Stopped';
   $('s-docker').replaceChildren(dot(st.docker.active ? 'on' : ''), dockerText);
   const games = st.apps.filter((a) => !a.ignored);
+  renderImage(st.image);
   $('s-game').replaceChildren(dot(games.length ? 'on' : ''), games.length ? games.map((a) => a.name).join(', ') : 'None');
   $('apps-card').hidden = !st.apps.length;
   $('apps').replaceChildren(...st.apps.map((a) => {
@@ -167,6 +172,19 @@ function renderState() {
     li.append(name, b);
     return li;
   }));
+}
+
+function renderImage(img) {
+  const stamp = img.stamp;
+  const failed = img.update && img.update.result === 'failed';
+  let text = 'Not recorded';
+  if (img.building) text = 'Rebuilding';
+  else if (failed) text = 'Rebuild failed';
+  else if (stamp) text = `Built ${ago(st.now - stamp.built)}`;
+  $('s-image').replaceChildren(dot(img.building || failed ? 'warn' : stamp ? 'on' : ''), text);
+  const parts = stamp ? [`Runner ${stamp.runner}`, `Playwright ${stamp.playwright}`, `Supabase CLI ${stamp.supabase}`] : [];
+  if (failed) parts.push(img.update.detail.at(-1));
+  $('s-image-sub').textContent = parts.join(' · ');
 }
 
 // Transient and error text has its own line, which renderState never rewrites.

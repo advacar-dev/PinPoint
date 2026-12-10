@@ -1,0 +1,9 @@
+[Unit]
+Description=Rebuild the Bazzite CI runner's VM image when it is out of date (PP-4k0)
+
+[Service]
+Type=oneshot
+# Game mode stops this unit (control.py); the next day's check builds instead.
+ExecStart=/usr/bin/python3 -I %h/gh-runner/host/image_update.py
+Nice=10
+TimeoutStartSec=45min

@@ -10,7 +10,9 @@
 # Supabase finds them instead of downloading them every job. After a Supabase
 # CLI bump, CI downloads the new images until the next rebuild.
 #
-# Rebuild when Playwright, the Supabase CLI or Ubuntu 26.04 moves, and at least every few weeks:
+# image_update.py runs this daily when one of those versions moved or the image is
+# two weeks old (ci-image.timer). Rebuild when Playwright, the Supabase CLI or
+# Ubuntu 26.04 moves, and at least every few weeks:
 # JIT runners cannot update themselves, and GitHub stops sending jobs to a
 # runner release that is too old. VMs already running keep the image they
 # started from; only new VMs use the new one.
@@ -55,4 +57,8 @@ if ! grep -aq 'GOLDEN-42-OK' < <(tr -d '\r' < build.log); then
 fi
 cp golden.new.qcow2 "$dest.new"
 mv -f "$dest.new" "$dest"
+# What this image holds, for image_update.py and the control page.
+printf '{"runner": "%s", "playwright": "%s", "supabase": "%s", "built": %s}\n' \
+  "$runner" "$playwright" "$supabase" "$(date +%s)" > "${dest%.qcow2}.json.new"
+mv -f "${dest%.qcow2}.json.new" "${dest%.qcow2}.json"
 echo "installed $dest (runner $runner, Playwright $playwright, Supabase CLI $supabase)"

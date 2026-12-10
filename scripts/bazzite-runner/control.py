@@ -15,7 +15,8 @@ Switching game mode on starts a wind-down: Bazzite takes no new work at once
 refuse, since they check the flag file), work already running gets until the
 deadline, and then the CI runner and rootless Docker (crabbox's Supabase stacks
 and any remote dev stacks) are stopped. "End everything now" skips the wait.
-Switching it off starts them again.
+Switching it off starts them again. A VM image build (image_update.py) stops
+at once: the next daily check builds instead.
 """
 
 from __future__ import annotations
@@ -45,6 +46,12 @@ STEAM_LOG = STEAM / "logs/gameprocess_log.txt"
 WIND_DOWN_MIN = float(os.environ.get("CI_CONTROL_WIND_DOWN_MIN", "5"))
 # Minutes with no game running before game mode switches itself off; 0 = never.
 AUTO_OFF_MIN = float(os.environ.get("CI_CONTROL_AUTO_OFF_MIN", "15"))
+# The daily image check, and `ci-runner image` (run as a transient unit).
+IMAGE_BUILDS = ("ci-image.service", "ci-image-manual.service")
+IMAGE_STAMP = Path(
+    os.environ.get("GH_RUNNER_STAMP", "/var/lib/ghrunner-images/golden.json")
+)
+IMAGE_RESULT = STATE / "image-update.json"
 DRAIN_FLAG = Path(os.environ.get("GH_RUNNER_APP_DIR", "/etc/ghrunner/app")) / "drain"
 CG = Path("/sys/fs/cgroup")
 USER_SLICE = CG / "user.slice/user-1000.slice"
@@ -173,11 +180,15 @@ def crabbox_busy() -> bool:
     return any(USER_SLICE.glob("session-c*.scope"))
 
 
-def game_mode() -> dict | None:
+def read_json(path: Path) -> dict | None:
     try:
-        return json.loads(FLAG.read_text())
+        return json.loads(path.read_text())
     except (OSError, ValueError):
         return None
+
+
+def game_mode() -> dict | None:
+    return read_json(FLAG)
 
 
 def write_flag(gm: dict) -> None:
@@ -214,6 +225,11 @@ def start_game_mode(
             log(
                 f"game mode on ({reason}); winding down until {time.strftime('%H:%M', time.localtime(gm['deadline']))}"
             )
+            for unit in IMAGE_BUILDS:
+                # A VM image build is not anyone's work in progress: stop it now
+                # and let the next daily check build instead (image_update.py).
+                if unit_active(unit, user=True):
+                    sh("systemctl", "--user", "stop", unit)
             if unit_active("gh-runner.service"):
                 # The supervisor withdraws both leases on its next poll and lets
                 # the runs already here go on; it exits once they finish.
@@ -284,6 +300,11 @@ def state() -> dict:
         },
         "docker": {"active": unit_active("docker.service", user=True)},
         "crabbox_busy": crabbox_busy(),
+        "image": {
+            "stamp": read_json(IMAGE_STAMP),
+            "update": read_json(IMAGE_RESULT),
+            "building": any(unit_active(u, user=True) for u in IMAGE_BUILDS),
+        },
         "wind_down_min": WIND_DOWN_MIN,
         "auto_off_min": AUTO_OFF_MIN,
         "now": time.time(),

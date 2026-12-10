@@ -63,23 +63,24 @@ bash scripts/bazzite-runner/ci-runner.sh vmlogs [N]   # consoles of VMs that die
 bash scripts/bazzite-runner/ci-runner.sh game [on|now|off]   # game mode: show it (agents), or switch it (Tim)
 bash scripts/bazzite-runner/ci-runner.sh control      # install or restart the control service
 bash scripts/bazzite-runner/ci-runner.sh deploy        # copy this directory to Bazzite, install the supervisor
-bash scripts/bazzite-runner/ci-runner.sh image         # rebuild the VM image
+bash scripts/bazzite-runner/ci-runner.sh image         # rebuild the VM image now, with main's versions
 ```
 
-`off` withdraws both leases at once, so new runs go to GitHub immediately; draining only finishes what is already on Bazzite (up to 20 minutes). Rebuild the image when Playwright or the Supabase CLI moves, or every few weeks: just-in-time runners cannot update themselves, and GitHub stops sending jobs to runner releases that are too old. The image holds the Docker images that the pinned Supabase CLI starts, so Setup Supabase downloads nothing; after a CLI bump, jobs download the new images until the next rebuild.
+`off` withdraws both leases at once, so new runs go to GitHub immediately; draining only finishes what is already on Bazzite (up to 20 minutes). The VM image keeps itself current. `ci-image.timer` runs `image_update.py` every morning at 05:00. It rebuilds the image when GitHub's latest runner release, main's Playwright version (`pnpm-lock.yaml`) or main's Supabase CLI version (`mise.toml`) differs from what the image holds, or when the image is two weeks old, which picks up Ubuntu's security updates. Just-in-time runners cannot update themselves, and GitHub stops sending jobs to runner releases that are too old, so an image left alone eventually stops taking jobs; those jobs then run on GitHub-hosted runners. The image holds the Docker images that the pinned Supabase CLI starts, so Setup Supabase downloads nothing; after a CLI bump, jobs download the new images until the next rebuild. Game mode builds nothing and stops a build in progress. The control page and `ci-runner status` show the image's versions, its age and the last check; `ci-runner image` rebuilds at once.
 
 ## Files
 
-| File                                                             | Where it lives on Bazzite                                   | Owner                    |
-| ---------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------ |
-| `supervisor.py`                                                  | `/etc/ghrunner/app/supervisor.py` (env in `app/env`)        | froeht; runs as ghrunner |
-| `gh-runner.service`, `ghrunner-egress.service`                   | `/etc/systemd/system/`                                      | root                     |
-| `ghrunner-egress.nft`                                            | `/etc/ghrunner/`                                            | root                     |
-| `50-gh-runner.rules` (polkit: froeht may start/stop the service) | `/etc/polkit-1/rules.d/`                                    | root                     |
-| `install.sh`                                                     | run once with sudo; idempotent                              |                          |
-| `build-golden.sh`, `golden-user-data.yaml.tmpl`                  | build `/var/lib/ghrunner-images/golden.qcow2`               | froeht                   |
-| `watchdog.py`                                                    | runs in `bazzite-watchdog.yaml` on GitHub                   |                          |
-| `control.py`, `control.html`, `ci-control.service`               | `~/gh-runner/host/`; user unit in `~/.config/systemd/user/` | froeht                   |
-| `ci-runner.sh`                                                   | the Mac (`bash scripts/bazzite-runner/ci-runner.sh`)        |                          |
+| File                                                             | Where it lives on Bazzite                                                 | Owner                    |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------ |
+| `supervisor.py`                                                  | `/etc/ghrunner/app/supervisor.py` (env in `app/env`)                      | froeht; runs as ghrunner |
+| `gh-runner.service`, `ghrunner-egress.service`                   | `/etc/systemd/system/`                                                    | root                     |
+| `ghrunner-egress.nft`                                            | `/etc/ghrunner/`                                                          | root                     |
+| `50-gh-runner.rules` (polkit: froeht may start/stop the service) | `/etc/polkit-1/rules.d/`                                                  | root                     |
+| `install.sh`                                                     | run once with sudo; idempotent                                            |                          |
+| `build-golden.sh`, `golden-user-data.yaml.tmpl`                  | build `/var/lib/ghrunner-images/golden.qcow2` and its stamp `golden.json` | froeht                   |
+| `image_update.py`, `ci-image.service`, `ci-image.timer`          | `~/gh-runner/host/`; user units in `~/.config/systemd/user/`              | froeht                   |
+| `watchdog.py`                                                    | runs in `bazzite-watchdog.yaml` on GitHub                                 |                          |
+| `control.py`, `control.html`, `ci-control.service`               | `~/gh-runner/host/`; user unit in `~/.config/systemd/user/`               | froeht                   |
+| `ci-runner.sh`                                                   | the Mac (`bash scripts/bazzite-runner/ci-runner.sh`)                      |                          |
 
-QEMU and xorriso come from Homebrew, so nothing is layered onto the Bazzite image. Setup from scratch: `ci-runner deploy`, then `ssh -t bazzite-lan 'sudo bash ~/gh-runner/host/install.sh'` (it asks for the token), then `ci-runner image`, then `ci-runner on`.
+QEMU and xorriso come from Homebrew, so nothing is layered onto the Bazzite image. Setup from scratch: `ci-runner deploy`, then `ssh -t bazzite-lan 'sudo bash ~/gh-runner/host/install.sh'` (it asks for the token), then `ci-runner control` (the page and the daily image check), then `ci-runner image`, then `ci-runner on`.
