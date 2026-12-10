@@ -20,9 +20,16 @@ import {
 } from "../support/actions.js";
 import { seededMachines, seededMember } from "../support/constants.js";
 import { getProfileIdByEmail } from "../support/supabase-admin.js";
+import { NOT_REMOVED_PRESENCE_STATUSES } from "~/lib/machines/presence.js";
 
 const ownedMachine = seededMachines.attackFromMars.name;
 const otherOwnersMachine = seededMachines.addamsFamily.name;
+const notRemovedPresence = NOT_REMOVED_PRESENCE_STATUSES.join(",");
+// The Machines list may reorder the query, so read each parameter by name.
+const isMyMachinesUrl = (url: URL): boolean =>
+  url.pathname === "/m" &&
+  url.searchParams.get("owner") === "me" &&
+  url.searchParams.get("presence") === notRemovedPresence;
 
 test.describe("A person's machines", () => {
   test.describe("signed in", () => {
@@ -41,7 +48,7 @@ test.describe("A person's machines", () => {
           await page.getByTestId("user-menu-button").click();
           await page.getByTestId("user-menu-my-machines").click();
         },
-        /\/m\?owner=me$/
+        isMyMachinesUrl
       );
       await expect(machineViewRow(page, ownedMachine)).toBeVisible();
       await expect(machineViewRow(page, otherOwnersMachine)).toHaveCount(0);
@@ -82,6 +89,12 @@ test.describe("A person's machines", () => {
         );
         expect(location.pathname).toBe(list);
         expect(location.searchParams.get("owner")).toBe(memberId);
+        if (list === "/m") {
+          // Same Presence as the person's machines link (collections-and-tags 6.4).
+          expect(location.searchParams.get("presence")).toBe(
+            notRemovedPresence
+          );
+        }
       }
     });
   });

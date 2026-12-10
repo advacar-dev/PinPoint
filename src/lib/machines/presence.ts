@@ -10,6 +10,16 @@ export type MachinePresenceStatus =
   (typeof VALID_MACHINE_PRESENCE_STATUSES)[number];
 
 /**
+ * Every presence state except Removed. One rule for what "a person's
+ * machines" counts and what the list behind that count shows: the count
+ * queries leave out Removed (`machineNotRemoved()` in
+ * `~/lib/machines/queries`) and `ownerMachinesHref` sends this set as the
+ * Presence filter, so the count and the opened list agree.
+ */
+export const NOT_REMOVED_PRESENCE_STATUSES: readonly MachinePresenceStatus[] =
+  VALID_MACHINE_PRESENCE_STATUSES.filter((status) => !isRemoved(status));
+
+/**
  * Sort rank for machine presence — ascending is most-present → least-present,
  * matching the declared order of {@link VALID_MACHINE_PRESENCE_STATUSES}.
  * Mirrors `MACHINE_STATUS_RANK`. Keep the keys in sync with that array.

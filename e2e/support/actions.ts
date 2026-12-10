@@ -292,12 +292,13 @@ interface RetryNavClickOptions {
  *
  * @param page     Playwright page
  * @param click    Callback that performs the click(s)
- * @param expected RegExp → asserts page URL; Locator → asserts visibility
+ * @param expected RegExp or URL predicate → asserts page URL; Locator →
+ *                 asserts visibility
  */
 export async function retryNavClick(
   page: Page,
   click: () => Promise<void>,
-  expected: RegExp | Locator,
+  expected: RegExp | ((url: URL) => boolean) | Locator,
   options?: RetryNavClickOptions
 ): Promise<void> {
   const timeout = options?.timeout ?? 15_000;
@@ -307,7 +308,7 @@ export async function retryNavClick(
     // click lands on the right target, not a toggle-closed menu (PP-2b3r).
     await page.keyboard.press("Escape");
     await click();
-    if (expected instanceof RegExp) {
+    if (expected instanceof RegExp || typeof expected === "function") {
       await expect(page).toHaveURL(expected, { timeout: innerTimeout });
     } else {
       await expect(expected).toBeVisible({ timeout: innerTimeout });

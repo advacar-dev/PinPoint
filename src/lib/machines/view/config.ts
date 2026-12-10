@@ -6,7 +6,7 @@ import type {
   MachineViewState,
 } from "~/lib/types";
 import { MACHINE_VIEW_FIELD_IDS } from "~/lib/types";
-import { VALID_MACHINE_PRESENCE_STATUSES } from "~/lib/machines/presence";
+import { NOT_REMOVED_PRESENCE_STATUSES } from "~/lib/machines/presence";
 import {
   ME_PERSON_ID,
   ME_PERSON_NAME,
@@ -239,9 +239,7 @@ export const MACHINE_VIEW_BUILT_IN_VIEWS: Record<
     }),
     builtIn("machines", "recently-added", "Recently added", {
       // Every presence state except Removed (machine-views §9.1).
-      presence: VALID_MACHINE_PRESENCE_STATUSES.filter(
-        (presence) => presence !== "removed"
-      ),
+      presence: [...NOT_REMOVED_PRESENCE_STATUSES],
       sort: "dateAdded",
       dir: "desc",
     }),

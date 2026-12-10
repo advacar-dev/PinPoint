@@ -2,6 +2,7 @@ import type * as React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ownerMachinesHref } from "~/lib/machines/links";
 import type { UserViewRow } from "~/lib/types";
 import { UserRowActions, UserRowActionsProvider } from "./UserRowActions";
 
@@ -63,7 +64,7 @@ describe("UserRowActions", () => {
     ).toHaveAttribute("href", "/u/user-2");
     expect(
       within(menu).getByRole("menuitem", { name: "View owned machines" })
-    ).toHaveAttribute("href", "/m?owner=user-2");
+    ).toHaveAttribute("href", ownerMachinesHref("user-2"));
     expect(
       within(menu).getByRole("menuitemradio", { name: "Member" })
     ).toHaveAttribute("aria-checked", "true");
