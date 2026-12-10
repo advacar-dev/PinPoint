@@ -1,0 +1,336 @@
+/* Print issues (issues-list §9). On screen: Print options and a preview of
+ * Letter pages. On paper: only the sheets, black on white, with the
+ * browser's own page breaks. The root layout's full-height, overflow-hidden
+ * body and wrapper are undone for print so nothing clips, and its other
+ * children (toasts, the cookie notice) are hidden. Nothing prints under 9pt
+ * (12px), per 9.21. */
+@page {
+  size: letter;
+  margin: 0.5in 0.5in 0.6in;
+}
+
+.issue-print {
+  height: 100%;
+}
+
+/* The options scroll above the bar with Print. A styled scrollbar stays
+ * visible, where macOS's overlay scrollbar would hide until scrolled. */
+.issue-print__options::-webkit-scrollbar {
+  width: 8px;
+}
+
+.issue-print__options::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--color-muted-foreground);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .issue-print__options {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-muted-foreground) transparent;
+  }
+}
+
+.issue-print__flow {
+  display: none;
+}
+
+.issue-print__scaled {
+  flex-shrink: 0;
+  overflow: hidden;
+  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.55);
+}
+
+/* The sheet is paper: fixed black and white, not theme tokens. */
+.issue-sheet {
+  box-sizing: border-box;
+  background: #ffffff;
+  color: #000000;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.issue-sheet--page {
+  display: flex;
+  flex-direction: column;
+  width: 816px;
+  height: 1056px;
+  overflow: hidden;
+  padding: 48px 48px 36px;
+}
+
+.issue-sheet__header {
+  padding-bottom: 10px;
+  border-bottom: 2px solid #000000;
+}
+
+.issue-sheet__kicker {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.issue-sheet__title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.issue-sheet__title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.issue-sheet__count {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* "Name: value" parts separated by a middle dot. A part moves to the next
+ * line whole when it fits there, and wraps within the page when it is wider
+ * than a line, such as many machines. The negative margin and clip hide the
+ * dot that starts each line. */
+.issue-sheet__parts {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  margin: 6px 0 0 -20px;
+  font-size: 12px;
+  /* Clips the dot that starts each line. */
+  clip-path: inset(0 0 0 20px);
+}
+
+.issue-sheet__parts > span {
+  position: relative;
+  min-width: 0;
+  /* The dot sits in this padding, so a part's wrapped lines line up with
+   * its first. */
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
+.issue-sheet__parts > span > b {
+  white-space: nowrap;
+}
+
+.issue-sheet__parts > span::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  width: 20px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.issue-sheet__body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.issue-sheet__header + .issue-sheet__body {
+  margin-top: 18px;
+}
+
+.issue-sheet--page > .issue-sheet__body:first-child {
+  margin-top: 0;
+}
+
+.issue-sheet__group {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.issue-sheet__group th {
+  padding: 0 0 4px;
+  border-bottom: 2px solid #000000;
+  text-align: left;
+  font-weight: 400;
+}
+
+.issue-sheet__group-name {
+  margin-right: 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.issue-sheet__group-count {
+  font-size: 13px;
+}
+
+.issue-sheet__row {
+  break-inside: avoid;
+}
+
+.issue-sheet__row > td {
+  padding: 8px 10px 8px 0;
+  border-bottom: 1px solid #000000;
+  vertical-align: top;
+}
+
+.issue-sheet__row > td:last-child {
+  padding-right: 0;
+}
+
+.issue-sheet__tick > span {
+  display: block;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  margin-top: 1px;
+  border: 1.5px solid #000000;
+}
+
+.issue-sheet__id {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.issue-sheet__issue-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.issue-sheet__meta {
+  margin-top: 1px;
+  font-size: 12px;
+}
+
+.issue-sheet__sev--unplayable {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.issue-sheet__sev--major {
+  font-weight: 600;
+}
+
+/* The whole description, a line per paragraph or list item, clamped to
+ * three lines with an ellipsis, on screen and on paper (9.29). */
+.issue-sheet__desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.issue-sheet__desc-cell > .issue-sheet__desc {
+  margin-top: 0;
+}
+
+/* A line to write on, labeled Notes (9.29). */
+.issue-sheet__row > td.issue-sheet__notes {
+  vertical-align: bottom;
+}
+
+.issue-sheet__notes > span {
+  display: block;
+  min-height: 34px;
+  box-sizing: border-box;
+  padding-top: 18px;
+  border-bottom: 1px solid #000000;
+  font-size: 12px;
+  /* Grey so pencil writes over it (issues-list 9.21). */
+  color: #767676;
+}
+
+.issue-sheet__empty {
+  margin: 24px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* The preview's measuring copy (use-measured-sheets): laid out at a page's
+ * width, off screen, and as tall as its content. Fixed, so it never adds to
+ * a scroll area. */
+.issue-print__measure {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.issue-sheet--measure {
+  height: auto;
+  overflow: visible;
+}
+
+.issue-sheet__footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid #000000;
+  font-size: 12px;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  /* Only on this page: the root layout's body is a full-height flex
+   * column, and its wrapper around the page clips. Both flow instead, so
+   * every sheet prints. Its other children, the skip link, toasts, the
+   * cookie notice, and any open popover's portal, do not print. */
+  body:has(.issue-print) {
+    display: block !important;
+  }
+
+  body:has(.issue-print) > :has(.issue-print) {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  body:has(.issue-print) > :not(:has(.issue-print)) {
+    display: none !important;
+  }
+
+  .issue-print {
+    height: auto;
+  }
+
+  .issue-print__screen,
+  .issue-print__measure {
+    display: none !important;
+  }
+
+  .issue-print__flow {
+    display: block;
+  }
+
+  /* Each split starts a new page (9.23). */
+  .issue-sheet--flow + .issue-sheet--flow {
+    break-before: page;
+  }
+
+  .issue-sheet__group {
+    break-inside: auto;
+  }
+
+  .issue-sheet__group thead {
+    display: table-header-group;
+  }
+}

@@ -1,5 +1,5 @@
 [Unit]
-Description=Ephemeral KVM GitHub runners for minamaya/PinPoint (PP-4k0)
+Description=Ephemeral KVM GitHub runners for advacar-dev/PinPoint (PP-4k0)
 Requires=ghrunner-egress.service
 After=ghrunner-egress.service network-online.target
 Wants=network-online.target
@@ -10,6 +10,10 @@ Group=ghrunner
 EnvironmentFile=-/etc/ghrunner/app/env
 LoadCredential=token:/etc/ghrunner/token
 ExecStart=/usr/bin/python3 -u /etc/ghrunner/app/supervisor.py
+# A crash restarts it; a clean exit (drained, `ci-runner off`, game mode) does not.
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=2
 StateDirectory=ghrunner
 # Job directories hold each VM's JIT runner config: owner-only (PP-m39ur).
 StateDirectoryMode=0700

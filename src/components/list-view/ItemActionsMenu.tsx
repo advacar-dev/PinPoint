@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Loader2, MoreHorizontal } from "lucide-react";
+import { Check, Loader2, MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,6 +32,11 @@ export type ItemMenuEntry = {
   /** The entry is the current choice, such as the view being shown. */
   current?: boolean | undefined;
   /**
+   * The entry is one of a set of exclusive choices, such as a person's role:
+   * true for the one in effect, which shows a check, false for the others.
+   */
+  checked?: boolean | undefined;
+  /**
    * The entry moves focus itself, into an editor or a dialog, so the menu
    * leaves focus there rather than returning it to its button.
    */
@@ -44,10 +49,18 @@ export type ItemMenuEntry = {
   | { submenu: readonly ItemMenuEntry[] }
 );
 
-/** A group of entries, a divider between groups, optionally titled. */
+/**
+ * A group of entries, a divider between groups, optionally titled. A titled
+ * section may carry a note under its title, such as why its entries are
+ * disabled, said once rather than under each entry.
+ */
 export type ItemMenuSection =
   | readonly ItemMenuEntry[]
-  | { label: string; entries: readonly ItemMenuEntry[] };
+  | {
+      label: string;
+      note?: string | undefined;
+      entries: readonly ItemMenuEntry[];
+    };
 
 interface ItemActionsMenuProps {
   /** The button's name, "<item> actions", such as "Comment actions". */
@@ -61,6 +74,13 @@ interface ItemActionsMenuProps {
    * goes last, after a divider.
    */
   sections: readonly ItemMenuSection[];
+  /**
+   * The record's name, shown at the top of the menu, such as a person's on
+   * a Table line (list-views §6.6).
+   */
+  title?: string | undefined;
+  /** A second line under the title, such as the person's email. */
+  subtitle?: string | undefined;
   /**
    * False when choosing an entry moves focus somewhere the menu must not pull
    * it back from, such as an editor that raises the iOS keyboard.
@@ -78,7 +98,7 @@ interface ItemActionsMenuProps {
 // not being an array.
 function isTitled(
   section: ItemMenuSection
-): section is { label: string; entries: readonly ItemMenuEntry[] } {
+): section is Exclude<ItemMenuSection, readonly ItemMenuEntry[]> {
   return !Array.isArray(section);
 }
 
@@ -109,6 +129,13 @@ function EntryLabel({
     entry.disabled === true && entry.disabledReason !== undefined;
   return (
     <>
+      {entry.checked === undefined ? null : (
+        <span className="flex size-4 shrink-0 items-center justify-center">
+          {entry.checked ? (
+            <Check aria-hidden="true" className="size-4 text-primary" />
+          ) : null}
+        </span>
+      )}
       <span className="flex min-w-0 flex-col">
         <span>{entry.label}</span>
         {showReason ? (
@@ -130,10 +157,13 @@ function EntryLabel({
 function MenuEntry({
   entry,
   onChoose,
+  noteId,
 }: {
   entry: ItemMenuEntry;
   /** Records the choice before the menu closes. */
   onChoose: (entry: ItemMenuEntry) => void;
+  /** The section's note, read with a disabled entry that gives no reason. */
+  noteId?: string | undefined;
 }): React.JSX.Element {
   const reasonId = React.useId();
   const disabled = entry.disabled === true || entry.busy === true;
@@ -144,8 +174,10 @@ function MenuEntry({
     disabled,
     variant,
     "aria-describedby":
-      entry.disabled === true && entry.disabledReason !== undefined
-        ? reasonId
+      entry.disabled === true
+        ? entry.disabledReason !== undefined
+          ? reasonId
+          : noteId
         : undefined,
     "data-testid": entry.testId,
     className: cn(
@@ -186,6 +218,9 @@ function MenuEntry({
   return (
     <DropdownMenuItem
       {...common}
+      {...(entry.checked === undefined
+        ? {}
+        : { role: "menuitemradio", "aria-checked": entry.checked })}
       onSelect={() => {
         onChoose(entry);
         entry.onSelect();
@@ -207,6 +242,8 @@ export function ItemActionsMenu({
   describedBy,
   description,
   sections,
+  title,
+  subtitle,
   modal,
   align = "end",
   triggerRef,
@@ -214,6 +251,7 @@ export function ItemActionsMenu({
   testId,
 }: ItemActionsMenuProps): React.JSX.Element {
   const descriptionId = React.useId();
+  const noteIdBase = React.useId();
   const keepFocusRef = React.useRef(false);
   // The ⋯ button, kept here as well as in the caller's ref, so closing the
   // menu can mark the focus it hands back (focus-return).
@@ -299,6 +337,19 @@ export function ItemActionsMenu({
           markFocusReturn(ownTriggerRef.current);
         }}
       >
+        {title === undefined ? null : (
+          <>
+            <DropdownMenuLabel className="text-foreground">
+              <span className="block font-semibold">{title}</span>
+              {subtitle === undefined ? null : (
+                <span className="block font-normal break-all text-muted-foreground">
+                  {subtitle}
+                </span>
+              )}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {ordered.map((section, index) => (
           <React.Fragment
             key={entriesOf(section)
@@ -307,10 +358,29 @@ export function ItemActionsMenu({
           >
             {index > 0 ? <DropdownMenuSeparator /> : null}
             {isTitled(section) ? (
-              <DropdownMenuLabel>{section.label}</DropdownMenuLabel>
+              <DropdownMenuLabel>
+                <span className="block">{section.label}</span>
+                {section.note === undefined ? null : (
+                  <span
+                    id={`${noteIdBase}-${index}`}
+                    className="block text-xs font-normal text-muted-foreground"
+                  >
+                    {section.note}
+                  </span>
+                )}
+              </DropdownMenuLabel>
             ) : null}
             {entriesOf(section).map((entry) => (
-              <MenuEntry key={entry.key} entry={entry} onChoose={onChoose} />
+              <MenuEntry
+                key={entry.key}
+                entry={entry}
+                onChoose={onChoose}
+                noteId={
+                  isTitled(section) && section.note !== undefined
+                    ? `${noteIdBase}-${index}`
+                    : undefined
+                }
+              />
             ))}
           </React.Fragment>
         ))}

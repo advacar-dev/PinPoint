@@ -6,7 +6,9 @@ import {
   userProfiles,
   machines,
   issues,
+  timelineEventPeople,
 } from "~/server/db/schema";
+import { createMachineTimelineEvent } from "~/lib/timeline/machine-events";
 import { eq } from "drizzle-orm";
 import {
   updateUserRole,
@@ -117,7 +119,8 @@ describe("Admin User Management Integration", () => {
     // Mock as Admin
     mockGetUser.mockResolvedValue({ data: { user: adminUser! } });
 
-    await updateUserRole(targetUser!.id, "admin");
+    const result = await updateUserRole(targetUser!.id, "admin");
+    expect(result.ok).toBe(true);
 
     const updatedProfile = await (
       await getTestDb()
@@ -131,9 +134,8 @@ describe("Admin User Management Integration", () => {
     // Mock as Admin
     mockGetUser.mockResolvedValue({ data: { user: adminUser! } });
 
-    await expect(updateUserRole(adminUser!.id, "member")).rejects.toThrow(
-      "Admins cannot demote themselves"
-    );
+    const result = await updateUserRole(adminUser!.id, "member");
+    expect(result).toMatchObject({ ok: false, code: "SELF_DEMOTION" });
 
     const profile = await (
       await getTestDb()
@@ -155,9 +157,8 @@ describe("Admin User Management Integration", () => {
     // Mock as Target User
     mockGetUser.mockResolvedValue({ data: { user: targetUser! } });
 
-    await expect(updateUserRole(adminUser!.id, "member")).rejects.toThrow(
-      "Forbidden: Only admins can perform this action"
-    );
+    const result = await updateUserRole(adminUser!.id, "member");
+    expect(result).toMatchObject({ ok: false, code: "FORBIDDEN" });
   });
 
   describe("inviteUser", () => {
@@ -378,7 +379,7 @@ describe("Admin User Management Integration", () => {
       );
     });
 
-    it("should throw error when resending fails", async () => {
+    it("should return EMAIL_FAILED when resending fails", async () => {
       mockGetUser.mockResolvedValue({ data: { user: adminUser! } });
       vi.mocked(sendInviteEmail).mockResolvedValueOnce({
         success: false,
@@ -396,9 +397,8 @@ describe("Admin User Management Integration", () => {
         })
         .returning();
 
-      await expect(resendInvite(ucUser.id)).rejects.toThrow(
-        "Failed to send invitation email"
-      );
+      const result = await resendInvite(ucUser.id);
+      expect(result).toMatchObject({ ok: false, code: "EMAIL_FAILED" });
     });
   });
 
@@ -453,7 +453,8 @@ describe("Admin User Management Integration", () => {
         })
         .returning();
 
-      await expect(removeInvitedUser(invited.id)).rejects.toThrow(/Forbidden/);
+      const result = await removeInvitedUser(invited.id);
+      expect(result).toMatchObject({ ok: false, code: "FORBIDDEN" });
 
       const dbUser = await (
         await getTestDb()
@@ -463,12 +464,11 @@ describe("Admin User Management Integration", () => {
       expect(dbUser).toBeDefined();
     });
 
-    it("should throw error if invited user not found", async () => {
+    it("should return NOT_FOUND if invited user not found", async () => {
       mockGetUser.mockResolvedValue({ data: { user: getAdminUser() } });
 
-      await expect(removeInvitedUser(randomUUID())).rejects.toThrow(
-        "Invited user not found"
-      );
+      const result = await removeInvitedUser(randomUUID());
+      expect(result).toMatchObject({ ok: false, code: "NOT_FOUND" });
     });
 
     it("should disassociate machine and issue references when removing invited user", async () => {
@@ -514,6 +514,55 @@ describe("Admin User Management Integration", () => {
         where: eq(issues.id, issue.id),
       });
       expect(updatedIssue?.invitedReportedBy).toBeNull();
+    });
+
+    // timeline_event_people.invited_id is ON DELETE RESTRICT; removing an
+    // invited user who appears on a timeline event used to fail the delete.
+    it("should keep timeline events and clear their invited reference when removing invited user", async () => {
+      mockGetUser.mockResolvedValue({ data: { user: getAdminUser() } });
+      const db = await getTestDb();
+
+      const [invited] = await db
+        .insert(invitedUsers)
+        .values({
+          firstName: "Timeline",
+          lastName: "Owner",
+          email: "timeline-owner@test.com",
+        })
+        .returning();
+
+      const machine = createTestMachine({
+        initials: "RTL",
+        name: "Remove Timeline Pinball",
+      });
+      await db.insert(machines).values(machine);
+
+      const eventId = await createMachineTimelineEvent(machine.id, {
+        sourceType: "lifecycle",
+        tag: "lifecycle",
+        eventData: { kind: "owner_set" },
+        people: [{ role: "to_owner", invitedId: invited.id }],
+      });
+
+      const result = await removeInvitedUser(invited.id);
+      expect(result.ok).toBe(true);
+
+      const refs = await db
+        .select()
+        .from(timelineEventPeople)
+        .where(eq(timelineEventPeople.eventId, eventId));
+      expect(refs).toEqual([
+        expect.objectContaining({
+          role: "to_owner",
+          userId: null,
+          invitedId: null,
+        }),
+      ]);
+
+      const dbUser = await db.query.invitedUsers.findFirst({
+        where: eq(invitedUsers.id, invited.id),
+      });
+      expect(dbUser).toBeUndefined();
     });
   });
 });

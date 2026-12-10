@@ -86,3 +86,19 @@ export {
   type IssueViewState,
   type IssueViewSurface,
 } from "./issue-view";
+
+export {
+  USER_VIEW_MACHINES_VALUES,
+  USER_VIEW_SORT_FIELDS,
+  USER_VIEW_STATUS_VALUES,
+  type UserViewBuiltInView,
+  type UserViewMachinesValue,
+  type UserViewResult,
+  type UserViewRow,
+  type UserViewSavedState,
+  type UserViewSavedViews,
+  type UserViewSavedViewSummary,
+  type UserViewSortDirection,
+  type UserViewSortField,
+  type UserViewState,
+} from "./user-view";

@@ -40,7 +40,7 @@ function renderDialog(): void {
     <EditMachinesHarness
       tagId="storage"
       tagName="Storage"
-      context="Location · One per machine"
+      context="Location · Single choice"
       allMachines={allMachines}
       currentIds={["bk"]}
       otherTagByMachine={{ afm: "Front room" }}
@@ -51,7 +51,7 @@ function renderDialog(): void {
 const editorProps = {
   tagId: "storage",
   tagName: "Storage",
-  context: "Location · One per machine",
+  context: "Location · Single choice",
   allMachines,
   otherTagByMachine: { afm: "Front room" },
 };

@@ -105,7 +105,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/minamaya/PinPoint"
+    "url": "https://github.com/advacar-dev/PinPoint"
   },
   "keywords": [
     "pinball",
@@ -171,7 +171,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
-    "@electric-sql/pglite": "^0.5.1",
+    "@electric-sql/pglite": "^0.6.0",
     "@playwright/test": "^1.59.1",
     "@tailwindcss/postcss": "^4.2.2",
     "@testing-library/dom": "^10.4.1",

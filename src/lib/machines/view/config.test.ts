@@ -99,11 +99,15 @@ describe("Built-in Views", () => {
     );
     for (const preset of ["machines", "collection"] as const) {
       for (const view of getMachineViewBuiltInViews(preset)) {
-        const shown = applyMachineViewState(presences, {
-          ...view.state,
-          status: [],
-          page: 1,
-        }).rows.map((row) => row.presence);
+        const shown = applyMachineViewState(
+          presences,
+          {
+            ...view.state,
+            status: [],
+            page: 1,
+          },
+          null
+        ).rows.map((row) => row.presence);
         expect(shown.includes("removed"), `${preset} ${view.name}`).toBe(
           view.id === "all-machines"
         );
@@ -120,7 +124,7 @@ describe("Built-in Views", () => {
     );
 
     const shown = view
-      ? applyMachineViewState(rows, { ...view.state, page: 1 }).rows
+      ? applyMachineViewState(rows, { ...view.state, page: 1 }, null).rows
       : [];
 
     expect(shown.map((row) => row.presence)).toEqual([

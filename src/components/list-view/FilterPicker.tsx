@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
 import { parsePlausibleDay } from "~/lib/list-view/url-state";
@@ -46,16 +46,26 @@ function checkedState(
   return count === values.length ? true : "indeterminate";
 }
 
+interface OptionSection {
+  group: string | null;
+  label: string;
+  options: ListOption[];
+}
+
 /** The options in display order, gathered under their group headings. */
-function groupOptions(
-  options: readonly ListOption[]
-): { group: string | null; options: ListOption[] }[] {
-  const sections: { group: string | null; options: ListOption[] }[] = [];
+function groupOptions(options: readonly ListOption[]): OptionSection[] {
+  const sections: OptionSection[] = [];
   for (const option of options) {
     const group = option.group ?? null;
     const section = sections.find((entry) => entry.group === group);
     if (section) section.options.push(option);
-    else sections.push({ group, options: [option] });
+    else {
+      sections.push({
+        group,
+        label: option.groupLabel ?? group ?? "",
+        options: [option],
+      });
+    }
   }
   return sections;
 }
@@ -83,6 +93,16 @@ export function FilterPicker({
   return <OptionsPicker filter={filter} variant={variant} />;
 }
 
+/** The groups of the options among `values`. */
+function groupsHolding(
+  options: ListOptionsFilterModel["options"],
+  values: ReadonlySet<string>
+): string[] {
+  return options.flatMap((option) =>
+    option.group !== undefined && values.has(option.value) ? [option.group] : []
+  );
+}
+
 function OptionsPicker({
   filter,
   variant,
@@ -93,6 +113,30 @@ function OptionsPicker({
   const [query, setQuery] = React.useState("");
   const searchId = React.useId();
   const selected = new Set(filter.selected);
+  // Collapsible groups open where a selection is, so a person sees what they
+  // picked (collections-and-tags 12.2), including a selection that arrives
+  // while the picker is open, such as an applied Saved View.
+  const [openGroups, setOpenGroups] = React.useState<ReadonlySet<string>>(
+    () => new Set(groupsHolding(filter.options, selected))
+  );
+  const [seenSelected, setSeenSelected] = React.useState(filter.selected);
+  if (seenSelected.join("\n") !== filter.selected.join("\n")) {
+    const before = new Set(seenSelected);
+    const gained = groupsHolding(
+      filter.options,
+      new Set(filter.selected.filter((value) => !before.has(value)))
+    ).filter((group) => !openGroups.has(group));
+    setSeenSelected(filter.selected);
+    if (gained.length > 0) setOpenGroups(new Set([...openGroups, ...gained]));
+  }
+  const searching = query.trim().length > 0;
+  const toggleGroup = (group: string): void =>
+    setOpenGroups((current) => {
+      const next = new Set(current);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
   const shortcuts = (filter.shortcuts ?? []).filter((option) =>
     matches(option, query)
   );
@@ -222,16 +266,39 @@ function OptionsPicker({
         {groupOptions(options).map((section) =>
           section.group === null ? (
             section.options.map(renderOption)
+          ) : filter.groupHeadings === "collapse" ? (
+            <CollapsibleGroup
+              key={`group-${section.group}`}
+              id={`${searchId}-group-${section.group}`}
+              label={section.label}
+              // A search shows its matches whatever is collapsed.
+              open={searching || openGroups.has(section.group)}
+              selectedCount={
+                filter.options.filter(
+                  (option) =>
+                    option.group === section.group && selected.has(option.value)
+                ).length
+              }
+              // While searching every group is open, so a heading has
+              // nothing to toggle.
+              disabled={searching}
+              variant={variant}
+              onToggle={() => {
+                if (section.group !== null) toggleGroup(section.group);
+              }}
+            >
+              {section.options.map(renderOption)}
+            </CollapsibleGroup>
           ) : (
             <div
               key={`group-${section.group}`}
               role="group"
-              aria-label={section.group}
+              aria-label={section.label}
               className="flex flex-col"
             >
               {renderCheck({
                 key: `group-${section.group}`,
-                label: section.group,
+                label: section.label,
                 // The heading selects the whole group, whatever the search
                 // shows (list-views §4.4).
                 values: filter.options
@@ -254,8 +321,78 @@ function OptionsPicker({
           )
         )}
         {shortcuts.length === 0 && options.length === 0 ? (
-          <p className="px-3 py-2 text-sm text-muted-foreground">No matches</p>
+          <p className="px-3 py-2 text-sm text-muted-foreground">
+            {searching ? "No matches" : (filter.emptyLabel ?? "No matches")}
+          </p>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A group whose heading shows or hides its options and never selects them
+ * (collections-and-tags 12.2). The heading says how many of the group's
+ * options are selected, so a collapsed group still shows its selection.
+ */
+function CollapsibleGroup({
+  id,
+  label,
+  open,
+  selectedCount,
+  disabled,
+  variant,
+  onToggle,
+  children,
+}: {
+  id: string;
+  label: string;
+  open: boolean;
+  selectedCount: number;
+  disabled: boolean;
+  variant: "popover" | "sheet";
+  onToggle: () => void;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <div role="group" aria-label={label} className="flex flex-col">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        disabled={disabled}
+        onClick={onToggle}
+        // The heading's gap matches an option row's, and the options are
+        // indented by the chevron and that gap, so each checkbox lines up
+        // with the heading's text.
+        className={cn(
+          "flex w-full cursor-pointer items-center text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase focus-visible:outline-none disabled:cursor-default",
+          variant === "sheet"
+            ? "min-h-11 gap-3 border-b border-border focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            : "min-h-9 gap-2.5 rounded-sm px-3 hover:bg-muted focus-visible:bg-muted disabled:hover:bg-transparent"
+        )}
+      >
+        <ChevronRight
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 transition-transform duration-150",
+            open && "rotate-90"
+          )}
+        />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {selectedCount > 0 ? (
+          <span className="shrink-0 font-semibold tracking-normal text-primary normal-case">
+            <span className="sr-only">{`, ${selectedCount} selected`}</span>
+            <span aria-hidden="true">{selectedCount} selected</span>
+          </span>
+        ) : null}
+      </button>
+      <div
+        id={id}
+        hidden={!open}
+        className={cn("flex flex-col", variant === "sheet" ? "pl-7" : "pl-6.5")}
+      >
+        {children}
       </div>
     </div>
   );

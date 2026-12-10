@@ -63,7 +63,7 @@ Terminal JSON schema for `--phase ci` (`stdout`):
 ```json
 {
   "schema_version": 2,
-  "repository": "minamaya/PinPoint",
+  "repository": "advacar-dev/PinPoint",
   "pr": 1234,
   "phase": "ci",
   "expected_head": "40-char-sha",
@@ -94,7 +94,7 @@ Terminal JSON schema for `--phase ci` (`stdout`):
   "merge_commit": null,
   "failing_jobs": ["E2E Full", "CI Gate"],
   "failing_group_commit": "40-char-sha",
-  "detail_url": "https://github.com/minamaya/PinPoint/actions/runs/123",
+  "detail_url": "https://github.com/advacar-dev/PinPoint/actions/runs/123",
   "failure_artifact": "/abs/path/tmp/gh-monitor/failure-123.md"
 }
 ```

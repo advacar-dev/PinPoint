@@ -83,6 +83,13 @@ const nextConfig: NextConfig = {
   // values as server and edge instead of depending on Vercel's "automatically
   // expose system environment variables" setting. An empty string is falsy,
   // so unset behaves as before.
+  //
+  // CORE-SEC-009 footgun: every key in this `env` block is inlined into the
+  // client bundle regardless of a NEXT_PUBLIC_ prefix, so the "only
+  // NEXT_PUBLIC_* reaches the browser" reading of the convention does NOT hold
+  // here. Both values below are env-name strings (production, preview, …),
+  // never secrets — keep it that way. Never add a secret to this block.
+  // See docs/ENV_VARS.md §4.2 (Sentry environment inlining).
   env: {
     NEXT_PUBLIC_VERCEL_ENV: process.env["VERCEL_ENV"] ?? "",
     SENTRY_ENVIRONMENT: process.env["SENTRY_ENVIRONMENT"] ?? "",

@@ -48,15 +48,15 @@ describe("TagTypeExclusiveDialog", () => {
     onOpenChange.mockReset();
   });
 
-  it("makes a type one per machine and refreshes the page", async () => {
+  it("makes a type single choice and refreshes the page", async () => {
     setExclusive.mockResolvedValue({ ok: true, value: undefined });
     const dialog = renderDialog();
 
     expect(
-      within(dialog).getByText("Make Features one per machine?")
+      within(dialog).getByText("Make Features single choice?")
     ).toBeInTheDocument();
     await userEvent.click(
-      within(dialog).getByRole("button", { name: "Make one per machine" })
+      within(dialog).getByRole("button", { name: "Make single choice" })
     );
 
     expect(setExclusive).toHaveBeenCalledWith({
@@ -81,7 +81,7 @@ describe("TagTypeExclusiveDialog", () => {
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Close" })).toBeVisible();
     expect(
-      within(dialog).queryByRole("button", { name: "Make one per machine" })
+      within(dialog).queryByRole("button", { name: "Make single choice" })
     ).not.toBeInTheDocument();
   });
 
@@ -94,7 +94,7 @@ describe("TagTypeExclusiveDialog", () => {
     });
     const dialog = renderDialog();
     await userEvent.click(
-      within(dialog).getByRole("button", { name: "Make one per machine" })
+      within(dialog).getByRole("button", { name: "Make single choice" })
     );
 
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
@@ -113,11 +113,11 @@ describe("TagTypeExclusiveDialog", () => {
     });
 
     expect(
-      within(dialog).getByText("Allow more than one Location tag per machine?")
+      within(dialog).getByText("Make Location multiple choice?")
     ).toBeInTheDocument();
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     await userEvent.click(
-      within(dialog).getByRole("button", { name: "Allow more than one" })
+      within(dialog).getByRole("button", { name: "Make multiple choice" })
     );
     expect(setExclusive).toHaveBeenCalledWith({
       tagTypeId: "features",

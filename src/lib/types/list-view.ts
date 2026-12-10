@@ -2,7 +2,7 @@
  * The List Hosts built on List View (list-views §1). Saved Views and Default
  * Views belong to one host, not to a Surface (list-views §10.5, §10.9).
  */
-export const LIST_HOSTS = ["machines", "issues"] as const;
+export const LIST_HOSTS = ["machines", "issues", "users"] as const;
 
 export type ListHost = (typeof LIST_HOSTS)[number];
 

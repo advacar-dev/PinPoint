@@ -10,7 +10,7 @@
 
 ## 1. Concepts
 
-- **Card** — the printed artifact mounted in a machine's apron card holder. One card renders one machine. Once printed, it is the machine's sole on-cabinet entry point for reporting an issue or posting a score, replacing the existing iScored QR sticker.
+- **Card** — the printed artifact mounted in a machine's apron card holder. One card renders one machine. Once printed, it replaces the existing iScored QR sticker as an on-cabinet entry point for reporting an issue or posting a score, beside the machine's coin door sticker (coin-door-stickers §1).
 - **Saved card** — one complete, named set of card settings: apron size, template, card text choice, card description, tip, and credit display settings. A machine keeps zero or more saved cards, listed in the order they were created.
 - **Apron size** — which physical dimensions a card renders at. The supported sizes are Stern / Data East / Sega (140×75mm), Williams / WPC (6×3.25in), Bally solid state (5.5×3.25in), Bally EM (5.5×3.75in), Gottlieb EM (6×3in), and Williams EM (6×3.5in); more may be added as new cabinet families need them. Stored per saved card, independent of card content — the same title, edition, description, and tip render at any size a machine supports.
 - **Template** — which layout a card face uses: Standard, Side rail, or Header band. Stored per saved card, independent of apron size and content; every template renders at every supported apron size. Side rail and Header band give the description and tip more room than Standard.
@@ -70,7 +70,7 @@
 ## 8. Scan target
 
 - **8.1** The QR code encodes the machine's scan hub (`/m/<initials>/hub`), tagged with an `apron` source.
-- **8.2** The card is the machine's sole on-cabinet entry point once printed; it replaces the existing iScored sticker. The landing experience is the scan hub, specified in `machine-scan-hub.md`.
+- **8.2** Once printed, the card replaces the existing iScored sticker. The coin door sticker opens the same scan hub (coin-door-stickers §2.3). The landing experience is the scan hub, specified in `machine-scan-hub.md`.
 
 ## 9. Export
 
@@ -132,6 +132,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-08 | §1 Card, §8.2: the card is no longer the machine's sole on-cabinet entry point; the coin door sticker opens the same scan hub. |
 | 2026-11-23 | §12.4: on a phone the totals sit in a card under the page title instead of a bar pinned above the tab bar (design bible §3). |
 | 2026-11-21 | 13.4: the Machines page's ⋯ is the More menu. |
 | 2026-10-11 | The print-queue count shows on the Print apron cards entry inside the Machines page's ⋯ Actions menu (§13.4). |
