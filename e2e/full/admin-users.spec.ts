@@ -45,10 +45,12 @@ test.describe("Admin User Management", () => {
       .getByRole("searchbox", { name: "Search users" })
       .fill(targetName);
     // Desktop shows a table row, phones a list item; the hidden layout is
-    // out of the accessibility tree, so only the visible one matches.
-    const targetRow = page
+    // out of the accessibility tree, so only the visible one matches. Main
+    // excludes the toast, which is a list item naming the person too.
+    const main = page.getByRole("main");
+    const targetRow = main
       .getByRole("row")
-      .or(page.getByRole("listitem"))
+      .or(main.getByRole("listitem"))
       .filter({ hasText: targetName });
     await expect(targetRow).toHaveCount(1);
     await expect(targetRow).toContainText("Guest");
