@@ -79,16 +79,18 @@ export function UserRowActionsProvider({
 }: {
   children: React.ReactNode;
 }): React.JSX.Element {
+  // The last request stays after the dialog closes, so its text does not
+  // change while it animates out.
   const [request, setRequest] = React.useState<ConfirmRequest | null>(null);
+  const [open, setOpen] = React.useState(false);
+  const ask = React.useCallback((next: ConfirmRequest) => {
+    setRequest(next);
+    setOpen(true);
+  }, []);
   return (
-    <ConfirmContext.Provider value={setRequest}>
+    <ConfirmContext.Provider value={ask}>
       {children}
-      <AlertDialog
-        open={request !== null}
-        onOpenChange={(open) => {
-          if (!open) setRequest(null);
-        }}
-      >
+      <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           {request?.kind === "remove" ? (
             <>

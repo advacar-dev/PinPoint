@@ -14,8 +14,9 @@ const MAX_PAGES = 100;
 
 /**
  * Each account's last sign-in, from Supabase Auth (users-list §3.8). The
- * Auth Admin API is the runtime's only reader of `auth.users`. When it
- * fails, the list still loads and every Last sign-in shows a dash; the failure
+ * Auth Admin API is the runtime's only reader of `auth.users`. When any page
+ * fails, or paging stops at the cap, the list still loads and every Last
+ * sign-in shows a dash, never a mix of real and missing values; the failure
  * is logged.
  */
 export async function loadLastSignIns(): Promise<Map<string, Date>> {
@@ -40,6 +41,7 @@ export async function loadLastSignIns(): Promise<Map<string, Date>> {
       { action: "loadLastSignIns", maxPages: MAX_PAGES },
       "Stopped reading sign-ins at the page cap"
     );
+    return new Map();
   } catch (error) {
     log.error(
       {
@@ -48,6 +50,6 @@ export async function loadLastSignIns(): Promise<Map<string, Date>> {
       },
       "Failed to read last sign-ins"
     );
+    return new Map();
   }
-  return signIns;
 }
