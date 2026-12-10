@@ -25,11 +25,11 @@ import { NOT_REMOVED_PRESENCE_STATUSES } from "~/lib/machines/presence.js";
 const ownedMachine = seededMachines.attackFromMars.name;
 const otherOwnersMachine = seededMachines.addamsFamily.name;
 const notRemovedPresence = NOT_REMOVED_PRESENCE_STATUSES.join(",");
-// The Machines list may reorder the query, so match each parameter alone.
-const escaped = (value: string): string =>
-  new URLSearchParams({ presence: value })
-    .toString()
-    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// The Machines list may reorder the query, so read each parameter by name.
+const isMyMachinesUrl = (url: URL): boolean =>
+  url.pathname === "/m" &&
+  url.searchParams.get("owner") === "me" &&
+  url.searchParams.get("presence") === notRemovedPresence;
 
 test.describe("A person's machines", () => {
   test.describe("signed in", () => {
@@ -48,9 +48,7 @@ test.describe("A person's machines", () => {
           await page.getByTestId("user-menu-button").click();
           await page.getByTestId("user-menu-my-machines").click();
         },
-        new RegExp(
-          `/m\\?(?=.*[?&]?owner=me(&|$))(?=.*${escaped(notRemovedPresence)}(&|$))`
-        )
+        isMyMachinesUrl
       );
       await expect(machineViewRow(page, ownedMachine)).toBeVisible();
       await expect(machineViewRow(page, otherOwnersMachine)).toHaveCount(0);
