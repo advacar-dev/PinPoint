@@ -14,6 +14,7 @@ const { loadMachineViewFromDatabase } =
   await import("~/lib/machines/view/queries");
 const { getOwnedMachineCount } = await import("~/lib/collections/list");
 const { getCappedOwnedMachines } = await import("~/lib/profiles/queries");
+const { getUnifiedUsers } = await import("~/lib/users/queries");
 
 /**
  * Every "owned machines" count beside a link to the person's machines must
@@ -55,6 +56,9 @@ describe("owned machines count matches the list its link opens", () => {
       capped.total
     );
     expect(await openedListCount(owner.id)).toBe(capped.total);
+    // The admin Users page's per-person count.
+    const listed = (await getUnifiedUsers()).find((u) => u.id === owner.id);
+    expect(listed?.machineCount).toBe(capped.total);
   });
 
   it("opens a non-empty list for an owner whose machines are all off the floor", async () => {
