@@ -159,15 +159,19 @@ const nextConfig: NextConfig = {
       // machines are Machines filtered by Owner, and their issues are Issues
       // filtered by Machine owner. The Timeline tab had no successor, so it
       // opens Machines. These run before the proxy, so anonymous visitors
-      // follow them too.
+      // follow them too. The Machines destinations carry the Presence of
+      // `ownerMachinesHref` (every state except Removed, spec 6.4); the smoke
+      // spec e2e/smoke/owner-machines.spec.ts keeps the two in step.
       {
         source: "/c/owner/:userId",
-        destination: "/m?owner=:userId",
+        destination:
+          "/m?owner=:userId&presence=on_the_floor,off_the_floor,on_loan,pending_arrival",
         permanent: true,
       },
       {
         source: "/c/owner/:userId/timeline",
-        destination: "/m?owner=:userId",
+        destination:
+          "/m?owner=:userId&presence=on_the_floor,off_the_floor,on_loan,pending_arrival",
         permanent: true,
       },
       {
