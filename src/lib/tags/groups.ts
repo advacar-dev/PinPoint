@@ -8,6 +8,26 @@ import {
   type TagTypeId,
 } from "./types";
 
+/** The heading of the group of tags that have no tag type (spec 7.3). */
+export const UNTYPED_GROUP_NAME = "Other tags";
+
+/** A browse group's stable key: its tag type's id, or one key for untyped tags. */
+export function tagGroupKey(group: TagGroup): string {
+  return group.kind === "untyped" ? "other-tags" : group.type.id;
+}
+
+/** A browse group's heading: its tag type's name, or "Other tags". */
+export function tagGroupLabel(group: TagGroup): string {
+  switch (group.kind) {
+    case "automatic":
+      return group.type.label;
+    case "hand":
+      return group.type.name;
+    case "untyped":
+      return UNTYPED_GROUP_NAME;
+  }
+}
+
 /** Name order for tag types and tags: ignores case, reads digits as numbers. */
 export function compareTagNames(left: string, right: string): number {
   return (

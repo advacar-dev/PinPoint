@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { seededMachines } from "../support/constants.js";
+import { STORAGE_STATE } from "../support/auth-state.js";
+import { seededMachines, TEST_USERS } from "../support/constants.js";
 
 test("the request proxy canonicalizes machine links", async ({ request }) => {
   const response = await request.get("/m/afm/i/12?from=qr", {
@@ -89,4 +90,27 @@ test("anonymous page-level machine guards redirect", async ({ request }) => {
   expect(editResponse.headers()["location"]).toMatch(
     new RegExp(`/m/${initials}$`)
   );
+});
+
+test.describe("Admin RSC boundary (member)", () => {
+  test.use({ storageState: STORAGE_STATE.member });
+
+  test("member request to /admin/users returns Access Denied and omits admin emails from RSC payload", async ({
+    request,
+  }) => {
+    const res = await request.get("/admin/users", {
+      headers: { "x-skip-autologin": "true" },
+      maxRedirects: 0,
+    });
+    expect(res.status()).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("Access Denied");
+    // Next.js runs layout.tsx and page.tsx in parallel; verify the page-level
+    // permission guard prevents user emails or table markup from leaking into
+    // either SSR HTML or the serialized RSC Flight payload (PP-gun8n).
+    expect(html).not.toContain("Users list");
+    expect(html).not.toContain(TEST_USERS.admin.email);
+    expect(html).not.toContain(TEST_USERS.technician.email);
+    expect(html).not.toContain("invited.guest@example.com");
+  });
 });

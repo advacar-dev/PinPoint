@@ -121,7 +121,7 @@ describe("MachineTagEditor", () => {
     setMachineTag.mockResolvedValue(saved);
     const panel = await openEditor();
     const location = within(panel).getByRole("group", { name: /Location/ });
-    expect(within(location).getByText("One per machine")).toBeInTheDocument();
+    expect(within(location).getByText("Single choice")).toBeInTheDocument();
 
     await userEvent.click(
       within(location).getByRole("radio", { name: /^Back room/ })

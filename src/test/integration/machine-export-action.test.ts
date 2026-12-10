@@ -296,12 +296,27 @@ describe("exportMachinesAction — PGlite integration (CORE-TEST-004, CORE-TEST-
     );
   });
 
-  describe("authentication, validation, and empty results", () => {
-    it("rejects anonymous viewers with UNAUTHORIZED", async () => {
+  describe("anonymous access, validation, and empty results", () => {
+    it("exports matching machines for anonymous visitors while keeping private collections gated (machine-views §3.17)", async () => {
       signOut();
-      const result = await exportMachinesAction({ scope: { kind: "all" } });
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.code).toBe("UNAUTHORIZED");
+
+      const all = await exportMachinesAction({
+        query: "sort=machine&dir=asc",
+        scope: { kind: "all" },
+      });
+      expect(exportedIds(all)).toEqual(["ALP", "BRV", "CHA"]);
+
+      const shared = await exportMachinesAction({
+        query: "sort=machine&dir=asc",
+        scope: { kind: "collection", handle: VIEW_TOKEN },
+      });
+      expect(exportedIds(shared)).toEqual(["ALP", "CHA"]);
+
+      const privateById = await exportMachinesAction({
+        scope: { kind: "collection", handle: collectionId },
+      });
+      expect(privateById.ok).toBe(false);
+      if (!privateById.ok) expect(privateById.code).toBe("NOT_FOUND");
     });
 
     it("returns VALIDATION for an oversized query", async () => {

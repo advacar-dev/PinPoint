@@ -1,14 +1,10 @@
 import type React from "react";
 import Link from "next/link";
-import { AutomaticBadge } from "~/components/tags/AutomaticBadge";
-import { ExclusiveBadge } from "~/components/tags/ExclusiveBadge";
 import { TagChip } from "~/components/tags/TagChip";
+import { TagTypeMarker } from "~/components/tags/TagTypeMarker";
+import { tagTypeChoiceLabel } from "~/lib/tags/choice";
+import { tagGroupKey, tagGroupLabel } from "~/lib/tags/groups";
 import type { TagGroup } from "~/lib/tags/types";
-
-/** Stable key and heading for one browse group. */
-export function tagGroupKey(group: TagGroup): string {
-  return group.kind === "untyped" ? "other-tags" : group.type.id;
-}
 
 /**
  * One tag type's card in the tag browse (spec 7.3, 7.7–7.8): the type's name
@@ -31,15 +27,16 @@ export function TagGroupCard({
         className="mb-2.5 flex flex-wrap items-center gap-2 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
       >
         {group.kind === "untyped" ? (
-          <span className="text-foreground">Other tags</span>
+          <span className="text-foreground">{tagGroupLabel(group)}</span>
         ) : (
           <Link href={group.type.href} className="text-primary hover:underline">
-            {group.kind === "automatic" ? group.type.label : group.type.name}
+            {tagGroupLabel(group)}
           </Link>
         )}
-        {group.kind === "automatic" ? <AutomaticBadge /> : null}
-        {group.kind === "hand" && group.type.exclusive ? (
-          <ExclusiveBadge />
+        {group.kind === "automatic" ? (
+          <TagTypeMarker label="Automatic" />
+        ) : group.kind === "hand" ? (
+          <TagTypeMarker label={tagTypeChoiceLabel(group.type.exclusive)} />
         ) : null}
       </h2>
       {group.tags.length === 0 ? (

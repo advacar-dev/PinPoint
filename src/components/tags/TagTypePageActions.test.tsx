@@ -27,7 +27,7 @@ function renderActions(exclusive = false): void {
 
 /** A hand-applied tag type's page actions (spec 11.7–11.9, 11.12). */
 describe("TagTypePageActions", () => {
-  it("shows Add tag, filled, then ⋯ holding Rename, one per machine, and Delete last", async () => {
+  it("shows Add tag, filled, then ⋯ holding Rename, Make single choice, and Delete last", async () => {
     renderActions();
     const addTag = screen.getByRole("button", { name: "Add tag" });
     expect(addTag).toHaveClass("bg-primary");
@@ -37,19 +37,19 @@ describe("TagTypePageActions", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent)
-    ).toEqual(["Rename…", "Make one per machine", "Delete tag type"]);
+    ).toEqual(["Rename…", "Make single choice", "Delete tag type"]);
     expect(within(menu).getAllByRole("separator")).toHaveLength(1);
     expect(
       within(menu).getByRole("menuitem", { name: "Delete tag type" })
     ).toHaveAttribute("data-variant", "destructive");
   });
 
-  it("offers allowing more than one per machine on a one-per-machine type", async () => {
+  it("offers Make multiple choice on a single-choice type", async () => {
     renderActions(true);
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     expect(
       await screen.findByRole("menuitem", {
-        name: "Allow more than one per machine",
+        name: "Make multiple choice",
       })
     ).toBeInTheDocument();
   });

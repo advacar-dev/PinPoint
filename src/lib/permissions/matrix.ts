@@ -277,6 +277,19 @@ const PERMISSIONS_MATRIX_DEFINITION = [
           admin: true,
         },
       },
+      {
+        id: "issues.print.defaults",
+        label: "Save print defaults",
+        description:
+          "Save print filters, ordering, and Include choices for printing issue lists",
+        access: {
+          unauthenticated: false,
+          guest: true,
+          member: true,
+          technician: true,
+          admin: true,
+        },
+      },
     ],
   },
   {
@@ -416,6 +429,18 @@ const PERMISSIONS_MATRIX_DEFINITION = [
         access: {
           unauthenticated: false,
           guest: false,
+          member: true,
+          technician: true,
+          admin: true,
+        },
+      },
+      {
+        id: "machines.stickers.defaults",
+        label: "Save sticker print defaults",
+        description: "Save the Options for printing coin door stickers",
+        access: {
+          unauthenticated: false,
+          guest: true,
           member: true,
           technician: true,
           admin: true,

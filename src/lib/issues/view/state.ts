@@ -18,6 +18,10 @@ import {
 } from "~/lib/list-view/url-state";
 import { VALID_MACHINE_PRESENCE_STATUSES } from "~/lib/machines/presence";
 import {
+  canonicalCollectionFilterValues,
+  canonicalTagFilterValues,
+} from "~/lib/machine-groups/filter-values";
+import {
   ISSUE_FREQUENCY_VALUES,
   ISSUE_PRIORITY_VALUES,
   ISSUE_SEVERITY_VALUES,
@@ -196,6 +200,10 @@ export function parseIssueViewState(
       ISSUE_FREQUENCY_VALUES
     ),
     owner: canonicalPeopleValues(listParam(searchParams, "owner")),
+    tag: canonicalTagFilterValues(listParam(searchParams, "tag")),
+    collection: canonicalCollectionFilterValues(
+      listParam(searchParams, "collection")
+    ),
     reporter: canonicalPeopleValues(listParam(searchParams, "reporter")),
     watching: searchParams.get("watching") === "true",
     ...parseSort(searchParams),
@@ -234,6 +242,8 @@ export function serializeIssueViewState(
   set("updated", serializeRange(state.updated));
   list("frequency", state.frequency);
   list("owner", state.owner);
+  list("tag", state.tag);
+  list("collection", state.collection);
   list("reporter", state.reporter);
   set("watching", state.watching ? "true" : null);
   if (state.sort !== defaults.sort || state.dir !== defaults.dir) {
@@ -262,6 +272,8 @@ const ISSUE_VIEW_CONFIGURATION_PARAMS = [
   "updated",
   "frequency",
   "owner",
+  "tag",
+  "collection",
   "reporter",
   "watching",
   "sort",
@@ -326,6 +338,8 @@ const SAVED_LIST_KEYS = [
   "presence",
   "frequency",
   "owner",
+  "tag",
+  "collection",
   "reporter",
   "watching",
   "sort",

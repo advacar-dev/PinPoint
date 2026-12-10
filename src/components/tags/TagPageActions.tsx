@@ -10,6 +10,7 @@ import {
 import {
   PageActions,
   usePageExportEntry,
+  usePagePrintEntry,
   useReturnFocus,
   type PageActionSelect,
   type PageMenuEntry,
@@ -57,7 +58,7 @@ type TagDialog = "machines" | "rename" | "move" | "merge" | "delete";
  * hands out the page's address for everyone (the share sheet on phones, a
  * copy on desktop), then ⋯ holding a hand-applied
  * tag's editing (Edit machines, Rename, Move to another tag type, Merge
- * into another tag), the current tab's Export, Print settings sheets for
+ * into another tag), the current tab's Export and Print issues, Print settings sheets for
  * everyone, and the tag's Delete. Share folds into ⋯.
  */
 export function TagPageActions({
@@ -68,6 +69,7 @@ export function TagPageActions({
 }: TagPageActionsProps): React.JSX.Element {
   const [dialog, setDialog] = useState<TagDialog | null>(null);
   const exportEntry = usePageExportEntry();
+  const printEntry = usePagePrintEntry();
   const returnFocus = useReturnFocus();
   const openDialog = (name: TagDialog): PageActionSelect =>
     returnFocus.opens(() => setDialog(name));
@@ -142,6 +144,7 @@ export function TagPageActions({
           editingEntries,
           [
             ...(exportEntry ? [exportEntry] : []),
+            ...(printEntry ? [printEntry] : []),
             groupPrintEntry(settingsSheetsHref),
           ],
           deleteEntries,

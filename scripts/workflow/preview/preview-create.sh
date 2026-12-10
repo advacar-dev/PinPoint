@@ -81,7 +81,7 @@ echo "::endgroup::"
 echo "::group::Wait for branch '${BRANCH_NAME}' to be ready"
 ATTEMPTS=0
 MAX_ATTEMPTS=30   # ~5 minutes at 10s intervals
-until supabase branches get "$BRANCH_NAME" -o env 2>/dev/null | grep -q POSTGRES_URL; do
+until grep -q POSTGRES_URL < <(supabase branches get "$BRANCH_NAME" -o env 2>/dev/null); do
   ATTEMPTS=$((ATTEMPTS + 1))
   if [[ "$ATTEMPTS" -ge "$MAX_ATTEMPTS" ]]; then
     echo "::error::Branch '${BRANCH_NAME}' did not become ready in time"

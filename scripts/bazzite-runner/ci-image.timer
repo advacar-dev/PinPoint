@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily check of the Bazzite CI runner's VM image (PP-4k0)
+
+[Timer]
+# Early morning, when CI is quiet. A check missed while Bazzite was off runs at boot.
+OnCalendar=*-*-* 05:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

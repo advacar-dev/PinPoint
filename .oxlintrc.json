@@ -230,7 +230,10 @@
         "typescript/dot-notation": "error",
         "typescript/no-confusing-non-null-assertion": "error",
         "typescript/no-inferrable-types": "error",
-        "typescript/non-nullable-type-assertion-style": "error",
+        // Disabled because this rule demands `!` non-null assertions, which
+        // CORE-TS-007 (and `typescript/no-non-null-assertion` above) forbids.
+        // (PP-u1cw3)
+        "typescript/non-nullable-type-assertion-style": "off",
         "typescript/prefer-find": "error",
         "typescript/prefer-for-of": "error",
         "typescript/prefer-function-type": "error",

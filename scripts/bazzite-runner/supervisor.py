@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ephemeral KVM runners for minamaya/PinPoint on Bazzite (PP-4k0).
+"""Ephemeral KVM runners for advacar-dev/PinPoint on Bazzite (PP-4k0).
 
 Runs as the unprivileged `ghrunner` user under gh-runner.service. Each queued
 job that targets `pinpoint-run-<run id>` gets one fresh VM: a qcow2 overlay on
@@ -39,19 +39,26 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-OWNER = "minamaya"
+OWNER = "advacar-dev"
 REPO = "PinPoint"
 FULL = f"{OWNER}/{REPO}"
 ALLOWED_ACTOR = os.environ.get("GH_RUNNER_ALLOWED_AUTHOR", "timothyfroehlich")
 SCOPE = os.environ.get("GH_RUNNER_SCOPE", "org")  # org | repo
 RUNNER_GROUP_ID = int(os.environ.get("GH_RUNNER_GROUP_ID", "1"))
-MAX_RUNS = int(os.environ.get("GH_RUNNER_MAX_RUNS", "2"))  # runs admitted at once
+# Runs admitted at once. One: four VMs fit exactly one run's heavy jobs, so a
+# second merge-queue entry finishes sooner on GitHub-hosted runners than
+# waiting here for VMs.
+MAX_RUNS = int(os.environ.get("GH_RUNNER_MAX_RUNS", "1"))
 # PR runs only fill an otherwise idle machine, so a merge-queue run always has room.
 PR_RUNS = int(os.environ.get("GH_RUNNER_PR_RUNS", "1"))
-MAX_VMS = int(os.environ.get("GH_RUNNER_MAX_VMS", "5"))
-# VMs that PR runs may hold together, so a merge-queue run that arrives finds
-# room at once: a PR run admitted while Bazzite was idle took all five once.
-PR_VMS = int(os.environ.get("GH_RUNNER_PR_VMS", str(max(1, MAX_VMS - 2))))
+# Every routed job is the 4 vCPU / 8 GB size; four VMs use 32 GB of the unit's
+# 40 GB MemoryMax, and Bazzite has 8 CPU threads.
+MAX_VMS = int(os.environ.get("GH_RUNNER_MAX_VMS", "4"))
+# VMs that PR runs may hold together. A PR run is admitted only while Bazzite
+# is idle, and the merge-queue lease closes while it is here, so it may use
+# every VM; lower this to hold VMs back for a merge-queue run that arrives
+# while a lease change is still in flight.
+PR_VMS = int(os.environ.get("GH_RUNNER_PR_VMS", str(MAX_VMS)))
 HEAVY = ("4", os.environ.get("GH_RUNNER_HEAVY_MEM", "8G"))
 LIGHT = ("2", os.environ.get("GH_RUNNER_LIGHT_MEM", "3G"))
 HEAVY_SUFFIX = "-l"  # ci.yml marks the build, integration and E2E jobs with it
@@ -680,10 +687,21 @@ def forget_finished_runs() -> None:
 
 
 def cleanup_stale() -> None:
-    """Remove VMs and offline runners left by a previous supervisor."""
+    """Remove VMs and offline runners left by a previous supervisor.
+
+    The runner cleanup is best effort: a GitHub error here must not stop the
+    supervisor from starting (a 404 during the org rename did, leaving Bazzite
+    off). Left-over offline runners do no harm, since each VM's runner has a
+    name of its own, and the next start removes them.
+    """
     shutil.rmtree(JOBS, ignore_errors=True)
     JOBS.mkdir(mode=0o700, parents=True)
-    for runner in api("GET", f"{runners_path()}?per_page=100")["runners"]:
+    try:
+        runners = api("GET", f"{runners_path()}?per_page=100")["runners"]
+    except (urllib.error.URLError, OSError, KeyError) as err:
+        log(f"listing stale runners: {err}; starting anyway")
+        return
+    for runner in runners:
         if runner["name"].startswith(NAME_PREFIX) and not runner["busy"]:
             delete_runner(runner["id"])
 
@@ -817,12 +835,15 @@ def main() -> int:
     os.umask(0o077)  # seed ISOs, overlays and logs too; the unit sets UMask= as well
     signal.signal(signal.SIGTERM, on_term)
     signal.signal(signal.SIGINT, on_term)
+    # Exit codes for systemd's Restart=on-failure: a missing image cannot fix
+    # itself (2, listed in RestartPreventExitStatus); a drain flag means Bazzite
+    # was switched off on purpose (0). Anything that crashes exits 1 and restarts.
     if not GOLDEN.exists():
-        log(f"missing {GOLDEN}")
-        return 1
+        log(f"missing {GOLDEN}; build it with ci-runner image")
+        return 2
     if DRAIN_FLAG.exists():
         log(f"{DRAIN_FLAG} is present; remove it to start (ci-runner on does)")
-        return 1
+        return 0
     cleanup_stale()
     log(
         f"serving {FULL}: merge queue up to {MAX_RUNS} runs, {ALLOWED_ACTOR}'s PRs up to {PR_RUNS},"

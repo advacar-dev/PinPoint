@@ -13,6 +13,7 @@ import {
   type ResolvedTag,
 } from "~/lib/tags/tags";
 import { isRemoved } from "~/lib/machines/presence";
+import { tagTypeWithChoice } from "~/lib/tags/choice";
 import type { TagConflictMachine } from "~/lib/tags/types";
 import { db } from "~/server/db";
 
@@ -102,7 +103,7 @@ export const getTagEditor = cache(
       return null;
     }
     const { tag, group } = resolved;
-    // In an exclusive type, adding a machine moves it off its other tag.
+    // In a single-choice type, adding a machine moves it off its other tag.
     const otherTagByMachine: Record<string, string> = {};
     if (group.kind === "hand" && group.type.exclusive) {
       for (const sibling of group.tags) {
@@ -117,9 +118,7 @@ export const getTagEditor = cache(
       tagName: tag.name,
       context:
         group.kind === "hand"
-          ? group.type.exclusive
-            ? `${group.type.name} · One per machine`
-            : group.type.name
+          ? tagTypeWithChoice(group.type.name, group.type.exclusive)
           : null,
       allMachines: await getTagPickerMachines(tag.id),
       currentIds: tag.machines.map((machine) => machine.id),

@@ -17,7 +17,8 @@
 - **View Link** — a Collection's secret, revocable URL that grants read-only access to anyone holding it, signed in or not.
 - **Tag** — a public Machine Group whose name describes something about its machines. A tag belongs to at most one tag type. Every automatic tag belongs to one.
 - **Tag Type** — the kind of attribute a tag describes and the rule that decides its membership. A tag type is either automatic (PinPoint derives membership from machine data) or hand-applied (people apply its tags to machines). Manufacturer is the first automatic tag type.
-- **Exclusive Tag Type** — a tag type whose tags a machine can hold at most one of at a time. Every automatic tag type is exclusive.
+- **Single-Choice Tag Type** — a tag type whose tags a machine can hold at most one of at a time. Every automatic tag type is single-choice.
+- **Multiple-Choice Tag Type** — a hand-applied tag type whose tags a machine can hold any number of at once.
 - **Current Manufacturer** — the one manufacturer PinPoint attributes to a machine, derived from stored metadata (§8.1). A machine without one belongs to no manufacturer tag.
 
 ---
@@ -62,12 +63,12 @@
 - **4.9** The breadcrumb sits on its own line above the title at every width.
 - **4.10** The page actions sit at the right end of the row holding the Overview, Issues, and Timeline tabs, on every tab and at every width.
 - **4.11** At and above the md breakpoint a Collection's description sits beside the title in a column 280px to 560px wide, and moves under the title when that column cannot get 280px. Below the md breakpoint it always sits under the title.
-- **4.12** A description shows at most three lines, or two below the md breakpoint. Longer text ends its last shown line with an inline "… Show more" control that shows the rest, and Show less then returns it to its clamped length.
+- **4.12** A description shows at most three lines, or two below the md breakpoint. Longer text ends its last shown line with an inline "… Show more" control that shows the rest, without the "…" when that line ends its paragraph, list item, or heading, and Show less then returns it to its clamped length.
 - **4.13** Below 390px wide the header's spacing above the title and below the tabs tightens from 12px to 4px.
 - **4.14** A Machine Group page's actions are, in order, Share and ⋯ (list-views §3.7), the same on every tab; 4.15 says who sees Share.
 - **4.15** On a Collection, Share opens the sharing controls for its View Link and Editors (3.3–3.7) and appears only to the owner (3.8). On a tag, Share is available to everyone and shares the tag page's address: on phones it opens the device's share sheet, and on desktop it copies the address.
 - **4.16** ⋯ holds Print settings sheets, for everyone, which opens Print settings sheets with the group's machines On the Floor already added (settings-sheets §2.6). It holds no apron cards entry.
-- **4.17** ⋯ holds the editing actions the viewer holds: on a Collection, Edit collection, for the owner and Editors, and Delete collection, for the owner (3.8); on a hand-applied tag, Edit machines, Rename, Move to another tag type, Merge into another tag, and Delete, for technicians and admins (11.8, 11.9, 11.11, 11.16, 11.17). On the Issues tab it also holds Export (issues-list 2.4), and on the Machines tab, Export (machine-views §3.15).
+- **4.17** ⋯ holds the editing actions the viewer holds: on a Collection, Edit collection, for the owner and Editors, and Delete collection, for the owner (3.8); on a hand-applied tag, Edit machines, Rename, Move to another tag type, Merge into another tag, and Delete, for technicians and admins (11.8, 11.9, 11.11, 11.16, 11.17). On the Issues tab it also holds Export and Print issues (issues-list 2.4), and on the Machines tab, Export (machine-views §3.15).
 - **4.18** When the actions do not fit (list-views §3.9), Share folds into ⋯.
 
 ---
@@ -85,7 +86,7 @@
 ## 6. A Person's Machines
 
 - **6.1–6.3** _Retired 2026-10-07._ Owner Collections were replaced by the Owner filter (6.4). Numbers kept so older citations don't dangle.
-- **6.4** A person's machines are the Machines list filtered to Owner = that person, and their machines' issues are the Issues list filtered to Machine owner = that person. Every link to a person's machines, from My Collections, the account menu, a profile, or a person's hover card, opens the Machines list filtered this way.
+- **6.4** A person's machines are the Machines list filtered to Owner = that person, and their machines' issues are the Issues list filtered to Machine owner = that person. Every link to a person's machines, from My Collections, the account menu, a profile, or a person's hover card, opens the Machines list filtered this way, with Presence set to every state except Removed. A count of a person's machines leaves out Removed machines, so the count and the opened list show the same machines.
 - **6.5** An old Owner Collection link opens the matching filtered list: its Overview and Timeline tabs open Machines filtered to that owner, and its Issues tab opens Issues filtered to that machine owner.
 
 ---
@@ -101,6 +102,7 @@
 - **7.7** Each tag type has a public page listing its tags. A tag's page identifies it as a tag with its breadcrumb (4.8), which links to the tag browse and, when the tag has a tag type, to that tag type's page. The tag browse links each tag type's section to that page.
 - **7.8** A tag type whose membership PinPoint derives from machine data, rather than people assigning it, is marked automatic on its page and in the tag browse.
 - **7.9** Machine counts shown for tags in the tag browse and on tag type pages leave out Removed machines.
+- **7.10** A hand-applied tag type is marked single choice or multiple choice on its page and in the tag browse, and wherever its tags are applied to a machine.
 
 ---
 
@@ -141,13 +143,13 @@
 
 ## 11. Hand-Applied Tags
 
-- **11.1** A technician or admin can create a hand-applied tag type, giving it a name and choosing whether it is exclusive.
+- **11.1** A technician or admin can create a hand-applied tag type, giving it a name and choosing whether it is single-choice or multiple-choice.
 - **11.2** A tag type name is at most 20 characters and unique across all tag types, automatic ones included. Names that differ only in capitalization or extra whitespace count as the same name.
 - **11.3** A technician or admin can create a hand-applied tag, either in a hand-applied tag type or with no tag type. A tag name is at most 20 characters. It is unique within its tag type, or among tags with no tag type, under the same rule as 11.2. Nobody can add a tag to an automatic tag type.
 - **11.4** A technician or admin can apply any hand-applied tag to any machine and remove it. A machine's owner can apply and remove hand-applied tags on the machines they own. No one else can. Applying or removing a tag never changes the machine itself.
-- **11.5** In an exclusive tag type, applying a tag to a machine that already holds another tag of that type replaces the old tag.
-- **11.6** A machine can hold any number of tags from a tag type that is not exclusive, and any number of tags that have no tag type.
-- **11.7** A technician or admin can change whether a hand-applied tag type is exclusive. A tag type can be made exclusive only while no machine holds more than one of its tags. Making it non-exclusive is always allowed.
+- **11.5** In a single-choice tag type, applying a tag to a machine that already holds another tag of that type replaces the old tag.
+- **11.6** A machine can hold any number of tags from a multiple-choice tag type, and any number of tags that have no tag type.
+- **11.7** A technician or admin can switch a hand-applied tag type between single choice and multiple choice. A tag type can be made single-choice only while no machine holds more than one of its tags. Making it multiple-choice is always allowed.
 - **11.8** A technician or admin can rename a hand-applied tag type or tag. Links to its page keep working after a rename.
 - **11.9** A technician or admin can delete a hand-applied tag or tag type. Deleting a tag removes it from every machine. Deleting a tag type deletes its tags. Deletion asks for confirmation and cannot be undone. The machines are otherwise unaffected.
 - **11.10** A machine's page lets anyone who can tag that machine (11.4) apply and remove its hand-applied tags. They choose from every hand-applied tag, including tags with no machines.
@@ -156,9 +158,9 @@
 - **11.13** A hand-applied tag with no machines is listed after every tag in its group that has machines, wherever its group's tags are listed. Its page stays open to everyone and shows that it has no machines.
 - **11.14** The tag browse and a machine's page list hand-applied tag types after the automatic ones, ordered by name, followed by tags with no tag type. Tags within each group are ordered by name, subject to 11.13.
 - **11.15** A technician or admin can create a tag from a machine's page while tagging that machine. The tag has no tag type unless they choose one, and it is applied to that machine.
-- **11.16** A technician or admin can move a hand-applied tag into a hand-applied tag type, from one tag type to another, or out of its tag type. A move is blocked if the tag's name is already taken where it is going, or if it would leave a machine holding two tags of an exclusive tag type.
+- **11.16** A technician or admin can move a hand-applied tag into a hand-applied tag type, from one tag type to another, or out of its tag type. A move is blocked if the tag's name is already taken where it is going, or if it would leave a machine holding two tags of a single-choice tag type.
 - **11.17** A technician or admin can merge a hand-applied tag into another hand-applied tag, in any tag type or none. Every machine holding the merged tag holds the target tag afterward, and the merged tag is deleted. The merge asks for confirmation and cannot be undone.
-- **11.18** A merge is blocked if it would leave a machine holding two tags of an exclusive tag type.
+- **11.18** A merge is blocked if it would leave a machine holding two tags of a single-choice tag type.
 - **11.19** Links to a merged tag's page, including its Issues and Timeline tabs, open the target tag's page.
 
 ---
@@ -166,7 +168,7 @@
 ## 12. Filtering Lists by Tag and Collection
 
 - **12.1** The Machines and Issues lists can be filtered by Tag and by Collection (machine-views §3.12, issues-list §4.3). An issue matches when its machine does.
-- **12.2** The Tag filter offers every tag, automatic and hand-applied, grouped by tag type in the tag browse's order (7.3, 11.14), with a search box that narrows the tags by name. Tag type headings label their group and cannot be selected. Hand-applied tags with no machines are offered too.
+- **12.2** The Tag filter offers every tag, automatic and hand-applied, grouped by tag type in the tag browse's order (7.3, 11.14), with a search box that narrows the tags by name. Tag type headings label their group and cannot be selected; each opens or closes its group and shows how many of that group's tags are selected. Groups start closed, except a group holding a selected tag. While the search box holds text, every group shows its matching tags. Hand-applied tags with no machines are offered too.
 - **12.3** A machine matches the Tag filter when, for every tag type with a selected tag, it holds at least one of that type's selected tags. Tags with no tag type count as one group. Selecting Front room, Back room, and Solid State matches machines in Front room or Back room that are also Solid State.
 - **12.4** The Collection filter offers the Collections listed in the viewer's My Collections (§5), with a search box that narrows them by name, and appears only to signed-in people. A machine matches when it belongs to any selected Collection.
 - **12.5** A filtered tag or Collection stays selected in links and Saved Views when it is renamed or, for a tag, moved to another tag type. A filtered tag that is merged is replaced by the tag it was merged into. A deleted tag or Collection, or a Collection the viewer can no longer open, drops out of the filter (list-views §9.3, §10.14).
@@ -178,8 +180,7 @@
 
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
-| §12.1–§12.6 | Neither the Machines list nor the Issues list offers a Tag or a Collection filter. | PP-wqit.15 |
-| 4.12 | "… Show more" sits at the bottom-right of the clamped box rather than at the end of the last shown line, and the description's color comes from the rich-text styles. | PP-jb9v.18 |
+| §1, 7.10, 11.1, 11.7 | The app marks single-choice tag types "One per machine" and marks multiple-choice tag types nowhere. | PP-jb9v.22 |
 
 ---
 
@@ -187,6 +188,10 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-10 | 6.4: a person's machines link opens the Machines list with every presence except Removed, so the count beside it matches the list (it used to open On the Floor only). |
+| 2026-12-05 | 12.2: the Tag filter's tag type headings open and close their groups and show how many of their tags are selected; groups start closed unless one of their tags is selected, and a search shows matches in every group. |
+| 2026-12-05 | 4.12: a description's last shown line that ends its paragraph, list item, or heading takes "Show more" without the "…". |
+| 2026-12-05 | Exclusive tag types are now single-choice tag types, and the others multiple-choice tag types (§1, 11.1, 11.5–11.7, 11.16, 11.18). A hand-applied tag type is marked single choice or multiple choice on its page, in the tag browse, and where its tags are applied (7.10). |
 | 2026-11-23 | 4.15: a tag's Share opens the device's share sheet on phones and copies the address on desktop. |
 | 2026-11-23 | 4.8: the Collection's owner and Editors keep the Collections crumb when they open it through its View Link, and the breadcrumb uses the site-wide style (design bible §27). 4.9: the breadcrumb always sits on its own line above the title. |
 | 2026-11-21 | 4.14–4.16, 4.18: Print settings sheets moves from its own Print menu into ⋯, so a Machine Group page's actions are Share and ⋯. 4.17: ⋯ holds Delete collection for the owner. 4.15: drops "other viewers see ⋯", since list-views 3.7 shows a lone entry as its own button. |

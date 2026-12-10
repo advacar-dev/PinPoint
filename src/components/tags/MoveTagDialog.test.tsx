@@ -56,10 +56,10 @@ describe("MoveTagDialog", () => {
       within(dialog).getByText("Now in Location · 6 machines")
     ).toBeInTheDocument();
     const select = within(dialog).getByLabelText("Tag type");
-    expect(select).toHaveDisplayValue("Location · one per machine (current)");
+    expect(select).toHaveDisplayValue("Location · Single choice (current)");
     expect(
       within(dialog).getByRole("option", {
-        name: "Location · one per machine (current)",
+        name: "Location · Single choice (current)",
       })
     ).toBeDisabled();
     expect(
@@ -85,7 +85,7 @@ describe("MoveTagDialog", () => {
     const dialog = renderDialog();
     await userEvent.selectOptions(
       within(dialog).getByLabelText("Tag type"),
-      "Tournament · one per machine"
+      "Tournament · Single choice"
     );
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
       "2 machines would hold two Tournament tags"
