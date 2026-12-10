@@ -274,12 +274,12 @@ down here. Recovering one otherwise means opening `claude.ai/code/routines` in a
 logged-in browser and clicking each row, since the ID appears only in the
 address bar, never in the list DOM.
 
-| Routine                           | Trigger ID                      | Cron            | Opens                              |
-| --------------------------------- | ------------------------------- | --------------- | ---------------------------------- |
-| Backlog Triage (weekly)           | `trig_011UapxF7gznEG6nuXDpxctf` | `30 2 * * 1` CT | beads only, never a PR             |
-| Biweekly Spec Conformance Audit   | `trig_01YHuiRgrSEe8krSgmjnZNrZ` | `0 10 1,15 * *` | beads only, never a PR             |
-| Weekly Review Agent               | `trig_01Dp3rMq8LevE4P9gQ1mFSj4` | `0 10 * * 6`    | the changelog PR, plus beads       |
-| Flaky test tracker (**disabled**) | `trig_015aQdBtdaWhpSJRPcBPRMyC` | `0 9 * * 6`     | superseded by Weekly Review Part C |
+| Routine                           | Trigger ID                      | Cron                                 | Opens                              |
+| --------------------------------- | ------------------------------- | ------------------------------------ | ---------------------------------- |
+| Backlog Triage (weekly)           | `trig_011UapxF7gznEG6nuXDpxctf` | `CRON_TZ=America/Chicago 30 2 * * 1` | beads only, never a PR             |
+| Biweekly Spec Conformance Audit   | `trig_01YHuiRgrSEe8krSgmjnZNrZ` | `0 10 1,15 * *`                      | beads only, never a PR             |
+| Weekly Review Agent               | `trig_01Dp3rMq8LevE4P9gQ1mFSj4` | `0 10 * * 6`                         | the changelog PR, plus beads       |
+| Flaky test tracker (**disabled**) | `trig_015aQdBtdaWhpSJRPcBPRMyC` | `0 9 * * 6`                          | superseded by Weekly Review Part C |
 
 Every routine that opens a GitHub PR or issue labels it `ownerless` at creation
 — see AGENTS.md §5 "The `ownerless` label". The Spec Conformance Audit is
