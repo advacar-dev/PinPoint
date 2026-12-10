@@ -66,6 +66,12 @@
     "authRole": "admin",
     "seedNeeds": "seeded AFM settings sets (supabase/seed-machine-settings.mjs) — 6 sets spanning both owner/community kinds × public/private-draft + the Tournament tag; admin sees all six"
   },
+  "admin-users": {
+    "label": "Admin Users",
+    "route": "/admin/users",
+    "authRole": "admin",
+    "seedNeeds": "default seed users (admin, technician, member, guest) plus the seeded invited users; admin sees every email behind Show"
+  },
   "admin-integrations": {
     "label": "Admin Integrations",
     "route": "/admin/integrations",
