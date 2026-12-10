@@ -2,11 +2,12 @@ import {
   buildIssueFilters,
   describeRange,
 } from "~/components/issues/view/issue-filters";
-import type {
-  ListDateRange,
-  ListFilterModel,
-  ListOption,
-  ListOptionsFilterModel,
+import {
+  filterValueText,
+  type ListDateRange,
+  type ListFilterModel,
+  type ListOption,
+  type ListOptionsFilterModel,
 } from "~/components/list-view/types";
 import {
   openIssueViewState,
@@ -48,25 +49,6 @@ function isSet(filter: ListFilterModel): boolean {
     return filter.range.from !== null || filter.range.to !== null;
   }
   return filter.selected.length > 0;
-}
-
-/**
- * What a filter holds, in words: the host's label, such as one value's name,
- * Open, or On; else every chosen value's label; else "Any".
- */
-export function filterValueText(filter: ListFilterModel): string {
-  if (filter.kind === "dateRange") return filter.valueLabel ?? "Any";
-  if (filter.selected.length === 0) return filter.valueLabel ?? "Any";
-  const labels = [...(filter.shortcuts ?? []), ...filter.options];
-  const labelOf = (value: string): string | undefined =>
-    labels.find((option) => option.value === value)?.label;
-  // The host's label wins, except the count it gives one value its options
-  // no longer list.
-  const known = filter.selected.every((value) => labelOf(value) !== undefined);
-  if (filter.valueLabel !== null && (filter.selected.length > 1 || known)) {
-    return filter.valueLabel;
-  }
-  return filter.selected.map((value) => labelOf(value) ?? value).join(", ");
 }
 
 function allFilters(

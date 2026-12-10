@@ -2,8 +2,15 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { ChevronLeft, Printer } from "lucide-react";
+import {
+  PrintDefaultsControls,
+  useSaveDefaults,
+} from "~/components/print/PrintDefaultsControls";
+import { PreviewPager } from "~/components/print/PreviewPager";
+import { usePrintAddress } from "~/components/print/use-print-address";
+import { useContentSize } from "~/components/print/use-content-size";
 import { Button } from "~/components/ui/button";
 import { savePrintIssueDefaultsAction } from "~/app/(print)/issues/print/actions";
 import { formatDateTime } from "~/lib/dates";
@@ -36,11 +43,7 @@ import {
   sheetFilterParts,
   type FilterPart,
 } from "./print-filters";
-import {
-  PrintDefaultsControls,
-  PrintOptionsPanel,
-  type SaveState,
-} from "./PrintOptionsPanel";
+import { PrintOptionsPanel } from "./PrintOptionsPanel";
 import "./issue-print.css";
 import { useMeasuredSheets } from "./use-measured-sheets";
 
@@ -183,74 +186,6 @@ function ScaledPage({
 }
 
 /**
- * Watches an element's content width, for scaling the preview. A callback
- * ref, so it follows an element that mounts later, such as the phone preview.
- */
-function useContentWidth(): [
-  (element: HTMLElement | null) => void,
-  number | null,
-] {
-  const [element, setElement] = React.useState<HTMLElement | null>(null);
-  const [width, setWidth] = React.useState<number | null>(null);
-  React.useEffect(() => {
-    if (!element) return undefined;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return [setElement, width];
-}
-
-function Pager({
-  page,
-  pageCount,
-  onPage,
-  compact,
-}: {
-  page: number;
-  pageCount: number;
-  onPage: (page: number) => void;
-  compact: boolean;
-}): React.JSX.Element {
-  return (
-    <nav aria-label="Preview pages" className="flex items-center gap-1">
-      <Button
-        type="button"
-        variant="ghost"
-        size={compact ? "icon" : "sm"}
-        className={compact ? "size-11" : undefined}
-        aria-label={compact ? "Previous page" : undefined}
-        disabled={page === 0}
-        onClick={() => onPage(page - 1)}
-      >
-        <ChevronLeft className="size-4" aria-hidden="true" />
-        {compact ? null : "Previous"}
-      </Button>
-      <span
-        aria-live="polite"
-        className="min-w-24 text-center text-sm font-semibold whitespace-nowrap"
-      >
-        Page {page + 1} of {pageCount}
-      </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size={compact ? "icon" : "sm"}
-        className={compact ? "size-11" : undefined}
-        aria-label={compact ? "Next page" : undefined}
-        disabled={page >= pageCount - 1}
-        onClick={() => onPage(page + 1)}
-      >
-        {compact ? null : "Next"}
-        <ChevronRight className="size-4" aria-hidden="true" />
-      </Button>
-    </nav>
-  );
-}
-
-/**
  * Print options (issues-list §9): the panel, a preview of the pages, and the
  * pages themselves for the browser's print dialog. Every change is kept in
  * the address, so a reload or a shared link opens the same choices.
@@ -260,21 +195,22 @@ export function IssuePrintOptions({
 }: {
   data: IssuePrintData;
 }): React.JSX.Element {
-  const router = useRouter();
   const pathname = usePathname();
   const [settings, setSettings] = React.useState<PrintSettings>(data.settings);
-  const [saved, setSaved] = React.useState<PrintSettings | null>(data.saved);
-  const [saveState, setSaveState] = React.useState<SaveState>("idle");
-  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const { saved, saveState, saveError, save, clearError } = useSaveDefaults(
+    data.saved,
+    (next: PrintSettings) => savePrintIssueDefaultsAction(canonical(next)),
+    "Your print defaults could not be saved. Try again."
+  );
   const [page, setPage] = React.useState(0);
   const [phoneView, setPhoneView] = React.useState<"options" | "preview">(
     "options"
   );
   // A print-filter change reloads the issues; until it lands, the preview
   // and the count are stale and Print waits (issues-list 9.18).
-  const [pending, startTransition] = React.useTransition();
-  const [deskRef, deskWidth] = useContentWidth();
-  const [phoneRef, phoneWidth] = useContentWidth();
+  const { pending, writeAddress } = usePrintAddress();
+  const [deskRef, deskSize] = useContentSize();
+  const [phoneRef, phoneSize] = useContentSize();
 
   const now = React.useMemo(() => new Date(data.now), [data.now]);
   const listHref = `${data.list.path}${data.listQuery ? `?${data.listQuery}` : ""}`;
@@ -288,15 +224,10 @@ export function IssuePrintOptions({
     );
     setSettings(next);
     setPage(0);
-    if (saveState === "error") setSaveState("idle");
+    clearError();
     const query = new URLSearchParams(data.listQuery);
     query.set(PRINT_SETTINGS_PARAM, JSON.stringify(canonical(next)));
-    const href = `${pathname}?${query.toString()}`;
-    if (refetch) {
-      startTransition(() => router.replace(href, { scroll: false }));
-    } else {
-      window.history.replaceState(null, "", href);
-    }
+    writeAddress(`${pathname}?${query.toString()}`, refetch);
   };
 
   const changeSettings = (patch: Partial<PrintSettings>): void =>
@@ -368,25 +299,6 @@ export function IssuePrintOptions({
   const resetTarget = saved ?? PRINT_DEFAULTS;
   const isReset = samePrintSettings(settings, resetTarget);
   const reset = (): void => update(resetTarget);
-  const save = (): void => {
-    setSaveState("saving");
-    setSaveError(null);
-    savePrintIssueDefaultsAction(canonical(settings))
-      .then((result) => {
-        if (result.ok) {
-          setSaved(settings);
-          setSaveState("idle");
-        } else {
-          setSaveState("error");
-          setSaveError(result.message);
-        }
-      })
-      .catch(() => {
-        // A rejected call (network or deploy skew) must not leave Save stuck.
-        setSaveState("error");
-        setSaveError("Your print defaults could not be saved. Try again.");
-      });
-  };
   const unavailable = empty || pending;
   const print = (): void => {
     if (!unavailable) window.print();
@@ -416,7 +328,7 @@ export function IssuePrintOptions({
       isSaved={isSaved}
       saveState={saveState}
       saveError={saveError}
-      onSave={save}
+      onSave={() => save(settings)}
       isReset={isReset}
       onReset={reset}
       compact={compact}
@@ -500,14 +412,15 @@ export function IssuePrintOptions({
           aria-busy={pending}
           className="flex min-w-0 flex-1 flex-col items-center gap-3 overflow-y-auto bg-muted/40 px-6 pt-4 pb-8"
         >
-          <Pager
-            page={shownPage}
-            pageCount={pages.length}
-            onPage={setPage}
+          <PreviewPager
+            noun="page"
+            index={shownPage}
+            count={pages.length}
+            onIndex={setPage}
             compact={false}
           />
           <div ref={deskRef} className="flex w-full justify-center">
-            {preview(deskWidth)}
+            {preview(deskSize?.width ?? null)}
           </div>
         </section>
       </div>
@@ -567,16 +480,17 @@ export function IssuePrintOptions({
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               {count("phone")}
               <div className="ml-auto">
-                <Pager
-                  page={shownPage}
-                  pageCount={pages.length}
-                  onPage={setPage}
+                <PreviewPager
+                  noun="page"
+                  index={shownPage}
+                  count={pages.length}
+                  onIndex={setPage}
                   compact
                 />
               </div>
             </div>
             <div ref={phoneRef} className="w-full">
-              {preview(phoneWidth)}
+              {preview(phoneSize?.width ?? null)}
             </div>
           </section>
         )}
