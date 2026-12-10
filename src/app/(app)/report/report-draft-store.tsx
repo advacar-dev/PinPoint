@@ -10,10 +10,10 @@ import {
   DRAFT_VERSION,
   REPORT_DRAFT_KEY,
   LEGACY_DRAFT_KEY,
-  INITIAL_ENTRY_IDEMPOTENCY_KEY,
   type SharedEntry,
   type SingleOnlyState,
 } from "./report-draft-schema";
+import { INITIAL_ENTRY_IDEMPOTENCY_KEY } from "~/lib/issues/idempotency";
 
 export type { SharedEntry, SingleOnlyState };
 export { INITIAL_ENTRY_IDEMPOTENCY_KEY };

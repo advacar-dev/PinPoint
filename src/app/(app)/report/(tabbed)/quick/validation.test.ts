@@ -2,7 +2,10 @@ import { describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import { parseQuickRow } from "./validation";
 import { QUICK_MAX_ROWS } from "./schemas";
-import { INITIAL_ENTRY_IDEMPOTENCY_KEY } from "~/app/(app)/report/report-draft-schema";
+import {
+  INITIAL_ENTRY_IDEMPOTENCY_KEY,
+  PLACEHOLDER_KEY_MESSAGE,
+} from "~/lib/issues/idempotency";
 
 const validRow = () => ({
   machineId: randomUUID(),
@@ -39,6 +42,7 @@ describe("parseQuickRow", () => {
       idempotencyKey: INITIAL_ENTRY_IDEMPOTENCY_KEY,
     });
     expect(res.success).toBe(false);
+    if (!res.success) expect(res.error).toBe(PLACEHOLDER_KEY_MESSAGE);
   });
 
   it("rejects an empty title", () => {

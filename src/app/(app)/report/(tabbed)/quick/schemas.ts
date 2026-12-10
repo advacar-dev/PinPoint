@@ -7,7 +7,10 @@ import {
 } from "~/lib/types";
 import { ISSUE_TITLE_MAX, issueTitleSchema } from "~/lib/issues/title";
 import { proseMirrorDocValueSchema } from "~/lib/tiptap/types";
-import { INITIAL_ENTRY_IDEMPOTENCY_KEY } from "~/app/(app)/report/report-draft-schema";
+import {
+  INITIAL_ENTRY_IDEMPOTENCY_KEY,
+  PLACEHOLDER_KEY_MESSAGE,
+} from "~/lib/issues/idempotency";
 
 /** Maximum rows a single quick submit may create (accident guard, not abuse). */
 export const QUICK_MAX_ROWS = 50;
@@ -40,7 +43,7 @@ export const quickRowSchema = z.object({
     .uuid("Invalid idempotency key")
     .refine(
       (k) => k !== INITIAL_ENTRY_IDEMPOTENCY_KEY,
-      "Invalid idempotency key"
+      PLACEHOLDER_KEY_MESSAGE
     ),
 });
 

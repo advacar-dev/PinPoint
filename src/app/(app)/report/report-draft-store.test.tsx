@@ -6,8 +6,8 @@ import {
   ReportDraftProvider,
   useReportDraft,
   entryHasContent,
-  INITIAL_ENTRY_IDEMPOTENCY_KEY,
 } from "./report-draft-store";
+import { INITIAL_ENTRY_IDEMPOTENCY_KEY } from "~/lib/issues/idempotency";
 import {
   REPORT_DRAFT_KEY,
   LEGACY_DRAFT_KEY,

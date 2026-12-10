@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { parsePublicIssueForm } from "./validation";
-import { INITIAL_ENTRY_IDEMPOTENCY_KEY } from "./report-draft-schema";
+import {
+  INITIAL_ENTRY_IDEMPOTENCY_KEY,
+  PLACEHOLDER_KEY_MESSAGE,
+} from "~/lib/issues/idempotency";
 
 describe("Public Issue Form Validation", () => {
   it("should fail validation when machineId is missing", () => {
@@ -178,7 +181,7 @@ describe("Public Issue Form Validation", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error).toBe("Invalid idempotency key");
+      expect(result.error).toBe(PLACEHOLDER_KEY_MESSAGE);
     }
   });
 });
