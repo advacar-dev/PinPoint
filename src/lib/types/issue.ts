@@ -59,5 +59,6 @@ export type IssueWithAllRelations = Omit<Issue, "reporterEmail"> & {
   assignedToUser?: Pick<UserProfile, "id" | "name"> | null;
   comments: IssueCommentWithAuthor[];
   watchers: { userId: string }[];
+  /** The initial report's own images; a comment's images live on the comment. */
   images: IssueImage[];
 };
