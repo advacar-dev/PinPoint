@@ -44,7 +44,7 @@ test.describe("Privilege Reset on Account Switch", () => {
     // Verify Access to Admin Page
     await page.goto("/admin/users");
     await expect(
-      page.getByRole("heading", { name: "User Management" })
+      page.getByRole("heading", { name: "Users", exact: true })
     ).toBeVisible();
 
     // 2. Logout (using shared action)
@@ -63,7 +63,7 @@ test.describe("Privilege Reset on Account Switch", () => {
     await expect(page.getByText("403")).toBeVisible();
     await expect(page.getByText("Access Denied")).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "User Management" })
+      page.getByRole("heading", { name: "Users", exact: true })
     ).not.toBeVisible();
   });
 });
