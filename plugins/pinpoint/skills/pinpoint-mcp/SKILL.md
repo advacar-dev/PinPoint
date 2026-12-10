@@ -127,5 +127,6 @@ When the user asks for one of these, say so and name the closest option. Do not 
 ## 7. Longer jobs
 
 - A sweep that changes many rows found by one filter (put every off-the-floor machine on the floor, link every unlinked machine): read [`references/worklists.md`](references/worklists.md) before the first page. Paging through a list while changing it skips rows unless you follow its procedure.
+- Reading many machines' Pinball Map state at once (an audit against Pinball Map, a report of links and lineup settings): call `list_machines` with `include: ["pinballmap"]` and `limit: 100`, paging with `offset` until `hasMore` is false. Each machine then carries the same `pinballmap` block `get_machine` returns. Never call `get_machine` once per machine for this: all calls together are limited to 120 a minute, and on 2026-12-10 a burst of per-machine calls helped take PinPoint down for five minutes. Before changing rows, still read each one with `get_machine` as rule 1 says.
 - Creating or editing settings sets, including importing them from a spreadsheet: read [`references/settings-sets.md`](references/settings-sets.md) first.
 - Linking a machine to its Pinball Map title, or marking it as not on Pinball Map: read [`references/pinballmap.md`](references/pinballmap.md) first.
