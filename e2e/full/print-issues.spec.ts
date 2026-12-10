@@ -1,13 +1,15 @@
 /**
- * Print issues (PP-w87dy, docs/feature-specs/issues-list.md §9).
+ * Print issues (PP-w87dy, PP-zfr7z.1, docs/feature-specs/issues-list.md §9).
  *
  * What only a browser and a running server prove: the Issues page's Print
- * action carries the list to Print options and Cancel returns to it (9.2);
- * a print filter reloads the issues from the server and survives a reload
- * through the URL (9.4, 9.22); a print filter on a field the list sets offers
- * only the list's values (9.4); saved print defaults reopen the page (9.16,
- * 9.17); print media shows only the sheets (9.20); the page fits from a small
- * phone to a laptop, with the phone preview a Back-able step (9.19).
+ * action opens Print options with the list's own search and filters as
+ * editable print filters, and Cancel returns to the list unchanged (9.2,
+ * 9.3); removing or editing a print filter reloads the issues from the
+ * server, replaces the list's filter rather than narrowing it, and survives
+ * a reload through the URL (9.4, 9.5, 9.22); saved print defaults keep the
+ * ordering and Include choices but never the filters (9.16, 9.17, 9.32);
+ * print media shows only the sheets (9.20); the page fits from a small phone
+ * to a laptop, with the phone preview a Back-able step (9.19).
  *
  * The settings, grouping, and sheet rules are unit-tested
  * (src/lib/issues/print/*.test.ts), the panel at the component layer
@@ -44,24 +46,29 @@ async function issueCount(page: Page): Promise<number> {
   return Number.parseInt(text, 10);
 }
 
-/** The print settings the URL carries. */
-function printParam(page: Page): unknown {
-  const raw = new URL(page.url()).searchParams.get("print");
-  return raw === null ? null : JSON.parse(raw);
+/** The total the Issues list reports, from its polite result count. */
+async function listTotal(page: Page): Promise<number> {
+  const status = page
+    .getByRole("status")
+    .filter({ hasText: /^Showing \d+ to \d+ of \d+/ });
+  const text = (await status.textContent()) ?? "";
+  const match = /of (\d+)/.exec(text);
+  return match?.[1] === undefined ? Number.NaN : Number.parseInt(match[1], 10);
 }
 
-/** Adds a print filter; its control opens on its own (9.4, 9.5). */
-async function addPrintFilter(page: Page, label: string) {
-  await page.getByRole("button", { name: "Add filter" }).click();
-  await page
-    .getByRole("dialog", { name: "Add filter" })
-    .getByRole("button", { name: label, exact: true })
-    .click();
-  const picker = page.getByRole("dialog", {
-    name: `Filter by ${label.toLowerCase()}`,
-  });
-  await expect(picker).toBeVisible();
-  return picker;
+/** Opens Print options from the Issues list, as a person does (9.1). */
+async function openPrintFromList(page: Page, listUrl: string) {
+  await page.goto(listUrl);
+  const total = await listTotal(page);
+  await clickPageAction(page, { button: "Print", entry: "Print issues" });
+  await expect(page).toHaveURL(/\/issues\/print\?/);
+  await expect(countLine(page)).toBeVisible();
+  return total;
+}
+
+/** The print filters section's entries (9.3). */
+function printFilters(page: Page) {
+  return page.getByRole("list", { name: "Print filters" });
 }
 
 test.describe("Print issues at desktop width", () => {
@@ -70,73 +77,97 @@ test.describe("Print issues at desktop width", () => {
   test.describe("as a member", () => {
     test.use({ storageState: STORAGE_STATE.member });
 
-    test("Print carries the list, and Cancel returns to it", async ({
+    test("the list's filters open as print filters, and Cancel returns to the list unchanged", async ({
       page,
     }) => {
-      await page.goto("/issues?severity=major");
-      await clickPageAction(page, { button: "Print", entry: "Print issues" });
+      const total = await openPrintFromList(page, "/issues?severity=major");
 
       await expect(page).toHaveURL(/\/issues\/print\?(.*&)?severity=major/);
+      // The list's filters are the print filters, each removable (9.3).
+      await expect(
+        printFilters(page).getByRole("button", { name: "Severity: Major" })
+      ).toBeVisible();
+      await expect(
+        printFilters(page).getByRole("button", {
+          name: "Remove Severity filter",
+        })
+      ).toBeVisible();
       await expect(
         page.getByRole("list", { name: "From the list" })
-      ).toContainText("Severity: Major");
+      ).toHaveCount(0);
+      // The print covers the same issues as the list (9.18).
+      await expect.poll(() => issueCount(page)).toBe(total);
 
       await page.getByRole("link", { name: "Cancel" }).click();
       await expect(page).toHaveURL(/\/issues\?(.*&)?severity=major/);
+      expect(await listTotal(page)).toBe(total);
     });
-  });
 
-  test("a print filter narrows from the server and survives a reload", async ({
-    page,
-  }) => {
-    await page.goto("/issues/print");
-    await expect(countLine(page)).toBeVisible();
-    const before = await issueCount(page);
+    test("removing a print filter widens the print beyond the list, and survives a reload", async ({
+      page,
+    }) => {
+      const total = await openPrintFromList(page, "/issues?severity=major");
 
-    const picker = await addPrintFilter(page, "Severity");
-    await picker.getByRole("checkbox", { name: "Major", exact: true }).check();
-    await page.keyboard.press("Escape");
-
-    await expect
-      .poll(() => printParam(page))
-      .toMatchObject({ filters: { severity: ["major"] } });
-    await expect.poll(() => issueCount(page)).toBeLessThan(before);
-    const preview = page.getByRole("region", { name: "Print preview" });
-    await expect(preview).not.toHaveAttribute("aria-busy", "true");
-    const after = await issueCount(page);
-    expect(after).toBeGreaterThan(0);
-    // The sheet header counts the server's issues and names the filter (9.22).
-    await expect(
-      preview.getByText(`${after} ${after === 1 ? "issue" : "issues"}`, {
-        exact: true,
-      })
-    ).toBeVisible();
-    await expect(preview.getByText("Severity: Major")).toBeVisible();
-
-    await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Severity: Major" })
-    ).toBeVisible();
-    expect(await issueCount(page)).toBe(after);
-  });
-
-  test("a Status print filter on the Open list offers only open statuses", async ({
-    page,
-  }) => {
-    await page.goto("/issues/print");
-    await expect(
-      page.getByRole("list", { name: "From the list" })
-    ).toContainText("Status: Open");
-
-    const picker = await addPrintFilter(page, "Status");
-    await expect(
-      picker.getByRole("checkbox", { name: "New", exact: true })
-    ).toBeVisible();
-    for (const closed of ["Fixed", "As Intended", "Won't Fix", "Duplicate"]) {
+      await page
+        .getByRole("button", { name: "Remove Severity filter" })
+        .click();
       await expect(
-        picker.getByRole("checkbox", { name: closed, exact: true })
+        page.getByRole("button", { name: "Severity: Major" })
       ).toHaveCount(0);
-    }
+      await expect(page).toHaveURL(/[?&]filters=/);
+
+      // Print filters replace the list's: the issues reload from the server
+      // and no longer stop at the list's Major (9.5, 9.22).
+      const preview = page.getByRole("region", { name: "Print preview" });
+      await expect.poll(() => issueCount(page)).toBeGreaterThan(total);
+      await expect(preview).not.toHaveAttribute("aria-busy", "true");
+      const widened = await issueCount(page);
+      await expect(
+        preview.getByText(`${widened} ${widened === 1 ? "issue" : "issues"}`, {
+          exact: true,
+        })
+      ).toBeVisible();
+      await expect(preview.getByText("Severity: Major")).toHaveCount(0);
+
+      await page.reload();
+      await expect(
+        page.getByRole("button", { name: "Severity: Major" })
+      ).toHaveCount(0);
+      expect(await issueCount(page)).toBe(widened);
+
+      // The list itself was never touched (9.2).
+      await page.getByRole("link", { name: "Cancel" }).click();
+      await expect(page).toHaveURL(/\/issues\?(.*&)?severity=major/);
+      expect(await listTotal(page)).toBe(total);
+    });
+
+    test("editing a print filter reloads from the server and names it on the sheet", async ({
+      page,
+    }) => {
+      const total = await openPrintFromList(page, "/issues?severity=major");
+
+      await page.getByRole("button", { name: "Severity: Major" }).click();
+      const picker = page.getByRole("dialog", { name: "Filter by severity" });
+      await picker
+        .getByRole("checkbox", { name: "Minor", exact: true })
+        .check();
+      await page.keyboard.press("Escape");
+
+      await expect(
+        page.getByRole("button", { name: /^Severity: .*Minor/ })
+      ).toBeVisible();
+      await expect.poll(() => issueCount(page)).toBeGreaterThan(total);
+      const preview = page.getByRole("region", { name: "Print preview" });
+      await expect(preview).not.toHaveAttribute("aria-busy", "true");
+      await expect(preview.getByText(/Severity: .*Minor/)).toBeVisible();
+      const edited = await issueCount(page);
+
+      await page.reload();
+      await expect(
+        page.getByRole("button", { name: /^Severity: .*Minor/ })
+      ).toBeVisible();
+      expect(await issueCount(page)).toBe(edited);
+    });
   });
 
   test.describe("as a fresh visitor", () => {
@@ -232,11 +263,11 @@ test.describe("Saving print defaults", () => {
     await deleteTestUser(userId);
   });
 
-  test("saved choices reopen the page and read as saved", async ({
+  test("saved choices reopen the page and read as saved, without the filters", async ({
     page,
   }, testInfo) => {
     await loginAs(page, testInfo, { email, password });
-    await page.goto("/issues/print");
+    await openPrintFromList(page, "/issues?severity=major");
     const save = page.getByRole("button", { name: "Save as default" });
     await expect(save).toBeVisible();
 
@@ -251,8 +282,16 @@ test.describe("Saving print defaults", () => {
     await page.reload();
     await expect(saved).toBeVisible();
 
-    // Without the URL's choices the page opens with the saved ones.
-    await page.goto("/issues/print");
+    // From a differently filtered list the page opens with the saved
+    // ordering and Include, and that list's filters: filters are never
+    // saved (9.16, 9.32).
+    await openPrintFromList(page, "/issues?severity=minor");
+    await expect(
+      page.getByRole("button", { name: "Severity: Minor" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Severity: Major" })
+    ).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Group by" })).toHaveValue(
       "status"
     );
@@ -267,7 +306,7 @@ test.describe("Print issues layout", () => {
   for (const width of [320, 430, 1440]) {
     test(`fits ${width}px without horizontal overflow`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await page.goto("/issues/print");
+      await page.goto("/issues/print?severity=major");
       await expect(countLine(page)).toBeVisible();
       const fits = await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth
