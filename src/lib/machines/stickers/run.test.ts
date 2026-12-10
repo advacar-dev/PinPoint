@@ -246,8 +246,9 @@ describe("owner lines (coin-door-stickers §2.7)", () => {
   const AFM = owned("AFM", "Dana R.");
   const TAF = owned("TAF", "Luis G.");
 
-  it("prints the owner line the page shows, and none for a machine without an owner", () => {
+  it("prints the owner line the page shows, crediting a member of the APC for a machine without an owner", () => {
     expect(stickerOwnerLine("Dana R.")).toBe("On loan from Dana R.");
+    expect(stickerOwnerLine(null)).toBe("On loan from a member of the APC");
     expect(
       stickerRunStickers({
         ...OWNERS,
@@ -255,7 +256,7 @@ describe("owner lines (coin-door-stickers §2.7)", () => {
         unchecked: new Set(),
         added: [],
       }).map((sticker) => sticker.ownerLine)
-    ).toEqual(["On loan from Dana R.", null]);
+    ).toEqual(["On loan from Dana R.", "On loan from a member of the APC"]);
   });
 
   it("leaves the owner line off only the list entry it was unchecked on", () => {
