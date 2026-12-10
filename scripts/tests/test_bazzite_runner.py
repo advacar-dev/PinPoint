@@ -713,3 +713,16 @@ def test_a_start_while_switched_off_is_a_clean_exit(monkeypatch, tmp_path):
     drain.unlink()
     golden.unlink()
     assert supervisor.main() == 2
+
+
+def test_image_downloads_the_supabase_images_ci_starts():
+    # The image warms Docker with the same `supabase start -x` CI runs, so a
+    # service CI starts is never missing from it and one CI skips is never added.
+    action = (
+        ROOT / ".github" / "actions" / "setup-supabase" / "action.yml"
+    ).read_text()
+    template = (RUNNER_DIR / "golden-user-data.yaml.tmpl").read_text()
+    ci_exclude = action.split('exclude="', 1)[1].split('"', 1)[0]
+    image_exclude = template.split("supabase start -x ", 1)[1].split()[0]
+    assert sorted(image_exclude.split(",")) == sorted(ci_exclude.split(","))
+    assert "@SUPABASE_VERSION@" in template

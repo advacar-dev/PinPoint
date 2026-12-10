@@ -109,11 +109,17 @@ def box(monkeypatch, tmp_path):
     monkeypatch.setattr(control, "OVERRIDE", tmp_path / "game-override")
     monkeypatch.setattr(control, "IGNORED", tmp_path / "ignored.json")
     monkeypatch.setattr(control, "DRAIN_FLAG", tmp_path / "drain")
+    monkeypatch.setattr(control, "IMAGE_RESULT", tmp_path / "image-update.json")
     monkeypatch.setattr(control, "WIND_DOWN_MIN", 5)
     monkeypatch.setattr(control, "AUTO_OFF_MIN", 15)
     monkeypatch.setattr(control, "log", lambda _msg: None)
     monkeypatch.setattr(control, "running_apps", dict)
-    services = {"gh-runner.service": True, "docker.service": True}
+    services = {
+        "gh-runner.service": True,
+        "docker.service": True,
+        "ci-image.service": False,
+        "ci-image-manual.service": False,
+    }
     world = {"crabbox_busy": False, "ran": [], "services": services}
 
     def sh(*cmd):
@@ -344,3 +350,25 @@ def test_a_tail_read_drops_the_fragment_it_starts_in(monkeypatch, tmp_path):
     monkeypatch.setattr(control, "SAMPLE_EVERY", 3600)
     rows = control.usage_since(1).splitlines()[1:]
     assert rows == [_row(stamp, 22).rstrip("\n")]
+
+
+def test_game_mode_stops_an_image_build_at_once(box):
+    box["services"]["ci-image.service"] = True
+    control.start_game_mode("Hades", now=1000.0)
+    assert "systemctl --user stop ci-image.service" in box["ran"]
+    assert control.read_json(control.IMAGE_RESULT)["result"] == "stopped: game mode"
+    assert box["services"]["gh-runner.service"]  # the runner still finishes its run
+
+
+@pytest.mark.parametrize(
+    ("reported", "running"),
+    [("active", True), ("activating", True), ("inactive", False), ("failed", False)],
+)
+def test_a_oneshot_build_counts_as_running_while_it_runs(
+    monkeypatch, reported, running
+):
+    class Done:
+        stdout = reported + "\n"
+
+    monkeypatch.setattr(control.subprocess, "run", lambda *a, **k: Done())
+    assert control.unit_active("ci-image.service", user=True) is running

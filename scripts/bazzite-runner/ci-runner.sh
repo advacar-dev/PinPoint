@@ -10,9 +10,11 @@
 #   ci-runner vmlogs [N]  saved consoles of VMs that died early: list, or print the Nth newest
 #   ci-runner deploy      copy this directory to Bazzite and install the supervisor
 #                         (takes effect at the next ci-runner on)
-#   ci-runner image       rebuild the runner VM image on Bazzite
+#   ci-runner image       rebuild the runner VM image on Bazzite now, with main's versions
+#                         (a daily timer, ci-image.timer, rebuilds it when it is out of date)
 #   ci-runner game [on|now|off]  game mode: show it, wind down (5 min), stop all now, or end it
 #   ci-runner control     install or restart the control service (page, game mode, sampler)
+#                         and the daily image check
 #
 # Game mode stops the runner and crabbox's Docker so Tim can play. While it is on,
 # `on` refuses. Agents never switch it off: ask Tim, who uses http://bazzite:8099.
@@ -78,10 +80,11 @@ case "${1:-status}" in
     echo "Unit, firewall or polkit changes also need: ssh -t bazzite-lan 'sudo bash ~/gh-runner/host/install.sh'"
     ;;
   image)
-    here="$(cd "$(dirname "$0")" && pwd)"
-    playwright=$(sed -n 's/.*@playwright\/test@\([0-9][0-9.]*\)).*/\1/p' "$here/../../pnpm-lock.yaml" | head -1)
-    # shellcheck disable=SC2029 # the version is read here, on the Mac, on purpose
-    ssh "$host" "bash ~/gh-runner/host/build-golden.sh $playwright"
+    refuse_in_game_mode
+    # The versions come from main, as for the daily check. A transient unit, so
+    # game mode can stop it like the daily build.
+    ssh "$host" 'systemd-run --user --pipe --wait --quiet --unit=ci-image-manual \
+      /usr/bin/python3 -I ~/gh-runner/host/image_update.py --force'
     ;;
   vmlogs)
     if [ -z "${2:-}" ]; then
@@ -131,21 +134,25 @@ print("docker:", "on" if s["docker"]["active"] else "off")'
     ;;
   control)
     ssh "$host" 'mkdir -p ~/.config/systemd/user \
-      && install -m 0644 ~/gh-runner/host/ci-control.service ~/.config/systemd/user/ \
+      && cd ~/gh-runner/host \
+      && install -m 0644 ci-control.service ci-image.service ci-image.timer ~/.config/systemd/user/ \
       && systemctl --user daemon-reload \
-      && systemctl --user enable ci-control.service \
+      && systemctl --user enable ci-control.service ci-image.timer \
       && systemctl --user restart ci-control.service \
-      && systemctl --user is-active ci-control.service'
+      && systemctl --user start ci-image.timer \
+      && systemctl --user is-active ci-control.service ci-image.timer'
     echo "Control page: $control"
     ;;
   status)
     printf 'merge-queue lease: %s\n' "$(gh variable get BAZZITE_LEASE --repo "$repo" 2>/dev/null || echo unset)"
     printf 'PR lease: %s\n' "$(gh variable get BAZZITE_PR_LEASE --repo "$repo" 2>/dev/null || echo unset)"
     ssh "$host" 'printf "service: %s\n" "$(systemctl is-active gh-runner.service)";
+      printf "image: %s\n" "$(cat /var/lib/ghrunner-images/golden.json 2>/dev/null || echo "no stamp")";
+      printf "last image check: %s\n" "$(cat .local/state/bazzite-ci/image-update.json 2>/dev/null || echo "none")";
       journalctl -u gh-runner.service -n 8 --no-pager -o cat 2>/dev/null'
     ;;
   *)
-    sed -n '2,21p' "$0" >&2
+    sed -n '2,/^# ubuntu-latest/p' "$0" >&2
     exit 2
     ;;
 esac
