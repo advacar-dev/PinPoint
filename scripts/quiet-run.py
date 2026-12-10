@@ -125,11 +125,13 @@ def main() -> int:
     started = time.monotonic()
     process: subprocess.Popen[bytes] | None = None
     received_signal: int | None = None
+    forwarded = False
 
     def forward_signal(signum: int, _frame: FrameType | None) -> None:
-        nonlocal received_signal
+        nonlocal received_signal, forwarded
         received_signal = signum
         if process is not None:
+            forwarded = True
             try:
                 os.killpg(process.pid, signum)
             except ProcessLookupError:
@@ -155,6 +157,13 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 127
+        if received_signal is not None and not forwarded:
+            # The signal landed after the child started but before `process` was
+            # assigned, so the handler had nobody to forward it to. (PP-126id.)
+            try:
+                os.killpg(process.pid, received_signal)
+            except ProcessLookupError:
+                pass
         returncode = process.wait()
     finally:
         log_handle.close()
