@@ -288,6 +288,7 @@ describe("owner lines (coin-door-stickers §2.7)", () => {
     expect(
       stickerRunStickers({
         showOwner: true,
+        organizationName: "APC",
         noOwnerFrom: new Set(["AFM"]),
         noOwnerAdded: new Set(["TAF"]),
         fromFilters: [AFM, TAF],
@@ -312,6 +313,7 @@ describe("owner lines (coin-door-stickers §2.7)", () => {
   it("repeats each entry's owner line on its spares", () => {
     const run = buildStickerRun({
       showOwner: true,
+      organizationName: "APC",
       noOwnerFrom: new Set(["AFM"]),
       noOwnerAdded: new Set(),
       fromFilters: [AFM],

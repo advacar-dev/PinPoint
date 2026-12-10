@@ -46,6 +46,7 @@ export async function loadUserRows(): Promise<UserViewRow[]> {
         role: userProfiles.role,
         avatarUrl: userProfiles.avatarUrl,
         createdAt: userProfiles.createdAt,
+        isOrganizationAccount: userProfiles.isOrganizationAccount,
         machineCount: sql<number>`COALESCE(${activeMachineCount.count}::int, 0)`,
       })
       .from(userProfiles)
@@ -62,6 +63,7 @@ export async function loadUserRows(): Promise<UserViewRow[]> {
         email: invitedUsers.email,
         role: invitedUsers.role,
         inviteSentAt: invitedUsers.inviteSentAt,
+        isOrganizationAccount: invitedUsers.isOrganizationAccount,
         machineCount: sql<number>`COALESCE(${invitedMachineCount.count}::int, 0)`,
       })
       .from(invitedUsers)
@@ -86,6 +88,7 @@ export async function loadUserRows(): Promise<UserViewRow[]> {
       machineCount: row.machineCount,
       lastSignInAt: signIns.get(row.id) ?? null,
       joinedAt: row.createdAt,
+      isOrganizationAccount: row.isOrganizationAccount,
     })),
     ...invited.map((row): UserViewRow => ({
       id: row.id,
@@ -100,6 +103,7 @@ export async function loadUserRows(): Promise<UserViewRow[]> {
       machineCount: row.machineCount,
       lastSignInAt: null,
       joinedAt: null,
+      isOrganizationAccount: row.isOrganizationAccount,
     })),
   ];
 }

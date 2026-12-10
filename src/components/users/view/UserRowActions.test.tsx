@@ -5,18 +5,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserViewRow } from "~/lib/types";
 import { UserRowActions, UserRowActionsProvider } from "./UserRowActions";
 
-const { updateUserRole, resendInvite, removeInvitedUser, toast } = vi.hoisted(
-  () => ({
-    updateUserRole: vi.fn(),
-    resendInvite: vi.fn(),
-    removeInvitedUser: vi.fn(),
-    toast: { success: vi.fn(), error: vi.fn() },
-  })
-);
+const {
+  updateUserRole,
+  resendInvite,
+  removeInvitedUser,
+  setOrganizationAccount,
+  toast,
+} = vi.hoisted(() => ({
+  updateUserRole: vi.fn(),
+  resendInvite: vi.fn(),
+  removeInvitedUser: vi.fn(),
+  setOrganizationAccount: vi.fn(),
+  toast: { success: vi.fn(), error: vi.fn() },
+}));
 vi.mock("~/app/(app)/admin/users/actions", () => ({
   updateUserRole,
   resendInvite,
   removeInvitedUser,
+  setOrganizationAccount,
 }));
 vi.mock("sonner", () => ({ toast }));
 
@@ -34,6 +40,7 @@ function person(overrides: Partial<UserViewRow> = {}): UserViewRow {
     machineCount: 2,
     lastSignInAt: null,
     joinedAt: new Date("2025-01-01T00:00:00Z"),
+    isOrganizationAccount: false,
     ...overrides,
   };
 }
@@ -160,6 +167,78 @@ describe("UserRowActions", () => {
         "The role could not be changed. Try again."
       )
     );
+  });
+
+  describe("Organization account (§4.6)", () => {
+    it("marks an unmarked person and confirms it", async () => {
+      setOrganizationAccount.mockResolvedValue({
+        ok: true,
+        value: { userId: "user-2", isOrganizationAccount: true },
+      });
+      renderActions(<UserRowActions row={person()} isViewer={false} />);
+      const item = within(await openMenu()).getByRole("menuitemcheckbox", {
+        name: "Organization account",
+      });
+      expect(item).toHaveAttribute("aria-checked", "false");
+      await userEvent.click(item);
+      await waitFor(() =>
+        expect(setOrganizationAccount).toHaveBeenCalledWith(
+          "user-2",
+          "active",
+          true
+        )
+      );
+      expect(toast.success).toHaveBeenCalledWith(
+        "Sam Lee is now the Organization account"
+      );
+    });
+
+    it("unmarks the Organization account, Invited included", async () => {
+      setOrganizationAccount.mockResolvedValue({
+        ok: true,
+        value: { userId: "user-2", isOrganizationAccount: false },
+      });
+      const row = person({
+        status: "invited",
+        joinedAt: null,
+        isOrganizationAccount: true,
+      });
+      renderActions(<UserRowActions row={row} isViewer={false} />);
+      const item = within(await openMenu()).getByRole("menuitemcheckbox", {
+        name: "Organization account",
+      });
+      expect(item).toHaveAttribute("aria-checked", "true");
+      await userEvent.click(item);
+      await waitFor(() =>
+        expect(setOrganizationAccount).toHaveBeenCalledWith(
+          "user-2",
+          "invited",
+          false
+        )
+      );
+      expect(toast.success).toHaveBeenCalledWith(
+        "Sam Lee is no longer the Organization account"
+      );
+    });
+
+    it("reports a failure", async () => {
+      setOrganizationAccount.mockResolvedValue({
+        ok: false,
+        code: "SERVER",
+        message: "boom",
+      });
+      renderActions(<UserRowActions row={person()} isViewer={false} />);
+      await userEvent.click(
+        within(await openMenu()).getByRole("menuitemcheckbox", {
+          name: "Organization account",
+        })
+      );
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith(
+          "The Organization account could not be changed. Try again."
+        )
+      );
+    });
   });
 
   describe("an Invited person (§4.2)", () => {
