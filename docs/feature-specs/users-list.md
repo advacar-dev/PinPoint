@@ -13,6 +13,7 @@
 - **User View** — the List Host for people.
 - **Active** — a person who has created an account.
 - **Invited** — a person an admin has added who has not yet created an account. An invite has no expiry.
+- **Organization account** — the account that stands for the organization running PinPoint, such as the Austin Pinball Collective. Machines it owns are the organization's own (coin-door-stickers §2.7). There is at most one.
 - **Viewer** — the admin looking at the page.
 
 ---
@@ -29,7 +30,7 @@
 ## 3. Columns
 
 - **3.1** The columns, in order, are User, Role, Status, Machines, Email, Last sign-in, Joined, and Actions.
-- **3.2** User shows the person's avatar, then their full name; the Viewer's own line adds "(you)". An Invited person's avatar has a dashed outline.
+- **3.2** User shows the person's avatar, then their full name; the Viewer's own line adds "(you)". An Invited person's avatar has a dashed outline. The Organization account adds an Organization badge after its name.
 - **3.3** An Active person's name opens their person card on hover and links to their profile. An Invited person's name is plain text.
 - **3.4** Role shows the role's name in that role's color.
 - **3.5** Status shows "Active", or for an Invited person "Invited" with the date the invite was last sent. Active reads muted so that Invited stands out.
@@ -49,6 +50,7 @@
 - **4.3** Choosing Admin in the Role section asks for confirmation before making the person an admin. Choosing any other role changes the person's role immediately. Either way, the change is confirmed once made.
 - **4.4** An admin cannot change their own role. On the Viewer's own line the other roles are disabled, and the Role section says once why: "You can't demote yourself".
 - **4.5** ⋯ is headed by the person's name with their email beneath it.
+- **4.6** ⋯ for an Active or Invited person offers Organization account, a checkbox that is checked on the Organization account's line. Checking it makes that person the Organization account in place of any other; unchecking it leaves none. Either takes effect immediately and is confirmed once made. An Invited person who is the Organization account remains it after creating an account.
 
 ---
 
@@ -104,5 +106,6 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-10 | Added the Organization account: a concept, a badge after its name, and a checkbox in ⋯ (§1, §3.2, §4.6). |
 | 2026-12-10 | Removed Export and the Summary Widgets (§2.3, §6.6, §7.1). One Show emails toggle replaces per-line Show buttons, and ⋯ shows the person's email (§3.7, §3.11, §4.5). Active reads muted (§3.5). The self-demotion reason shows once (§4.4). Last seen is renamed Last sign-in (§3.1, §3.8, §3.10, §6.1–§6.4). |
 | 2026-12-05 | Created from the approved Users list design: a Table of people with hidden-by-default emails, machine counts that open Machines, a per-person ⋯ menu holding role changes and invite actions, name search, Role, Status, and Machines filters, five Built-in Views, and CSV export. |
