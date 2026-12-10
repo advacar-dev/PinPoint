@@ -225,17 +225,26 @@ describe("exportIssuesAction — PGlite integration (CORE-TEST-004, CORE-TEST-00
   });
 
   // ---------------------------------------------------------------------------
-  // Authentication & Validation
+  // Anonymous access & Validation
   // ---------------------------------------------------------------------------
-  describe("authentication and validation", () => {
-    it("returns UNAUTHORIZED when user is not signed in", async () => {
+  describe("anonymous access and validation", () => {
+    it("exports matching issues for anonymous visitors (issues-list §5.4)", async () => {
       signOut();
 
-      const result = await exportIssuesAction({});
+      const all = await exportIssuesAction({ query: "sort=id&dir=asc" });
+      expect(exportedIds(all)).toEqual(["AL-01", "IN-01", "OUT-01"]);
 
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.code).toBe("UNAUTHORIZED");
+      const shared = await exportIssuesAction({
+        scope: { kind: "collection", handle: VIEW_TOKEN },
+      });
+      expect(exportedIds(shared)).toEqual(["AL-01", "IN-01"]);
+
+      const privateById = await exportIssuesAction({
+        scope: { kind: "collection", handle: collectionId },
+      });
+      expect(privateById.ok).toBe(false);
+      if (!privateById.ok) {
+        expect(privateById.code).toBe("NOT_FOUND");
       }
     });
 

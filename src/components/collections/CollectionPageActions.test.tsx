@@ -6,6 +6,7 @@ import { deleteCollectionAction } from "~/app/(app)/c/collections/actions";
 import {
   PageExportProvider,
   RegisterPageExport,
+  RegisterPagePrint,
   type PageExport,
 } from "~/components/list-view";
 import { CollectionPageActions } from "./CollectionPageActions";
@@ -74,7 +75,7 @@ describe("CollectionPageActions", () => {
     expect(screen.getAllByRole("separator")).toHaveLength(2);
   });
 
-  it("puts the Issues tab's Export between editing and Print settings sheets (4.17)", async () => {
+  it("puts the Issues tab's Export and Print issues between editing and Print settings sheets (4.17)", async () => {
     const pageExport: PageExport = {
       exportCsv: vi.fn(),
       emptyMessage: "No issues to export.",
@@ -87,6 +88,7 @@ describe("CollectionPageActions", () => {
       return (
         <PageExportProvider>
           <RegisterPageExport value={pageExport} />
+          <RegisterPagePrint href="/c/c1/issues/print" />
           {children}
         </PageExportProvider>
       );
@@ -103,6 +105,7 @@ describe("CollectionPageActions", () => {
     expect(await menuLabels()).toEqual([
       "Edit collection…",
       "Export to CSV",
+      "Print issues",
       "Print settings sheets",
       "Delete collection",
     ]);

@@ -226,6 +226,25 @@ export function filterSelectionText(filter: ListFilterModel): string | null {
 }
 
 /**
+ * What a filter holds, in words: the host's label, such as one value's name,
+ * Open, or On; else every chosen value's label; else "Any".
+ */
+export function filterValueText(filter: ListFilterModel): string {
+  if (filter.kind === "dateRange") return filter.valueLabel ?? "Any";
+  if (filter.selected.length === 0) return filter.valueLabel ?? "Any";
+  const labels = [...(filter.shortcuts ?? []), ...filter.options];
+  const labelOf = (value: string): string | undefined =>
+    labels.find((option) => option.value === value)?.label;
+  // The host's label wins, except the count it gives one value its options
+  // no longer list.
+  const known = filter.selected.every((value) => labelOf(value) !== undefined);
+  if (filter.valueLabel !== null && (filter.selected.length > 1 || known)) {
+    return filter.valueLabel;
+  }
+  return filter.selected.map((value) => labelOf(value) ?? value).join(", ");
+}
+
+/**
  * A filter's Reset (§4.9). Reset stays enabled at the Page Preset so
  * pressing it keeps focus, and there it does nothing: no page change and no
  * navigation.

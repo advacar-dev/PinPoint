@@ -46,7 +46,7 @@
 - **3.14** Every sortable field is offered in the List Header's sort control, the only place a person sorts the list.
 - **3.15** Export downloads a CSV of every machine matching the current View Configuration across all pages, within the Surface's scope, in the list's sort order.
 - **3.16** The CSV has these columns, in order: initials, name, full model, manufacturer, year, owner, Date Added, Presence, Playability, Open Issues, Last Serviced, and Last Activity. Name is the machine's title. Full model is the machine's catalog title, which names its edition. Dates are the site's calendar day. A missing value is left empty, and an unassigned owner is left empty.
-- **3.17** Export is offered to signed-in people only.
+- **3.17** Export is offered to everyone, signed in or not.
 
 ---
 
@@ -94,7 +94,7 @@
 - **6.4** _Retired 2026-10-07._ Owner Collections were replaced by the Owner filter (collections-and-tags §6.4). Number kept so older citations don't dangle.
 - **6.5** Issues and Timeline Collection tabs continue to use the resolved Collection machine identities and may not widen their scope through URL parameters.
 - **6.6** `/m`'s page actions are, in order, Pinball Map, Add Machine, and ⋯ (list-views §3.7). Pinball Map appears only to people who can open the Pinball Map lineup page (pinballmap-lineup §2.2), and Add Machine only to people 6.1 allows.
-- **6.7** `/m`'s ⋯ holds Export (§3.15), Print settings sheets (settings-sheets §2.1) and, for people who can print apron cards, Print apron cards (apron-cards §12.1), at every width; the print-queue count shows only on that entry (apron-cards §13.4).
+- **6.7** `/m`'s ⋯ holds Export (§3.15), Print stickers (coin-door-stickers §4.1), Print settings sheets (settings-sheets §2.1) and, for people who can print apron cards, Print apron cards (apron-cards §12.1), at every width; the print-queue count shows only on that entry (apron-cards §13.4).
 - **6.8** On `/m`, Pinball Map folds into ⋯ first and Add Machine last (list-views §3.9).
 
 ---
@@ -129,7 +129,9 @@
 
 ## Known divergences (code vs spec)
 
-_None — the current implementation matches this spec._
+| Requirement | Divergence                                | Resolution |
+| :---------- | :---------------------------------------- | :--------- |
+| §6.7        | `/m`'s ⋯ has no Print stickers entry yet. | PP-e0ra    |
 
 ---
 
@@ -137,6 +139,8 @@ _None — the current implementation matches this spec._
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-08 | `/m`'s ⋯ holds Print stickers (§6.7). |
+| 2026-12-06 | Export is offered to everyone, signed in or not (§3.17). |
 | 2026-11-15 | While sorted by Date Added, a machine row shows its added age in place of the Last Serviced age (§5.15). |
 | 2026-11-15 | Machine View drops its table at every width: one two-line machine row on `/m` and every Collection and Tag Machines tab (§5.3), with fixed fields (§5.13) on the row structure issue rows share (§5.14); retired the desktop table, phone Table mode, and column headers (§5.2, §5.4, §5.5), the Display Mode and Displayed Field concepts (§1), and default fields (§4.6); presets set no fields (§2.3); sorting only in the sort control (§3.14); `columns` leaves the URL and old URLs ignore it (§4.1); the whole row links at every width and Last Serviced never links (§5.7, §5.12); Compact qualifiers dropped (§3.2, §5.9–§5.11); health and service data always load, activity only for its sort or Export (§3.1, §3.4, §3.6, §3.7, §3.16); Recently added no longer adds Date Added (§9.1). |
 | 2026-11-15 | A Compact row's second line starts under the machine name, past the Playability dot, and has no separator dot before the owner avatar (§5.9). |

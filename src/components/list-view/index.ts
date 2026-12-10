@@ -15,7 +15,9 @@ export {
 export {
   PageExportProvider,
   RegisterPageExport,
+  RegisterPagePrint,
   usePageExportEntry,
+  usePagePrintEntry,
   type PageExport,
 } from "./page-export";
 export type {

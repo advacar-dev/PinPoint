@@ -180,21 +180,25 @@ describe("IssueView", () => {
     vi.restoreAllMocks();
   });
 
-  it("titles the page Issues with Export as its only page action, its own button (issues-list §2.3)", () => {
-    renderView();
+  it("titles the page Issues with Export and Print issues in ⋯ (issues-list §2.3)", async () => {
+    const user = userEvent.setup();
+    renderView({ result: withState({ severity: ["major"] }) });
     expect(
       screen.getByRole("heading", { level: 1, name: "Issues" })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: /report/i })
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Export" })).toHaveAttribute(
-      "data-testid",
-      "export-csv-button"
-    );
+    await user.click(screen.getByRole("button", { name: "More" }));
+    const menu = await screen.findByRole("menu");
     expect(
-      screen.queryByRole("button", { name: "More" })
-    ).not.toBeInTheDocument();
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+    ).toEqual(["Export to CSV", "Print issues"]);
+    expect(
+      within(menu).getByRole("menuitem", { name: "Print issues" })
+    ).toHaveAttribute("href", "/issues/print?severity=major");
   });
 
   it("shows the four Built-in Views as tabs, Open issues current (issues-list §6.2)", () => {
@@ -414,16 +418,19 @@ describe("IssueView", () => {
     ).toEqual(["Alex"]);
   });
 
-  it("offers Export only to signed-in viewers, since exporting requires sign-in", () => {
-    // With no Export, an anonymous visitor sees no page action.
+  it("offers Export and Print issues in ⋯ to anonymous visitors too (issues-list §5.4, §9.1)", async () => {
+    const user = userEvent.setup();
     renderView({ result: result({ signedIn: false, myMachines: [] }) });
+    await user.click(screen.getByRole("button", { name: "More" }));
+    const menu = await screen.findByRole("menu");
     expect(
-      screen.queryByRole("button", { name: "Export" })
-    ).not.toBeInTheDocument();
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+    ).toEqual(["Export to CSV", "Print issues"]);
     expect(
-      screen.queryByRole("button", { name: "More" })
-    ).not.toBeInTheDocument();
-    expect(screen.queryByTestId("export-csv-button")).not.toBeInTheDocument();
+      within(menu).getByRole("menuitem", { name: "Print issues" })
+    ).toHaveAttribute("href", "/issues/print");
   });
 
   it("searches without a placeholder, named for the list it searches (list-views §4.2)", () => {
@@ -581,7 +588,10 @@ describe("IssueView", () => {
     });
     renderView({ result: withState({ severity: ["major"], page: 2 }) });
 
-    await user.click(screen.getByRole("button", { name: "Export" }));
+    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Export to CSV" })
+    );
     expect(exportAction).toHaveBeenCalledWith({ query: "severity=major" });
   });
 
