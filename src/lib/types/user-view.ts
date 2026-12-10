@@ -70,6 +70,8 @@ export interface UserViewRow {
   lastSignInAt: Date | null;
   /** When the account was created; null for Invited people (§3.9). */
   joinedAt: Date | null;
+  /** The person is the Organization account (users-list §1, §4.6). */
+  isOrganizationAccount: boolean;
 }
 
 export interface UserViewResult {

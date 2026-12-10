@@ -7,6 +7,13 @@ export const updateUserRoleSchema = z.object({
   userType: z.enum(["active", "invited"]),
 });
 
+/** Mark or unmark the Organization account (users-list §4.6). */
+export const organizationAccountSchema = z.object({
+  userId: z.string().uuid(),
+  userType: z.enum(["active", "invited"]),
+  isOrganizationAccount: z.boolean(),
+});
+
 export const invitedUserIdSchema = z.object({
   userId: z.string().uuid(),
 });

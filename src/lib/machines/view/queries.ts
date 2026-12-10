@@ -532,6 +532,8 @@ export interface MachineViewIdentity {
   id: string;
   initials: string;
   name: string;
+  /** The owner's id (an Active or Invited account), or null for none. */
+  ownerId: string | null;
   /** The owner's display name, or null when the machine has none. */
   ownerName: string | null;
 }
@@ -599,6 +601,7 @@ export async function loadMachineViewMatchesFromDatabase(
           id: row.id,
           initials: row.initials,
           name: row.title,
+          ownerId: row.ownerId,
           ownerName: row.ownerId === null ? null : row.ownerName,
         },
       ];

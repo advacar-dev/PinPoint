@@ -125,9 +125,46 @@ describe("Print stickers' defaults — PGlite integration", () => {
     await addMarsMachines();
     const data = await loadStickerPrint({ q: "mars" });
     expect(data.fromMachines).toEqual([
-      { initials: "MA", name: "Mars Alpha", ownerName: null },
-      { initials: "MM", name: "Mars Mid", ownerName: null },
-      { initials: "ZM", name: "Mars Zulu", ownerName: "Vera Viewer" },
+      {
+        initials: "MA",
+        name: "Mars Alpha",
+        ownerName: null,
+        ownedByOrganization: false,
+      },
+      {
+        initials: "MM",
+        name: "Mars Mid",
+        ownerName: null,
+        ownedByOrganization: false,
+      },
+      {
+        initials: "ZM",
+        name: "Mars Zulu",
+        ownerName: "Vera Viewer",
+        ownedByOrganization: false,
+      },
+    ]);
+    expect(data.organizationName).toBeNull();
+  });
+
+  it("2.7: marks the Organization account's machines and names it", async () => {
+    await addMarsMachines();
+    const db = await getTestDb();
+    await db
+      .update(userProfiles)
+      .set({ isOrganizationAccount: true })
+      .where(eq(userProfiles.id, VIEWER));
+    const data = await loadStickerPrint({ q: "mars" });
+    expect(data.organizationName).toBe("Vera Viewer");
+    expect(
+      data.fromMachines.map((machine) => [
+        machine.initials,
+        machine.ownedByOrganization,
+      ])
+    ).toEqual([
+      ["MA", false],
+      ["MM", false],
+      ["ZM", true],
     ]);
   });
 
