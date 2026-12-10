@@ -30,7 +30,21 @@ const globalForDb = globalThis as unknown as {
 // incident 2026-06-18). This is the canonical Drizzle + postgres-js + Supabase
 // serverless setting; scripts/lib/pg-client.mjs sets it for the same reason.
 // See AGENTS.md §7 (canonical endpoint table).
-const conn = globalForDb.conn ?? postgres(databaseUrl, { prepare: false });
+//
+// `max` and `idle_timeout` bound what one serverless instance holds on the
+// pooler. postgres-js's defaults (10 connections, never closed when idle) let a
+// burst of ~20 Vercel instances hold 166 connections until Vercel retired the
+// instances; Supavisor allows 200 clients, so signed-in pages failed with
+// EMAXCONN for about five minutes (incident 2026-12-10). Idle connections now
+// close after 20 s, so a burst frees its slots within seconds.
+const conn =
+  globalForDb.conn ??
+  postgres(databaseUrl, {
+    prepare: false,
+    max: 5,
+    idle_timeout: 20,
+    max_lifetime: 60 * 30,
+  });
 if (process.env.NODE_ENV !== "production") globalForDb.conn = conn;
 
 const baseDb = drizzle(conn, { schema });
