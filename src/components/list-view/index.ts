@@ -1,5 +1,10 @@
 export { ListTitleRow, ListView } from "./ListView";
 export {
+  ListTable,
+  type ListTableColumn,
+  type ListTableDropWidth,
+} from "./ListTable";
+export {
   PAGE_ACTIONS_MENU_LABEL,
   PageActions,
   pageActionClassName,

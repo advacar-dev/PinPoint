@@ -1,140 +1,85 @@
-import * as React from "react";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { UnifiedUser, UserRole } from "~/lib/types";
+import type { UserRole } from "~/lib/types";
 
-const { getViewerMock, getUnifiedUsersMock, redirectMock } = vi.hoisted(() => ({
-  getViewerMock: vi.fn(),
-  getUnifiedUsersMock: vi.fn(),
-  redirectMock: vi.fn((url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`);
-  }),
+const { getViewerMock, loadUserViewMock, loadSavedViewsMock, redirectMock } =
+  vi.hoisted(() => ({
+    getViewerMock: vi.fn(),
+    loadUserViewMock: vi.fn(),
+    loadSavedViewsMock: vi.fn(),
+    redirectMock: vi.fn((url: string) => {
+      throw new Error(`NEXT_REDIRECT:${url}`);
+    }),
+  }));
+
+vi.mock("next/navigation", () => ({ redirect: redirectMock }));
+vi.mock("~/lib/auth/viewer", () => ({ getViewer: getViewerMock }));
+vi.mock("~/lib/users/view/queries", () => ({ loadUserView: loadUserViewMock }));
+vi.mock("~/lib/users/view/saved-views", () => ({
+  loadUserViewSavedViews: loadSavedViewsMock,
 }));
-
-vi.mock("next/navigation", () => ({
-  redirect: redirectMock,
-}));
-
-vi.mock("~/lib/auth/viewer", () => ({
-  getViewer: getViewerMock,
-}));
-
-vi.mock("~/lib/users/queries", () => ({
-  getUnifiedUsers: getUnifiedUsersMock,
-}));
-
-vi.mock("./invite-user-button", () => ({
-  InviteUserButton: () => <button type="button">Invite User</button>,
-}));
-
-vi.mock("./user-role-select", () => ({
-  UserRoleSelect: ({
-    userName,
-    currentRole,
-  }: {
-    userName: string;
-    currentRole: UserRole;
-  }) => <span data-testid={`role-${userName}`}>{currentRole}</span>,
-}));
-
-vi.mock("./resend-invite-button", () => ({
-  ResendInviteButton: () => <button type="button">Resend</button>,
-}));
-
-vi.mock("./remove-invited-user-button", () => ({
-  RemoveInvitedUserButton: () => <button type="button">Remove</button>,
-}));
-
-vi.mock("~/components/people/PersonHoverCard", () => ({
-  PersonHoverCard: ({ displayName }: { displayName: string }) => (
-    <span>{displayName}</span>
-  ),
+vi.mock("~/components/users/view/UserView", () => ({
+  UserView: () => <h1>Users</h1>,
 }));
 
 import AdminUsersPage from "./page";
 
-const SAMPLE_USERS: UnifiedUser[] = [
-  {
-    id: "admin-id",
-    name: "Ada Admin",
-    lastName: "Admin",
-    email: "ada@example.com",
-    role: "admin",
-    avatarUrl: null,
-    status: "active",
-    inviteSentAt: null,
-    machineCount: 2,
-  },
-  {
-    id: "invited-id",
-    name: "Pending Guest",
-    lastName: "Guest",
-    email: "invited.guest@example.com",
-    role: "member",
-    avatarUrl: null,
-    status: "invited",
-    inviteSentAt: new Date("2026-10-01T12:00:00.000Z"),
-    machineCount: 0,
-  },
-];
+function open(
+  params: Record<string, string> = {}
+): ReturnType<typeof AdminUsersPage> {
+  return AdminUsersPage({ searchParams: Promise.resolve(params) });
+}
 
+/**
+ * The page loads emails, so it checks admin access itself before loading
+ * anything; the admin layout's check runs in parallel (PP-gun8n,
+ * CORE-SEC-001, CORE-SEC-007).
+ */
 describe("AdminUsersPage", () => {
   beforeEach(() => {
-    getViewerMock.mockReset();
-    getUnifiedUsersMock.mockReset();
-    redirectMock.mockClear();
-    getViewerMock.mockResolvedValue({
-      userId: "admin-id",
-      role: "admin",
-      profile: null,
-    });
-    getUnifiedUsersMock.mockResolvedValue(SAMPLE_USERS);
+    vi.clearAllMocks();
+    getViewerMock.mockResolvedValue({ userId: "admin-id", role: "admin" });
+    loadSavedViewsMock.mockResolvedValue({ savedViews: {}, redirectTo: null });
+    loadUserViewMock.mockResolvedValue({});
   });
 
-  it("renders user list with emails for an admin", async () => {
-    render(await AdminUsersPage());
+  it("loads User View for an admin, as the viewer", async () => {
+    render(await open({ role: "admin" }));
+    expect(screen.getByRole("heading", { name: "Users" })).toBeInTheDocument();
+    expect(loadUserViewMock).toHaveBeenCalledWith(
+      expect.objectContaining({ viewerId: "admin-id" })
+    );
+  });
 
-    expect(getUnifiedUsersMock).toHaveBeenCalledWith({ includeEmails: true });
-    expect(
-      screen.getByRole("heading", { name: "User Management" })
-    ).toBeInTheDocument();
-    expect(screen.getByText("ada@example.com")).toBeInTheDocument();
-    expect(screen.getByText("invited.guest@example.com")).toBeInTheDocument();
+  it("follows a Saved View redirect before loading the list", async () => {
+    loadSavedViewsMock.mockResolvedValue({
+      savedViews: {},
+      redirectTo: "/admin/users?view=staff",
+    });
+    await expect(open()).rejects.toThrow(
+      "NEXT_REDIRECT:/admin/users?view=staff"
+    );
+    expect(loadUserViewMock).not.toHaveBeenCalled();
   });
 
   it.each<UserRole | null>(["guest", "member", "technician", null])(
-    "denies %s viewers without calling getUnifiedUsers (PP-gun8n)",
+    "denies %s viewers without loading anyone",
     async (role) => {
-      getViewerMock.mockResolvedValue({
-        userId: "non-admin-id",
-        role,
-        profile: null,
-      });
-
-      render(await AdminUsersPage());
-
-      expect(getUnifiedUsersMock).not.toHaveBeenCalled();
+      getViewerMock.mockResolvedValue({ userId: "non-admin-id", role });
+      render(await open());
       expect(
         screen.getByRole("heading", { name: "Access Denied" })
       ).toBeInTheDocument();
-      expect(screen.queryByText("ada@example.com")).not.toBeInTheDocument();
-      expect(
-        screen.queryByText("invited.guest@example.com")
-      ).not.toBeInTheDocument();
+      expect(loadSavedViewsMock).not.toHaveBeenCalled();
+      expect(loadUserViewMock).not.toHaveBeenCalled();
     }
   );
 
-  it("redirects unauthenticated viewers to login without calling getUnifiedUsers", async () => {
-    getViewerMock.mockResolvedValue({
-      userId: undefined,
-      role: null,
-      profile: null,
-    });
-
-    await expect(AdminUsersPage()).rejects.toThrow(
+  it("sends signed-out visitors to sign in without loading anyone", async () => {
+    getViewerMock.mockResolvedValue({ userId: undefined, role: null });
+    await expect(open()).rejects.toThrow(
       "NEXT_REDIRECT:/login?next=%2Fadmin%2Fusers"
     );
-    expect(redirectMock).toHaveBeenCalledWith("/login?next=%2Fadmin%2Fusers");
-    expect(getUnifiedUsersMock).not.toHaveBeenCalled();
+    expect(loadUserViewMock).not.toHaveBeenCalled();
   });
 });

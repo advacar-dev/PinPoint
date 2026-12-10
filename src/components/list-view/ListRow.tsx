@@ -57,6 +57,11 @@ export function ListRows({
 export interface ListRowProps {
   /** The leading dot (`ListRowDot`), in a 10px column 10px from the content. */
   dot?: React.ReactNode;
+  /**
+   * An avatar in place of the dot, centered on the row's lines, for a host
+   * whose records are people.
+   */
+  leading?: React.ReactNode;
   /** Line 1: the title (a `ListRowTitleLink`) and what follows it. */
   title: React.ReactNode;
   /** Line 1's right-side slot, which never shrinks. */
@@ -76,6 +81,7 @@ export interface ListRowProps {
  */
 export function ListRow({
   dot,
+  leading,
   title,
   titleEnd,
   details,
@@ -90,9 +96,13 @@ export function ListRow({
       className="group/row relative isolate px-4 py-2.5 transition-colors duration-150 hover:bg-muted/40 motion-reduce:transition-none max-md:border-b max-md:border-border sm:max-md:px-8"
     >
       <div className="flex items-start gap-2.5">
-        {/* Centered on line 1's first line: (22px - 10px) / 2. An empty
-            column keeps line 2's indent when a row has no dot. */}
-        <span className="mt-1.5 flex size-2.5 shrink-0">{dot}</span>
+        {leading === undefined ? (
+          // Centered on line 1's first line: (22px - 10px) / 2. An empty
+          // column keeps line 2's indent when a row has no dot.
+          <span className="mt-1.5 flex size-2.5 shrink-0">{dot}</span>
+        ) : (
+          <span className="flex shrink-0 self-center">{leading}</span>
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-start gap-2.5 text-[15px] leading-[22px]">
             <div className="min-w-0 flex-1">{title}</div>

@@ -88,9 +88,9 @@ function MachineName({
 
 /**
  * A row's second line: the owner line exactly as its sticker prints it,
- * with a checkbox to leave it off that one sticker; a machine without an
- * owner says so instead. Many owners' names are poorly filled in, so
- * this is where a person checks them before printing.
+ * with a checkbox to leave it off that one sticker. A machine without an
+ * owner credits a member of the APC. Many owners' names are poorly filled
+ * in, so this is where a person checks them before printing.
  */
 function OwnerLine({
   machine,
@@ -101,9 +101,6 @@ function OwnerLine({
   checked: boolean;
   onChange: (checked: boolean) => void;
 }): React.JSX.Element {
-  if (machine.ownerName === null) {
-    return <span className="text-xs text-muted-foreground">No owner</span>;
-  }
   return (
     <label
       className={cn(

@@ -15,9 +15,18 @@ export interface StickerMachine {
   ownerName: string | null;
 }
 
-/** The owner line a sticker prints (§2.7): "On loan from Sarah K.". */
-export function stickerOwnerLine(ownerName: string): string {
-  return `On loan from ${ownerName}`;
+/** How every owner line starts (§2.7). */
+export const STICKER_OWNER_LINE_PREFIX = "On loan from";
+
+/** Who the owner line credits when a machine has no owner (§2.7). */
+export const STICKER_NO_OWNER_CREDIT = "a member of the APC";
+
+/**
+ * The owner line a sticker prints (§2.7): "On loan from Sarah K.", or
+ * "On loan from a member of the APC" for a machine with no owner.
+ */
+export function stickerOwnerLine(ownerName: string | null): string {
+  return `${STICKER_OWNER_LINE_PREFIX} ${ownerName ?? STICKER_NO_OWNER_CREDIT}`;
 }
 
 /** One position on a sheet. */
@@ -78,9 +87,7 @@ export function stickerRunStickers(
   ): Sticker => ({
     machine,
     ownerLine:
-      input.showOwner &&
-      machine.ownerName !== null &&
-      !noOwner.has(machine.initials)
+      input.showOwner && !noOwner.has(machine.initials)
         ? stickerOwnerLine(machine.ownerName)
         : null,
     spare: false,

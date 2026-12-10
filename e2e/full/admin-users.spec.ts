@@ -1,18 +1,29 @@
 import { test, expect } from "../support/fixtures.js";
 import { STORAGE_STATE } from "../support/auth-state.js";
-import { TEST_USERS } from "../support/constants.js";
 import { createTestUser, deleteTestUser } from "../support/supabase-admin.js";
 
+/*
+ * The admin Users page journey (users-list §4.3, §5.1): find a person by
+ * name, promote them to Admin through their ⋯ menu and its confirmation,
+ * and see the change land. Menu contents, the self-demotion lock, and the
+ * invite actions are covered by UserRowActions' unit tests; the role action
+ * itself by the user-management integration tests.
+ */
 test.describe("Admin User Management", () => {
   test.use({ storageState: STORAGE_STATE.admin });
 
-  let targetEmail: string;
+  let targetName: string;
   const createdUserIds: string[] = [];
 
   test.beforeAll(async () => {
     const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    targetEmail = `target_${uniqueSuffix}@example.com`;
-    const targetUser = await createTestUser(targetEmail);
+    const lastName = `Target${Math.random().toString(36).slice(2, 8)}`;
+    targetName = `Promo ${lastName}`;
+    const targetUser = await createTestUser(
+      `target_${uniqueSuffix}@example.com`,
+      undefined,
+      { firstName: "Promo", lastName }
+    );
     createdUserIds.push(targetUser.id);
   });
 
@@ -22,54 +33,32 @@ test.describe("Admin User Management", () => {
     }
   });
 
-  test("admin views users, enforces row invariants, and changes a user's role", async ({
+  test("admin finds a user by name and promotes them to Admin from the ⋯ menu", async ({
     page,
   }) => {
     await page.goto("/admin/users");
     await expect(
-      page.getByRole("heading", { name: "User Management" })
+      page.getByRole("heading", { name: "Users", exact: true })
     ).toBeVisible();
 
-    // Own active admin row: self-demotion control is disabled and Remove is absent.
-    const ownRow = page.getByRole("row").filter({
-      has: page.getByRole("cell", {
-        name: TEST_USERS.admin.email,
-        exact: true,
-      }),
-    });
-    const ownSelectTrigger = ownRow.getByRole("combobox");
-    await expect(ownSelectTrigger).toBeDisabled();
-    await expect(ownSelectTrigger).toHaveText("Admin");
-    await expect(ownRow.getByRole("button", { name: /remove/i })).toHaveCount(
-      0
-    );
+    await page
+      .getByRole("searchbox", { name: "Search users" })
+      .fill(targetName);
+    const table = page.getByRole("table", { name: "Users" });
+    const targetRow = table.getByRole("row").filter({ hasText: targetName });
+    await expect(targetRow).toHaveCount(1);
+    await expect(targetRow.getByRole("cell").nth(1)).toHaveText("Guest");
 
-    // Seeded pending invited row mounts the Remove action (read-only check;
-    // removal AlertDialog and DB action are tested in unit/integration tests).
-    const invitedRow = page.getByRole("row").filter({
-      has: page.getByRole("cell", {
-        name: "invited.guest@example.com",
-        exact: true,
-      }),
-    });
-    await expect(
-      invitedRow.getByRole("button", { name: /remove/i })
-    ).toBeVisible();
+    await targetRow
+      .getByRole("button", { name: `${targetName} actions` })
+      .click();
+    await page.getByRole("menuitemradio", { name: "Admin" }).click();
 
-    // Target user row: promote Guest -> Admin and verify toast + persisted label.
-    await expect(page.getByText(targetEmail)).toBeVisible();
-    const targetRow = page.getByRole("row").filter({
-      has: page.getByRole("cell", { name: targetEmail, exact: true }),
-    });
-    const targetSelectTrigger = targetRow.getByRole("combobox");
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText(`Make ${targetName} an admin?`);
+    await dialog.getByRole("button", { name: "Make admin" }).click();
 
-    await expect(targetSelectTrigger).toHaveText("Guest");
-    await expect(targetSelectTrigger).toBeEnabled();
-
-    await targetSelectTrigger.click();
-    await page.getByRole("option", { name: "Admin" }).click();
-
-    await expect(page.getByText("Role updated successfully")).toBeVisible();
-    await expect(targetSelectTrigger).toHaveText("Admin");
+    await expect(page.getByText(`${targetName} is now Admin`)).toBeVisible();
+    await expect(targetRow.getByRole("cell").nth(1)).toHaveText("Admin");
   });
 });
