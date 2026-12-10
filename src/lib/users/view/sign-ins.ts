@@ -15,7 +15,7 @@ const MAX_PAGES = 100;
 /**
  * Each account's last sign-in, from Supabase Auth (users-list §3.8). The
  * Auth Admin API is the runtime's only reader of `auth.users`. When it
- * fails, the list still loads and every Last seen shows a dash; the failure
+ * fails, the list still loads and every Last sign-in shows a dash; the failure
  * is logged.
  */
 export async function loadLastSignIns(): Promise<Map<string, Date>> {

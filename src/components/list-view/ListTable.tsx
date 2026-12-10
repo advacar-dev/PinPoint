@@ -34,6 +34,8 @@ export interface ListTableColumn<Row> {
   key: string;
   /** The column's header text (§6.5). */
   header: string;
+  /** A control after the header text, such as a toggle for the column. */
+  headerEnd?: React.ReactNode;
   /**
    * The sort field the header sets (§6.7). Absent for a column that does
    * not sort.
@@ -159,6 +161,11 @@ export function ListTable<Row>({
                       sortField={column.sortField}
                       sort={sort}
                     />
+                  )}
+                  {column.headerEnd === undefined ? null : (
+                    <span className="ml-2 inline-flex align-middle">
+                      {column.headerEnd}
+                    </span>
                   )}
                 </th>
               ))}

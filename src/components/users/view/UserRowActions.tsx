@@ -58,10 +58,94 @@ const REMOVE_ERRORS: Record<ErrorCode<RemoveInvitedUserResult>, string> = {
 
 type Pending = "role" | "resend" | "remove" | null;
 
+/** A choice that asks first: making someone an admin, or removing an invite. */
+interface ConfirmRequest {
+  kind: "admin" | "remove";
+  name: string;
+  onConfirm: () => void;
+}
+
+const ConfirmContext = React.createContext<
+  ((request: ConfirmRequest) => void) | null
+>(null);
+
+/**
+ * The one confirmation dialog every ⋯ menu on the Users list shares
+ * (users-list §4.2, §4.3), so a person's two menus (Table line and phone
+ * row) do not each carry a dialog.
+ */
+export function UserRowActionsProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const [request, setRequest] = React.useState<ConfirmRequest | null>(null);
+  return (
+    <ConfirmContext.Provider value={setRequest}>
+      {children}
+      <AlertDialog
+        open={request !== null}
+        onOpenChange={(open) => {
+          if (!open) setRequest(null);
+        }}
+      >
+        <AlertDialogContent>
+          {request?.kind === "remove" ? (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remove invitation?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {request.name}&apos;s invite link will stop working, and any
+                  machines they own will have no owner. This cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                  onClick={request.onConfirm}
+                >
+                  Remove invitation
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          ) : (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Make {request?.name} an admin?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  Admins can manage every user, role, and setting.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={request?.onConfirm}>
+                  Make admin
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
+    </ConfirmContext.Provider>
+  );
+}
+
+function useConfirm(): (request: ConfirmRequest) => void {
+  const confirm = React.useContext(ConfirmContext);
+  if (confirm === null) {
+    throw new Error("UserRowActions needs a UserRowActionsProvider above it");
+  }
+  return confirm;
+}
+
 /**
  * A person's ⋯ menu on the Users list (users-list §4), titled with their
- * name (list-views §6.6). Making someone an admin and removing an
- * invitation each ask first (§4.2, §4.3); every other choice acts at once.
+ * name and email (list-views §6.6, users-list §4.5). Making someone an admin
+ * and removing an invitation each ask first (§4.2, §4.3); every other
+ * choice acts at once.
  */
 export function UserRowActions({
   row,
@@ -72,7 +156,7 @@ export function UserRowActions({
   isViewer: boolean;
 }): React.JSX.Element {
   const [pending, setPending] = React.useState<Pending>(null);
-  const [confirm, setConfirm] = React.useState<"admin" | "remove" | null>(null);
+  const confirm = useConfirm();
   const [, startTransition] = React.useTransition();
   const invited = row.status === "invited";
 
@@ -93,7 +177,11 @@ export function UserRowActions({
     if (role === row.role) return;
     // permissions-audit-allow: promoting to Admin asks first (users-list §4.3)
     if (role === "admin") {
-      setConfirm("admin");
+      confirm({
+        kind: "admin",
+        name: row.name,
+        onConfirm: () => changeRole("admin"),
+      });
       return;
     }
     changeRole(role);
@@ -126,19 +214,15 @@ export function UserRowActions({
     );
   }
 
-  const roleEntries: ItemMenuEntry[] = USER_ROLE_ORDER.map((role) => {
-    const locked = isViewer && role !== row.role;
-    return {
-      key: `role-${role}`,
-      label: USER_ROLE_STYLES[role].label,
-      checked: role === row.role,
-      disabled: locked || pending !== null,
-      disabledReason: locked ? "You can't demote yourself" : undefined,
-      // permissions-audit-allow: the Admin choice opens its confirmation
-      keepsFocus: role === "admin" && role !== row.role,
-      onSelect: () => chooseRole(role),
-    };
-  });
+  const roleEntries: ItemMenuEntry[] = USER_ROLE_ORDER.map((role) => ({
+    key: `role-${role}`,
+    label: USER_ROLE_STYLES[role].label,
+    checked: role === row.role,
+    disabled: (isViewer && role !== row.role) || pending !== null,
+    // permissions-audit-allow: the Admin choice opens its confirmation
+    keepsFocus: role === "admin" && role !== row.role,
+    onSelect: () => chooseRole(role),
+  }));
 
   const general: ItemMenuEntry[] = invited
     ? [
@@ -166,7 +250,12 @@ export function UserRowActions({
 
   const sections: ItemMenuSection[] = [
     general,
-    { label: "Role", entries: roleEntries },
+    {
+      label: "Role",
+      // Said once for the section rather than under each locked role (§4.4).
+      note: isViewer ? "You can't demote yourself" : undefined,
+      entries: roleEntries,
+    },
     ...(invited
       ? [
           [
@@ -176,7 +265,8 @@ export function UserRowActions({
               destructive: true,
               busy: pending === "remove",
               keepsFocus: true,
-              onSelect: () => setConfirm("remove"),
+              onSelect: () =>
+                confirm({ kind: "remove", name: row.name, onConfirm: remove }),
             },
           ],
         ]
@@ -184,57 +274,12 @@ export function UserRowActions({
   ];
 
   return (
-    <>
-      <ItemActionsMenu
-        label={`${row.name} actions`}
-        title={row.name}
-        sections={sections}
-        testId="user-row-actions"
-      />
-      <AlertDialog
-        open={confirm !== null}
-        onOpenChange={(open) => {
-          if (!open) setConfirm(null);
-        }}
-      >
-        <AlertDialogContent>
-          {confirm === "remove" ? (
-            <>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Remove invitation?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {row.name}&apos;s invite link will stop working, and any
-                  machines they own will have no owner. This cannot be undone.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                  onClick={remove}
-                >
-                  Remove invitation
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </>
-          ) : (
-            <>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Make {row.name} an admin?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Admins can manage every user, role, and setting.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={() => changeRole("admin")}>
-                  Make admin
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </>
-          )}
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+    <ItemActionsMenu
+      label={`${row.name} actions`}
+      title={row.name}
+      subtitle={row.email}
+      sections={sections}
+      testId="user-row-actions"
+    />
   );
 }

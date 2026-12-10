@@ -46,7 +46,7 @@ export const USER_VIEW_SORTS: Record<
     directionLabels: { asc: "fewest", desc: "most" },
   },
   lastSeen: {
-    label: "Last seen",
+    label: "Last sign-in",
     preferredDirection: "desc",
     directionLabels: { asc: "least recent", desc: "most recent" },
   },
@@ -136,7 +136,8 @@ export const USER_ROLE_STYLES: Record<UserRole, UserViewValueStyle> = {
 export const USER_STATUS_STYLES: Record<UserStatus, UserViewValueStyle> = {
   active: {
     label: "Active",
-    textClassName: "text-success",
+    // Most people are Active, so it reads quietly and Invited stands out.
+    textClassName: "text-muted-foreground",
   },
   invited: {
     label: "Invited",

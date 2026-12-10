@@ -1,8 +1,9 @@
+import type * as React from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { UserViewRow } from "~/lib/types";
-import { UserRowActions } from "./UserRowActions";
+import { UserRowActions, UserRowActionsProvider } from "./UserRowActions";
 
 const { updateUserRole, resendInvite, removeInvitedUser, toast } = vi.hoisted(
   () => ({
@@ -37,6 +38,10 @@ function person(overrides: Partial<UserViewRow> = {}): UserViewRow {
   };
 }
 
+function renderActions(ui: React.ReactElement): void {
+  render(ui, { wrapper: UserRowActionsProvider });
+}
+
 async function openMenu(name = "Sam Lee actions"): Promise<HTMLElement> {
   await userEvent.click(screen.getByRole("button", { name }));
   return screen.findByRole("menu");
@@ -49,9 +54,10 @@ describe("UserRowActions", () => {
   });
 
   it("offers an Active person's actions, titled with their name, with the current role checked (§4.1)", async () => {
-    render(<UserRowActions row={person()} isViewer={false} />);
+    renderActions(<UserRowActions row={person()} isViewer={false} />);
     const menu = await openMenu();
     expect(menu.firstElementChild).toHaveTextContent("Sam Lee");
+    expect(menu.firstElementChild).toHaveTextContent(person().email);
     expect(
       within(menu).getByRole("menuitem", { name: "View profile" })
     ).toHaveAttribute("href", "/u/user-2");
@@ -67,7 +73,7 @@ describe("UserRowActions", () => {
   });
 
   it("leaves out View owned machines for someone who owns none (§4.1)", async () => {
-    render(
+    renderActions(
       <UserRowActions row={person({ machineCount: 0 })} isViewer={false} />
     );
     const menu = await openMenu();
@@ -81,7 +87,7 @@ describe("UserRowActions", () => {
       ok: true,
       value: { userId: "user-2", role: "technician" },
     });
-    render(<UserRowActions row={person()} isViewer={false} />);
+    renderActions(<UserRowActions row={person()} isViewer={false} />);
     const menu = await openMenu();
     await userEvent.click(
       within(menu).getByRole("menuitemradio", { name: "Technician" })
@@ -101,7 +107,7 @@ describe("UserRowActions", () => {
       ok: true,
       value: { userId: "user-2", role: "admin" },
     });
-    render(<UserRowActions row={person()} isViewer={false} />);
+    renderActions(<UserRowActions row={person()} isViewer={false} />);
     await userEvent.click(
       within(await openMenu()).getByRole("menuitemradio", { name: "Admin" })
     );
@@ -126,9 +132,12 @@ describe("UserRowActions", () => {
     );
   });
 
-  it("disables every other role on the Viewer's own line, with the reason (§4.4)", async () => {
-    render(<UserRowActions row={person({ role: "admin" })} isViewer />);
+  it("disables every other role on the Viewer's own line, giving the reason once (§4.4)", async () => {
+    renderActions(<UserRowActions row={person({ role: "admin" })} isViewer />);
     const menu = await openMenu();
+    expect(within(menu).getAllByText("You can't demote yourself")).toHaveLength(
+      1
+    );
     const member = within(menu).getByRole("menuitemradio", { name: /Member/ });
     expect(member).toHaveAttribute("data-disabled");
     expect(member).toHaveAccessibleDescription("You can't demote yourself");
@@ -142,7 +151,7 @@ describe("UserRowActions", () => {
       code: "SERVER",
       message: "boom",
     });
-    render(<UserRowActions row={person()} isViewer={false} />);
+    renderActions(<UserRowActions row={person()} isViewer={false} />);
     await userEvent.click(
       within(await openMenu()).getByRole("menuitemradio", { name: "Guest" })
     );
@@ -165,7 +174,7 @@ describe("UserRowActions", () => {
         ok: true,
         value: { userId: "user-2", role: "guest" },
       });
-      render(<UserRowActions row={invited} isViewer={false} />);
+      renderActions(<UserRowActions row={invited} isViewer={false} />);
       await userEvent.click(
         within(await openMenu()).getByRole("menuitemradio", { name: "Guest" })
       );
@@ -180,7 +189,7 @@ describe("UserRowActions", () => {
 
     it("resends the invite", async () => {
       resendInvite.mockResolvedValue({ ok: true, value: { userId: "user-2" } });
-      render(<UserRowActions row={invited} isViewer={false} />);
+      renderActions(<UserRowActions row={invited} isViewer={false} />);
       await userEvent.click(
         within(await openMenu()).getByRole("menuitem", {
           name: "Resend invite",
@@ -196,7 +205,7 @@ describe("UserRowActions", () => {
         code: "NOT_FOUND",
         message: "gone",
       });
-      render(<UserRowActions row={invited} isViewer={false} />);
+      renderActions(<UserRowActions row={invited} isViewer={false} />);
       await userEvent.click(
         within(await openMenu()).getByRole("menuitem", {
           name: "Remove invitation",

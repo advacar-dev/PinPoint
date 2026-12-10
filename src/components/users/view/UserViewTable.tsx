@@ -8,6 +8,11 @@ import {
   type ListSortModel,
   type ListTableColumn,
 } from "~/components/list-view";
+import {
+  LIST_ROW_RAISED,
+  ListRow,
+  ListRowTitleLink,
+} from "~/components/list-view/ListRow";
 import { PersonHoverCard } from "~/components/people/PersonHoverCard";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Button } from "~/components/ui/button";
@@ -17,7 +22,7 @@ import { ownerMachinesHref } from "~/lib/machines/links";
 import { USER_ROLE_STYLES, USER_STATUS_STYLES } from "~/lib/users/view/config";
 import { cn } from "~/lib/utils";
 import type { UserViewRow } from "~/lib/types";
-import { UserRowActions } from "./UserRowActions";
+import { UserRowActions, UserRowActionsProvider } from "./UserRowActions";
 
 /** A muted dash for a value a person does not have (users-list §3.6–§3.9). */
 function Dash({ label }: { label: string }): React.JSX.Element {
@@ -75,10 +80,12 @@ function statusText(row: UserViewRow): string {
 function MachineCount({
   row,
   long = false,
+  className,
 }: {
   row: UserViewRow;
   /** Spells out "machines", as phone rows do. */
   long?: boolean;
+  className?: string;
 }): React.JSX.Element {
   if (row.machineCount === 0) return <Dash label="No machines" />;
   const noun = row.machineCount === 1 ? "machine" : "machines";
@@ -86,7 +93,10 @@ function MachineCount({
     <Link
       href={ownerMachinesHref(row.id)}
       aria-label={`${row.machineCount} ${noun} owned by ${row.name}`}
-      className="font-medium text-primary tabular-nums underline-offset-4 hover:underline focus-visible:underline"
+      className={cn(
+        "font-medium text-primary tabular-nums underline-offset-4 hover:underline focus-visible:underline",
+        className
+      )}
     >
       {row.machineCount}
       {/* Phone rows spell out the noun where there is room for it. */}
@@ -96,49 +106,71 @@ function MachineCount({
 }
 
 /**
- * A line's email: hidden behind Show, then shown with Copy and Hide
- * (users-list §3.7). The state is the line's own and is not remembered.
+ * The Email header's Show emails toggle (users-list §3.7). It starts off on
+ * every page load and is not remembered.
  */
-function EmailCell({ row }: { row: UserViewRow }): React.JSX.Element {
-  const [shown, setShown] = React.useState(false);
+function ShowEmailsToggle({
+  shown,
+  onToggle,
+}: {
+  shown: boolean;
+  onToggle: () => void;
+}): React.JSX.Element {
+  const Icon = shown ? EyeOff : Eye;
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="h-7 gap-1 px-2 text-xs font-medium text-muted-foreground"
+      aria-pressed={shown}
+      onClick={onToggle}
+    >
+      <Icon aria-hidden="true" className="size-3.5" />
+      {shown ? "Hide emails" : "Show emails"}
+    </Button>
+  );
+}
+
+/** A line's email: masked until Show emails is on, then with Copy (§3.7). */
+function EmailCell({
+  row,
+  shown,
+}: {
+  row: UserViewRow;
+  shown: boolean;
+}): React.JSX.Element {
   if (!shown) {
     return (
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="-ml-2.5 h-8 text-muted-foreground"
-        aria-label={`Show ${row.name}'s email`}
-        onClick={() => setShown(true)}
-      >
-        <Eye aria-hidden="true" className="size-4" />
-        Show
-      </Button>
+      <span className="text-muted-foreground">
+        <span aria-hidden="true">••••••••</span>
+        <span className="sr-only">Hidden</span>
+      </span>
     );
   }
   return (
     <span className="inline-flex max-w-full items-center gap-0.5">
-      <span className="truncate">{row.email}</span>
+      <span className="truncate" title={row.email}>
+        {row.email}
+      </span>
       <CopyButton
         value={row.email}
         aria-label={`Copy ${row.name}'s email`}
         className="z-auto"
       />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        className="text-muted-foreground"
-        aria-label={`Hide ${row.name}'s email`}
-        onClick={() => setShown(false)}
-      >
-        <EyeOff aria-hidden="true" className="size-4" />
-      </Button>
     </span>
   );
 }
 
-function userColumns(viewerId: string): ListTableColumn<UserViewRow>[] {
+function userColumns({
+  viewerId,
+  emailsShown,
+  toggleEmails,
+}: {
+  viewerId: string;
+  emailsShown: boolean;
+  toggleEmails: () => void;
+}): ListTableColumn<UserViewRow>[] {
   return [
     {
       key: "user",
@@ -197,13 +229,16 @@ function userColumns(viewerId: string): ListTableColumn<UserViewRow>[] {
     {
       key: "email",
       header: "Email",
+      headerEnd: (
+        <ShowEmailsToggle shown={emailsShown} onToggle={toggleEmails} />
+      ),
       dropBelow: 960,
-      className: "w-64 max-w-64",
-      cell: (row) => <EmailCell row={row} />,
+      className: "w-80 max-w-80",
+      cell: (row) => <EmailCell row={row} shown={emailsShown} />,
     },
     {
-      key: "lastSeen",
-      header: "Last seen",
+      key: "lastSignIn",
+      header: "Last sign-in",
       sortField: "lastSeen",
       dropBelow: 1040,
       className: "w-32",
@@ -234,9 +269,9 @@ function userColumns(viewerId: string): ListTableColumn<UserViewRow>[] {
 }
 
 /**
- * A person as a phone row (users-list §3.11): avatar, name, and machine
- * count; then role and, for an Invited person, the invite; then Show email
- * and ⋯. A revealed email is a third line with Copy and Hide.
+ * A person as a phone row (users-list §3.11), on the shared List Row: avatar,
+ * name, and machine count; then role and, for an Invited person, the
+ * invite; then ⋯, which shows their email (§4.5).
  */
 function UserPhoneRow({
   row,
@@ -245,80 +280,50 @@ function UserPhoneRow({
   row: UserViewRow;
   isViewer: boolean;
 }): React.JSX.Element {
-  const [shown, setShown] = React.useState(false);
   const role = USER_ROLE_STYLES[row.role];
   return (
-    <li
-      data-user-id={row.id}
-      className="border-b border-border py-2 pr-1 pl-4 sm:pl-8"
-    >
-      <div className="flex items-center gap-2.5">
-        <UserAvatar row={row} className="size-8" />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2 text-[15px] leading-[22px]">
-            <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              {row.status === "active" ? (
-                <Link
-                  href={`/u/${row.id}`}
-                  className="truncate font-semibold hover:underline"
-                >
-                  {row.name}
-                </Link>
-              ) : (
-                <span className="truncate font-semibold">{row.name}</span>
-              )}
-              {isViewer ? <YouTag /> : null}
-            </span>
-            <span className="shrink-0 text-[13px]">
-              <MachineCount row={row} long />
-            </span>
-          </div>
-          <div className="flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
-            <span className={cn("font-medium", role.textClassName)}>
-              {role.label}
-            </span>
-            {row.status === "invited" ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span
-                  className={cn(
-                    "truncate",
-                    USER_STATUS_STYLES.invited.textClassName
-                  )}
-                >
-                  {statusText(row)}
-                </span>
-              </>
-            ) : null}
-          </div>
-        </div>
-        <Button
-          type="button"
-          variant="ghost"
-          className="size-11 shrink-0 text-muted-foreground"
-          aria-label={`${shown ? "Hide" : "Show"} ${row.name}'s email`}
-          aria-expanded={shown}
-          onClick={() => setShown((value) => !value)}
-        >
-          {shown ? (
-            <EyeOff aria-hidden="true" className="size-[18px]" />
+    <ListRow
+      data={{ "data-user-id": row.id }}
+      leading={<UserAvatar row={row} className="size-8" />}
+      title={
+        <span className="flex min-w-0 items-center gap-1.5">
+          {row.status === "active" ? (
+            <ListRowTitleLink href={`/u/${row.id}`} truncate>
+              {row.name}
+            </ListRowTitleLink>
           ) : (
-            <Eye aria-hidden="true" className="size-[18px]" />
+            <span className="truncate font-semibold">{row.name}</span>
           )}
-        </Button>
-        <UserRowActions row={row} isViewer={isViewer} />
-      </div>
-      {shown ? (
-        <div className="mt-1 flex min-w-0 items-center gap-1 pl-[42px] text-sm">
-          <span className="truncate">{row.email}</span>
-          <CopyButton
-            value={row.email}
-            aria-label={`Copy ${row.name}'s email`}
-            className="z-auto size-11"
-          />
+          {isViewer ? <YouTag /> : null}
+        </span>
+      }
+      titleEnd={
+        <span className="text-[13px]">
+          <MachineCount row={row} long className={LIST_ROW_RAISED} />
+        </span>
+      }
+      details={
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-5 whitespace-nowrap text-muted-foreground">
+          <span className={cn("font-medium", role.textClassName)}>
+            {role.label}
+          </span>
+          {row.status === "invited" ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span
+                className={cn(
+                  "truncate",
+                  USER_STATUS_STYLES.invited.textClassName
+                )}
+              >
+                {statusText(row)}
+              </span>
+            </>
+          ) : null}
         </div>
-      ) : null}
-    </li>
+      }
+      action={<UserRowActions row={row} isViewer={isViewer} />}
+    />
   );
 }
 
@@ -335,21 +340,32 @@ export function UserViewTable({
   viewerId: string;
   sort: ListSortModel;
 }): React.JSX.Element {
-  const columns = React.useMemo(() => userColumns(viewerId), [viewerId]);
+  const [emailsShown, setEmailsShown] = React.useState(false);
+  const columns = React.useMemo(
+    () =>
+      userColumns({
+        viewerId,
+        emailsShown,
+        toggleEmails: () => setEmailsShown((shown) => !shown),
+      }),
+    [viewerId, emailsShown]
+  );
   return (
-    <ListTable
-      label="Users"
-      columns={columns}
-      rows={rows}
-      rowKey={(row) => row.id}
-      rowData={(row) => ({ "data-user-id": row.id })}
-      sort={sort}
-      actions={(row) => (
-        <UserRowActions row={row} isViewer={row.id === viewerId} />
-      )}
-      phoneRow={(row) => (
-        <UserPhoneRow key={row.id} row={row} isViewer={row.id === viewerId} />
-      )}
-    />
+    <UserRowActionsProvider>
+      <ListTable
+        label="Users"
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.id}
+        rowData={(row) => ({ "data-user-id": row.id })}
+        sort={sort}
+        actions={(row) => (
+          <UserRowActions row={row} isViewer={row.id === viewerId} />
+        )}
+        phoneRow={(row) => (
+          <UserPhoneRow key={row.id} row={row} isViewer={row.id === viewerId} />
+        )}
+      />
+    </UserRowActionsProvider>
   );
 }
