@@ -10,6 +10,7 @@ import {
   issues,
   timelineEventPeople,
 } from "~/server/db/schema";
+import { lockOrganizationAccount } from "~/lib/users/organization-account";
 import { eq, sql, TransactionRollbackError } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { sendInviteEmail } from "~/lib/email/invite";
@@ -527,6 +528,7 @@ const setOrganizationAccountProtected = createProtectedAction({
     const table = userType === "active" ? userProfiles : invitedUsers;
     const found = await db
       .transaction(async (tx) => {
+        await lockOrganizationAccount(tx);
         if (isOrganizationAccount) {
           // Unmark first: the partial unique index rejects a second mark.
           await tx

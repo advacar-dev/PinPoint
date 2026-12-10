@@ -14,6 +14,7 @@ import { log } from "~/lib/logger";
 import { errorMessage } from "~/lib/errors";
 import { reportError } from "~/lib/observability/report-error";
 import { deriveName } from "~/lib/auth/derive-name";
+import { lockOrganizationAccount } from "~/lib/users/organization-account";
 import { attachSignedUpGuestReporter } from "~/lib/timeline/issue-timeline-helpers";
 import type { UserRole } from "~/lib/types";
 
@@ -109,6 +110,7 @@ export async function ensureUserProfile(user: User): Promise<void> {
     // leave a profile behind, because the early return above would then skip
     // the invited-user conversion on every later request.
     await db.transaction(async (tx) => {
+      if (invited?.isOrganizationAccount) await lockOrganizationAccount(tx);
       await tx.insert(userProfiles).values({
         id: user.id,
         email,

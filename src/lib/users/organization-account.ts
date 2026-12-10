@@ -1,8 +1,20 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
-import { db } from "~/server/db";
+import { eq, sql } from "drizzle-orm";
+import { db, type Tx } from "~/server/db";
 import { invitedUsers, userProfiles } from "~/server/db/schema";
+
+/**
+ * Serializes every write of the Organization mark until the transaction ends.
+ * The database guard (guard_one_organization_account, drizzle/0117) takes the
+ * same lock; take it before reading who holds the mark, so a concurrent write
+ * cannot change the answer before this transaction writes.
+ */
+export async function lockOrganizationAccount(tx: Tx): Promise<void> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtext('pinpoint.organization_account'))`
+  );
+}
 
 /**
  * The Organization account (users-list §1): the one account that stands for
