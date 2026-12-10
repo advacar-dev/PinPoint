@@ -22,6 +22,7 @@ AS $$
 DECLARE
   v_invited_user_id uuid;
   v_role text;
+  v_is_organization_account boolean;
   v_first_name text;
   v_last_name text;
   v_derived boolean;
@@ -29,7 +30,8 @@ DECLARE
 BEGIN
   -- Handle legacy invited_users (if any exist) first to get role
   -- Find matching invited user by email
-  SELECT id, role INTO v_invited_user_id, v_role
+  SELECT id, role, is_organization_account
+  INTO v_invited_user_id, v_role, v_is_organization_account
   FROM public.invited_users
   WHERE lower(email) = lower(NEW.email)
   LIMIT 1;
@@ -53,14 +55,26 @@ BEGIN
   END IF;
 
   -- Create user profile
-  INSERT INTO public.user_profiles (id, email, first_name, last_name, avatar_url, role)
+  -- Same lock as guard_one_organization_account (drizzle/0117).
+  IF v_is_organization_account THEN
+    PERFORM pg_advisory_xact_lock(hashtext('pinpoint.organization_account'));
+  END IF;
+
+  INSERT INTO public.user_profiles (
+    id, email, first_name, last_name, avatar_url, role, is_organization_account
+  )
   VALUES (
     NEW.id,
     lower(NEW.email),
     v_first_name,
     v_last_name,
     NEW.raw_user_meta_data->>'avatar_url',
-    COALESCE(v_role, 'guest') -- Use invited role if exists, else default to guest
+    COALESCE(v_role, 'guest'), -- Use invited role if exists, else default to guest
+    -- An invited Organization account stays it after signup (users-list §4.6).
+    COALESCE(v_is_organization_account, false)
+      AND NOT EXISTS (
+        SELECT 1 FROM public.user_profiles up WHERE up.is_organization_account
+      )
   );
 
   -- Create default notification preferences
