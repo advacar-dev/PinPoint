@@ -1,147 +1,56 @@
-import { redirect } from "next/navigation";
-import { getViewer } from "~/lib/auth/viewer";
 import type React from "react";
+import { type Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Forbidden } from "~/components/errors/Forbidden";
 import { PageContainer } from "~/components/layout/PageContainer";
-import { PageHeader } from "~/components/layout/PageHeader";
+import { UserView } from "~/components/users/view/UserView";
+import { getViewer } from "~/lib/auth/viewer";
+import { toListSearchParams } from "~/lib/list-view/url-state";
 import { checkPermission, getAccessLevel } from "~/lib/permissions/helpers";
 import { getLoginUrl } from "~/lib/url";
-import { InviteUserButton } from "./invite-user-button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "~/components/ui/table";
-import { getUnifiedUsers } from "~/lib/users/queries";
-import { UserRoleSelect } from "./user-role-select";
-import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
-import { Badge } from "~/components/ui/badge";
-import { ResendInviteButton } from "./resend-invite-button";
-import { RemoveInvitedUserButton } from "./remove-invited-user-button";
-import type { UnifiedUser } from "~/lib/types";
-import { formatDate } from "~/lib/dates";
-import { PersonHoverCard } from "~/components/people/PersonHoverCard";
+import { loadUserView } from "~/lib/users/view/queries";
+import { loadUserViewSavedViews } from "~/lib/users/view/saved-views";
 
-function UserRow({
-  user,
-  currentUserId,
-}: {
-  user: UnifiedUser;
-  currentUserId: string;
-}): React.JSX.Element {
-  return (
-    <TableRow key={`${user.status}-${user.id}`}>
-      <TableCell className="w-[300px]">
-        <div className="flex items-center gap-3">
-          <Avatar className="h-8 w-8 shrink-0">
-            <AvatarImage src={user.avatarUrl ?? undefined} alt={user.name} />
-            <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
-          </Avatar>
-          <PersonHoverCard
-            userId={user.status === "active" ? user.id : null}
-            displayName={user.name}
-            className="truncate font-medium"
-          />
-        </div>
-      </TableCell>
-      <TableCell
-        className="max-w-[200px] truncate"
-        title={user.email ?? undefined}
-      >
-        {user.email}
-      </TableCell>
-      <TableCell className="w-[150px]">
-        {user.status === "active" ? (
-          <Badge
-            variant="outline"
-            className="border-success/40 bg-success/15 text-success"
-          >
-            Active
-          </Badge>
-        ) : (
-          <div className="flex flex-col gap-1">
-            <Badge
-              variant="outline"
-              className="border-warning/40 bg-warning/15 text-warning"
-            >
-              Invited
-            </Badge>
-            {user.inviteSentAt && (
-              <span className="truncate text-[10px] text-muted-foreground">
-                Sent {formatDate(user.inviteSentAt)}
-              </span>
-            )}
-          </div>
-        )}
-      </TableCell>
-      <TableCell>
-        <UserRoleSelect
-          userId={user.id}
-          userName={user.name}
-          currentRole={user.role}
-          currentUserId={currentUserId}
-          userType={user.status}
-        />
-      </TableCell>
-      <TableCell className="text-right">
-        {user.status === "invited" && (
-          <div className="flex justify-end gap-2">
-            <ResendInviteButton userId={user.id} userName={user.name} />
-            <RemoveInvitedUserButton userId={user.id} userName={user.name} />
-          </div>
-        )}
-      </TableCell>
-    </TableRow>
-  );
+export const metadata: Metadata = {
+  title: "Users | PinPoint",
+};
+
+interface UsersPageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default async function AdminUsersPage(): Promise<React.JSX.Element> {
+/**
+ * The admin Users page, User View's only Surface (users-list §2.1): every
+ * person, Active and Invited, as a Table.
+ */
+export default async function AdminUsersPage({
+  searchParams,
+}: UsersPageProps): Promise<React.JSX.Element> {
   const { userId, role } = await getViewer();
 
   // Next.js executes layout.tsx and page.tsx in parallel, so returning
-  // <Forbidden /> in AdminLayout does not prevent this page from running
-  // getUnifiedUsers({ includeEmails: true }) and leaking user emails in the
-  // RSC Flight payload (PP-gun8n, CORE-SEC-001, CORE-SEC-007).
+  // <Forbidden /> in AdminLayout does not stop this page from loading
+  // emails into the RSC payload; the page checks for itself (PP-gun8n,
+  // CORE-SEC-001, CORE-SEC-007).
   if (!userId) {
     redirect(getLoginUrl("/admin/users"));
   }
-
   if (!checkPermission("admin.access", getAccessLevel(role))) {
     return <Forbidden role={role} />;
   }
 
-  // Fetch all users (active and invited)
-  const users = await getUnifiedUsers({ includeEmails: true });
+  const viewSearchParams = toListSearchParams(await searchParams);
+  const { savedViews, redirectTo } =
+    await loadUserViewSavedViews(viewSearchParams);
+  if (redirectTo) redirect(redirectTo);
+  const result = await loadUserView({
+    searchParams: viewSearchParams,
+    viewerId: userId,
+  });
 
   return (
-    <PageContainer size="standard">
-      <PageHeader title="User Management" pageActions={<InviteUserButton />} />
-
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>User</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.map((user) => (
-              <UserRow
-                key={`${user.status}-${user.id}`}
-                user={user}
-                currentUserId={userId}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+    <PageContainer size="wide" className="max-md:pt-3">
+      <UserView result={result} savedViews={savedViews} />
     </PageContainer>
   );
 }

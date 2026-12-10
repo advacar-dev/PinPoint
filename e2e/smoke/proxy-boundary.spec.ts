@@ -108,7 +108,7 @@ test.describe("Admin RSC boundary (member)", () => {
     // Next.js runs layout.tsx and page.tsx in parallel; verify the page-level
     // permission guard prevents user emails or table markup from leaking into
     // either SSR HTML or the serialized RSC Flight payload (PP-gun8n).
-    expect(html).not.toContain("User Management");
+    expect(html).not.toContain("Users list");
     expect(html).not.toContain(TEST_USERS.admin.email);
     expect(html).not.toContain(TEST_USERS.technician.email);
     expect(html).not.toContain("invited.guest@example.com");

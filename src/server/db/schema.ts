@@ -143,6 +143,16 @@ export const userProfiles = pgTable(
      * print-defaults parser, never as trusted shape.
      */
     printStickerDefaults: jsonb("print_sticker_defaults"),
+    /**
+     * The Organization account: the account that stands for the organization
+     * running PinPoint (users-list §1). Machines it owns print "Part of the
+     * {name} collection" on coin door stickers (coin-door-stickers §2.7).
+     * At most one per table (partial unique index below); the service keeps
+     * it to one across user_profiles and invited_users.
+     */
+    isOrganizationAccount: boolean("is_organization_account")
+      .notNull()
+      .default(false),
     termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -151,7 +161,12 @@ export const userProfiles = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (_t) => ({
+  (t) => ({
+    organizationAccountUnique: uniqueIndex(
+      "idx_user_profiles_one_organization_account"
+    )
+      .on(t.isOrganizationAccount)
+      .where(sql`is_organization_account`),
     roleCheck: check(
       "user_profiles_role_check",
       sql`role IN ('guest', 'member', 'technician', 'admin')`
@@ -197,8 +212,20 @@ export const invitedUsers = pgTable(
       .notNull()
       .defaultNow(),
     inviteSentAt: timestamp("invite_sent_at", { withTimezone: true }),
+    /**
+     * An invited Organization account (users-list §4.6); handle_new_user
+     * carries it onto user_profiles at signup. See userProfiles.
+     */
+    isOrganizationAccount: boolean("is_organization_account")
+      .notNull()
+      .default(false),
   },
-  (_t) => ({
+  (t) => ({
+    organizationAccountUnique: uniqueIndex(
+      "idx_invited_users_one_organization_account"
+    )
+      .on(t.isOrganizationAccount)
+      .where(sql`is_organization_account`),
     roleCheck: check(
       "invited_users_role_check",
       sql`role IN ('guest', 'member', 'technician', 'admin')`
