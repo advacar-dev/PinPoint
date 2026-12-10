@@ -14,8 +14,8 @@
 - **Open statuses** — every status in the New and In Progress groups. **Closed statuses** — every status in the Closed group.
 - **Machine Presence filter** — a filter on the presence of each issue's machine, so issues on machines that are not On the Floor can be shown or hidden deliberately.
 - **Print options** — the page where a person chooses what a printed issue list holds and how it is ordered, previews it, and prints it.
-- **Print filters** — filters a person adds on Print options. They narrow the list being printed and change nothing on the list itself.
-- **Print defaults** — a signed-in person's saved print filters, ordering, and Include choices, which Print options opens with on every Issue View.
+- **Print filters** — the filters on Print options that choose which issues print. They open as the list's own and change nothing on the list itself.
+- **Print defaults** — a signed-in person's saved ordering and Include choices, which Print options opens with on every Issue View.
 
 ---
 
@@ -100,8 +100,8 @@
 
 - **9.1** Print issues opens Print options for every issue matching the current View Configuration across all pages, within the Surface's scope. It is offered to everyone, signed in or not.
 - **9.2** Print options is a page of its own. Cancel returns to the list as it was.
-- **9.3** Print options shows the list's own filters, read-only, and says they are changed on the list.
-- **9.4** A person can add any Primary or Secondary Filter (4.2, 4.3) as a print filter, including one the list already sets, which then offers only values within the list's choice. Print filters only narrow the list.
+- **9.3** Print options opens with the list's own search and filters as its print filters.
+- **9.4** A person can add any Primary or Secondary Filter (4.2, 4.3) as a print filter.
 - **9.5** A print filter can be changed in place, with the same control the list uses for that filter, or removed.
 - **9.6** Print options offers, in order, Group by, Sort by, Direction, and Split pages by.
 - **9.7** Group by and Split pages by offer None, Machine, Status, Severity, Priority, Created, Updated, Assignee, Frequency, Reporter, Machine owner, Machine presence, and Machine tag. Sort by offers the same fields without None, plus Issue ID.
@@ -113,7 +113,7 @@
 - **9.13** Split pages by starts each of its values on a new page. When Group by and Split pages by name the same field, the issues are not grouped.
 - **9.14** Include offers the issue description and a notes line. The description prints in full up to three lines, ending in "…" when longer.
 - **9.15** Print options opens with Group by Machine, Sort by Created newest first, Split pages by None, the description off, and the notes line on, unless the person has print defaults.
-- **9.16** A signed-in person can save the print filters, the four ordering choices, and the Include choices as their print defaults. The list's own filters are never saved.
+- **9.16** A signed-in person can save the four ordering choices and the Include choices as their print defaults. Print filters are never saved.
 - **9.17** The save action reads as saved while the current choices match the person's print defaults. For a person who is not signed in it is unavailable, and says that signing in enables it.
 - **9.18** Print options shows how many issues and pages will print. When no issue matches, it says so and Print is unavailable.
 - **9.19** Print options previews the sheets one page at a time. On phones the preview opens from a Preview action.
@@ -122,7 +122,7 @@
 ### Sheets
 
 - **9.21** Sheets are US Letter and black and white: black text and black lines only, with no color and no text smaller than 9 points. The one exception is the notes line's label, which prints grey so pencil writes over it.
-- **9.22** The list's first sheet starts with a header: the list's name, the issue count, and a line naming the active filters. The list's name is "Issues" on `/issues`, and the Collection's or Tag's name, labeled Collection or Tag, on an Issues tab. A filter that both the list and a print filter set is named once, with the print filter's value.
+- **9.22** The list's first sheet starts with a header: the list's name, the issue count, and a line naming the print filters. The list's name is "Issues" on `/issues`, and the Collection's or Tag's name, labeled Collection or Tag, on an Issues tab.
 - **9.23** With Split pages by set, each value's first sheet starts with the header, titled with the value and that value's issue count, under the list's name.
 - **9.24** Each issue prints on two lines beside a tick box: the issue ID and title, then the machine, severity, status, priority, and a date.
 - **9.25** The machine is left off an issue's lines when the sheet is grouped or split by machine.
@@ -132,7 +132,7 @@
 - **9.29** With both the description and the notes line included, the description prints under the issue's two lines and the notes line beside them. With only one included, it takes the column beside the two lines. With neither, the two lines use the full width.
 - **9.30** A group heading names the group and its issue count, and repeats at the top of every sheet the group continues onto.
 - **9.31** Every sheet ends with a footer: when it was printed and the page number.
-- **9.32** Print options offers a reset that returns every print choice to the person's print defaults, or to the defaults in 9.15 for a person without any. It is unavailable while the choices already match.
+- **9.32** Print options offers a reset that returns the ordering and Include choices to the person's print defaults, or to the defaults in 9.15 for a person without any. It is unavailable while they already match.
 - **9.33** On desktop, Print, the save action, and the reset stay in view while the options scroll.
 
 ---
@@ -141,7 +141,7 @@
 
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
-| 9.4 | A Created or Updated print filter's date picker allows dates outside the list's own range; the printed issues are still limited to the list's range. | PP-x88nr |
+| 9.3, 9.4, 9.16, 9.22, 9.32 | Print options shows the list's filters read-only and adds print filters that only narrow them; print defaults save and reset print filters; the header names a filter set by both once. | PP-zfr7z.1 |
 
 ---
 
@@ -149,6 +149,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-10 | Print options opens with the list's search and filters as editable print filters; print defaults and the reset cover only ordering and Include (9.3, 9.4, 9.16, 9.22, 9.32). |
 | 2026-12-06 | Export is offered to everyone, signed in or not (5.4). |
 | 2026-12-06 | §9 Printing: Print options and printed sheets for any issue list (9.1–9.32). |
 | 2026-11-23 | §5 and 5.5: View options is renamed Display (list-views 5.5, 5.6). |

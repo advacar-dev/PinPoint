@@ -75,7 +75,7 @@ test.describe("Bottom Tab Bar (mobile admin)", () => {
     await moreSheet.getByTestId("more-sheet-admin").click();
     await expect(page).toHaveURL(/\/admin\/users$/);
     await expect(
-      page.getByRole("heading", { name: "User Management" })
+      page.getByRole("heading", { name: "Users", exact: true })
     ).toBeVisible();
   });
 });

@@ -99,6 +99,44 @@ describe("ItemActionsMenu", () => {
     ).not.toHaveAttribute("aria-current");
   });
 
+  it("heads the menu with the record's title and checks the choice in effect (list-views §6.6)", async () => {
+    const choose = vi.fn();
+    render(
+      <ItemActionsMenu
+        label="Sam Lee actions"
+        title="Sam Lee"
+        sections={[
+          {
+            label: "Role",
+            entries: [
+              {
+                key: "admin",
+                label: "Admin",
+                checked: false,
+                onSelect: choose,
+              },
+              {
+                key: "member",
+                label: "Member",
+                checked: true,
+                onSelect: vi.fn(),
+              },
+            ],
+          },
+        ]}
+      />
+    );
+    const menu = await open("Sam Lee actions");
+    expect(menu.firstElementChild).toHaveTextContent("Sam Lee");
+    expect(
+      within(menu).getByRole("menuitemradio", { name: "Member" })
+    ).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(
+      within(menu).getByRole("menuitemradio", { name: "Admin" })
+    );
+    expect(choose).toHaveBeenCalledOnce();
+  });
+
   it("disables an entry with its reason without running it", async () => {
     const onSelect = vi.fn();
     render(
