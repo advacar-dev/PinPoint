@@ -33,10 +33,10 @@ const globalForDb = globalThis as unknown as {
 //
 // `max` and `idle_timeout` bound what one serverless instance holds on the
 // pooler. postgres-js's defaults (10 connections, never closed when idle) let a
-// burst of ~20 Vercel instances hold 166 connections indefinitely; Supavisor
-// allows 200 clients, so every later signed-in page failed with EMAXCONN until
-// a redeploy recycled the instances (incident 2026-12-10). Idle connections
-// now close after 20 s, so a burst frees its slots within seconds.
+// burst of ~20 Vercel instances hold 166 connections until Vercel retired the
+// instances; Supavisor allows 200 clients, so signed-in pages failed with
+// EMAXCONN for about five minutes (incident 2026-12-10). Idle connections now
+// close after 20 s, so a burst frees its slots within seconds.
 const conn =
   globalForDb.conn ??
   postgres(databaseUrl, {
