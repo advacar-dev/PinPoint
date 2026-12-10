@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
+import { ListSearchField } from "~/components/list-view/ListSearchField";
 import type { ListFilterModel } from "~/components/list-view/types";
 import { PrintFilterEntry } from "~/components/print/PrintFilterEntry";
 import {
@@ -12,7 +13,6 @@ import {
 import {
   PRINT_GROUP_FIELDS,
   PRINT_SORT_FIELDS,
-  type PrintFilterKey,
   type PrintGroupField,
   type PrintSettings,
   type PrintSortField,
@@ -22,7 +22,6 @@ import {
   fieldLabel,
   type PrintTagType,
 } from "~/lib/issues/print/sheets";
-import type { FilterPart } from "./print-filters";
 
 const SELECT_CLASS =
   "h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-base text-foreground md:h-9 md:text-sm";
@@ -37,18 +36,19 @@ const ORDER_LABEL_CLASS =
 export interface PrintOptionsPanelProps {
   settings: PrintSettings;
   onSettingsChange: (patch: Partial<PrintSettings>) => void;
-  listParts: readonly FilterPart[];
-  added: readonly ListFilterModel[];
+  /** The print filters' search, or null once removed (issues-list 9.5). */
+  search: string | null;
+  onSearch: (query: string) => void;
+  onRemoveSearch: () => void;
+  /** The print filters showing as entries, in the list's order. */
+  filters: readonly ListFilterModel[];
+  /** Primary and Secondary Filters not yet showing (9.4). */
   addable: readonly ListFilterModel[];
-  onAddFilter: (key: PrintFilterKey) => void;
-  onRemoveFilter: (key: PrintFilterKey) => void;
+  onAddFilter: (id: string) => void;
+  onRemoveFilter: (filter: ListFilterModel) => void;
   tagTypes: readonly PrintTagType[];
   /** Phones open a print filter in a bottom sheet with 44px rows. */
   phone: boolean;
-}
-
-function isFilterKey(id: string): id is PrintFilterKey {
-  return id !== "q";
 }
 
 function TagTypeSelect({
@@ -96,13 +96,16 @@ function parseSortField(value: string): PrintSortField | null {
 
 /**
  * Print options' controls (issues-list 9.3–9.17), in order of how often
- * they are used: filters, Order, Include, then saving them as defaults.
+ * they are used: print filters, Order, Include, then saving them as
+ * defaults.
  */
 export function PrintOptionsPanel({
   settings,
   onSettingsChange,
-  listParts,
-  added,
+  search,
+  onSearch,
+  onRemoveSearch,
+  filters,
   addable,
   onAddFilter,
   onRemoveFilter,
@@ -127,42 +130,29 @@ export function PrintOptionsPanel({
     <div className="flex flex-col gap-6">
       <fieldset className="flex min-w-0 flex-col">
         <legend className={LEGEND_CLASS}>Filters</legend>
-        <h3 id={`${id}-list`} className="mt-1 text-sm font-semibold">
-          From the list
-        </h3>
-        <p className="mt-0 text-xs text-muted-foreground">
-          Edit these on the list.
-        </p>
-        {listParts.length > 0 ? (
-          <ul
-            aria-labelledby={`${id}-list`}
-            className="mt-2 flex flex-col gap-1.5"
-          >
-            {listParts.map((part) => (
-              <li
-                key={part.id}
-                className="flex min-h-9 items-center rounded-md bg-muted px-2.5 text-sm"
-              >
-                <span>
-                  <span className="text-muted-foreground">{part.name}:</span>{" "}
-                  {part.value}
-                </span>
+        {search !== null || filters.length > 0 ? (
+          <ul aria-label="Print filters" className="mt-1 flex flex-col gap-1.5">
+            {search === null ? null : (
+              <li className="flex items-center gap-1 rounded-md border border-border bg-background p-1 text-sm">
+                <div className="min-w-0 flex-1">
+                  <ListSearchField
+                    id={`${id}-search`}
+                    label="Search issues"
+                    value={search}
+                    onSearch={onSearch}
+                  />
+                </div>
+                <button
+                  type="button"
+                  aria-label="Remove search"
+                  onClick={onRemoveSearch}
+                  className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:size-9"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
               </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-sm text-muted-foreground">None</p>
-        )}
-
-        <h3 id={`${id}-added`} className="mt-4 text-sm font-semibold">
-          Added for printing
-        </h3>
-        {added.length > 0 ? (
-          <ul
-            aria-labelledby={`${id}-added`}
-            className="mt-2 flex flex-col gap-1.5"
-          >
-            {added.map((filter) => (
+            )}
+            {filters.map((filter) => (
               <PrintFilterEntry
                 key={filter.id}
                 filter={filter}
@@ -170,14 +160,12 @@ export function PrintOptionsPanel({
                 description="Choose which issues print."
                 open={openFilter === filter.id}
                 onOpenChange={(open) => setOpenFilter(open ? filter.id : null)}
-                onRemove={() => {
-                  if (isFilterKey(filter.id)) onRemoveFilter(filter.id);
-                }}
+                onRemove={() => onRemoveFilter(filter)}
               />
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-muted-foreground">None</p>
+          <p className="mt-1 text-sm text-muted-foreground">None</p>
         )}
         {addable.length > 0 ? (
           <Popover open={addOpen} onOpenChange={setAddOpen}>
@@ -207,7 +195,6 @@ export function PrintOptionsPanel({
                     <button
                       type="button"
                       onClick={() => {
-                        if (!isFilterKey(filter.id)) return;
                         picked.current = true;
                         setAddOpen(false);
                         onAddFilter(filter.id);

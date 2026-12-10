@@ -5,6 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, Printer } from "lucide-react";
 import {
+  resetFilter,
+  type ListFilterModel,
+} from "~/components/list-view/types";
+import {
   PrintDefaultsControls,
   useSaveDefaults,
 } from "~/components/print/PrintDefaultsControls";
@@ -15,13 +19,11 @@ import { Button } from "~/components/ui/button";
 import { savePrintIssueDefaultsAction } from "~/app/(print)/issues/print/actions";
 import { formatDateTime } from "~/lib/dates";
 import type { IssuePrintData } from "~/lib/issues/print/load";
+import { issuePrintQuery, printFiltersQuery } from "~/lib/issues/print/query";
 import {
   canonical,
   PRINT_DEFAULTS,
-  PRINT_SETTINGS_PARAM,
   samePrintSettings,
-  type PrintFilterKey,
-  type PrintFilters,
   type PrintSettings,
 } from "~/lib/issues/print/settings";
 import {
@@ -29,6 +31,7 @@ import {
   type PreviewPage,
   type PrintSplit,
 } from "~/lib/issues/print/sheets";
+import type { IssueViewState } from "~/lib/types";
 import { cn } from "~/lib/utils";
 import {
   PageFooterStyle,
@@ -37,10 +40,9 @@ import {
   type SheetFooterText,
 } from "./IssueSheet";
 import {
-  emptyPrintFilter,
-  listFilterParts,
   printFilterModels,
-  sheetFilterParts,
+  printFilterParts,
+  setFilterIds,
   type FilterPart,
 } from "./print-filters";
 import { PrintOptionsPanel } from "./PrintOptionsPanel";
@@ -197,6 +199,23 @@ export function IssuePrintOptions({
 }): React.JSX.Element {
   const pathname = usePathname();
   const [settings, setSettings] = React.useState<PrintSettings>(data.settings);
+  const [filters, setFilters] = React.useState<IssueViewState>(data.filters);
+  const [filtersQuery, setFiltersQuery] = React.useState(data.filtersQuery);
+  // The print filters showing as entries: the list's own when the page
+  // opens (9.3), then those added, even at Any (9.4).
+  const [shownFilters, setShownFilters] = React.useState(() =>
+    setFilterIds(
+      printFilterModels({
+        filters: data.filters,
+        options: data.options,
+        signedIn: data.signedIn,
+        onChange: () => undefined,
+      })
+    )
+  );
+  const [searchShown, setSearchShown] = React.useState(
+    data.filters.q.length > 0
+  );
   const { saved, saveState, saveError, save, clearError } = useSaveDefaults(
     data.saved,
     (next: PrintSettings) => savePrintIssueDefaultsAction(canonical(next)),
@@ -206,7 +225,7 @@ export function IssuePrintOptions({
   const [phoneView, setPhoneView] = React.useState<"options" | "preview">(
     "options"
   );
-  // A print-filter change reloads the issues; until it lands, the preview
+  // A print filter change reloads the issues; until it lands, the preview
   // and the count are stale and Print waits (issues-list 9.18).
   const { pending, writeAddress } = usePrintAddress();
   const [deskRef, deskSize] = useContentSize();
@@ -215,25 +234,38 @@ export function IssuePrintOptions({
   const now = React.useMemo(() => new Date(data.now), [data.now]);
   const listHref = `${data.list.path}${data.listQuery ? `?${data.listQuery}` : ""}`;
 
-  const update = (next: PrintSettings): void => {
-    // Only a change to which issues print reloads them: a filter added at
-    // Any, or set back to it from Any, narrows nothing (9.4).
-    const refetch = !samePrintSettings(
-      { ...settings, filters: next.filters },
-      settings
-    );
-    setSettings(next);
+  const write = (
+    nextSettings: PrintSettings,
+    nextFilters: string | null,
+    reload: boolean
+  ): void => {
     setPage(0);
     clearError();
-    const query = new URLSearchParams(data.listQuery);
-    query.set(PRINT_SETTINGS_PARAM, JSON.stringify(canonical(next)));
-    writeAddress(`${pathname}?${query.toString()}`, refetch);
+    const query = issuePrintQuery({
+      listQuery: data.listQuery,
+      filtersQuery: nextFilters,
+      settings: nextSettings,
+    });
+    writeAddress(`${pathname}?${query}`, reload);
   };
 
+  // Ordering and Include only rearrange the issues already loaded.
+  const update = (next: PrintSettings): void => {
+    setSettings(next);
+    write(next, filtersQuery, false);
+  };
   const changeSettings = (patch: Partial<PrintSettings>): void =>
     update({ ...settings, ...patch });
-  const changeFilters = (filters: PrintFilters): void =>
-    update({ ...settings, filters });
+
+  // A print filter change reloads the issues (9.5), unless it prints the
+  // same, as a filter set back to the value it had does.
+  const changeFilters = (next: IssueViewState): void => {
+    setFilters(next);
+    const query = printFiltersQuery(next);
+    if (query === printFiltersQuery(filters)) return;
+    setFiltersQuery(query);
+    write(settings, query, true);
+  };
 
   // On phones Preview is a step of its own, so Back returns to the options
   // rather than leaving the page (9.19). Its history entry is added once a
@@ -258,17 +290,18 @@ export function IssuePrintOptions({
     else setPhoneView("options");
   };
 
-  const listParts = React.useMemo(
-    () => listFilterParts(data.listState, data.options, data.signedIn),
-    [data.listState, data.options, data.signedIn]
-  );
-  const { added, addable, parts } = printFilterModels({
-    filters: settings.filters,
+  const filterModels = printFilterModels({
+    filters,
     options: data.options,
     signedIn: data.signedIn,
-    listState: data.listState,
-    onChange: (patch) => changeFilters({ ...settings.filters, ...patch }),
+    onChange: (patch) => changeFilters({ ...filters, ...patch }),
   });
+  const shownModels = filterModels.filter((filter) =>
+    shownFilters.includes(filter.id)
+  );
+  const addableModels = filterModels.filter(
+    (filter) => !shownFilters.includes(filter.id)
+  );
 
   const splits = React.useMemo(
     () => buildPrintSplits(data.issues, settings, data.tagTypes, now),
@@ -279,7 +312,7 @@ export function IssuePrintOptions({
     settings,
     kicker: (split) => (split.title === null ? data.list.kind : data.list.name),
     title: (split) => split.title ?? data.list.name,
-    filters: sheetFilterParts(listParts, parts),
+    filters: printFilterParts(filters.q, filterModels),
     idWidth: Math.max(4, ...data.issues.map((issue) => issue.id.length)),
     now,
   };
@@ -295,7 +328,8 @@ export function IssuePrintOptions({
   };
 
   const isSaved = saved !== null && samePrintSettings(settings, saved);
-  // Reset returns to the person's print defaults, or PinPoint's (9.32).
+  // Reset returns the ordering and Include choices to the person's print
+  // defaults, or PinPoint's, and leaves the print filters alone (9.32).
   const resetTarget = saved ?? PRINT_DEFAULTS;
   const isReset = samePrintSettings(settings, resetTarget);
   const reset = (): void => update(resetTarget);
@@ -308,15 +342,26 @@ export function IssuePrintOptions({
     <PrintOptionsPanel
       settings={settings}
       onSettingsChange={changeSettings}
-      listParts={listParts}
-      added={added}
-      addable={addable}
-      onAddFilter={(key: PrintFilterKey) =>
-        changeFilters({ ...settings.filters, ...emptyPrintFilter(key) })
+      search={searchShown ? filters.q : null}
+      onSearch={(q) => changeFilters({ ...filters, q })}
+      onRemoveSearch={() => {
+        setSearchShown(false);
+        if (filters.q.length > 0) changeFilters({ ...filters, q: "" });
+      }}
+      filters={shownModels}
+      addable={addableModels}
+      onAddFilter={(id) =>
+        setShownFilters((previous) =>
+          filterModels
+            .map((filter) => filter.id)
+            .filter((key) => key === id || previous.includes(key))
+        )
       }
-      onRemoveFilter={(key: PrintFilterKey) => {
-        const { [key]: _removed, ...rest } = settings.filters;
-        changeFilters(rest);
+      onRemoveFilter={(filter: ListFilterModel) => {
+        setShownFilters((previous) =>
+          previous.filter((id) => id !== filter.id)
+        );
+        resetFilter(filter);
       }}
       tagTypes={data.tagTypes}
       phone={phone}
