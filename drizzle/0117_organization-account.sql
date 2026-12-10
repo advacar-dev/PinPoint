@@ -61,6 +61,12 @@ BEGIN
     WHERE iu.id = v_invited_user_id;
   END IF;
 
+  -- Same lock as guard_one_organization_account, taken before the NOT EXISTS
+  -- below, so a concurrent mark cannot slip in between check and insert.
+  IF v_is_organization_account THEN
+    PERFORM pg_advisory_xact_lock(hashtext('pinpoint.organization_account'));
+  END IF;
+
   INSERT INTO public.user_profiles (
     id, email, first_name, last_name, avatar_url, role, is_organization_account
   )
@@ -199,6 +205,9 @@ REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated
 CREATE OR REPLACE FUNCTION public.guard_one_organization_account()
 RETURNS trigger
 LANGUAGE plpgsql
+-- DEFINER so the cross-table EXISTS sees the other table whatever RLS the
+-- writer is under.
+SECURITY DEFINER
 SET search_path TO 'public'
 AS $function$
 BEGIN
@@ -212,14 +221,17 @@ BEGIN
     IF EXISTS (
       SELECT 1 FROM public.invited_users iu
       WHERE iu.is_organization_account
-        AND lower(iu.email) <> lower(NEW.email)
+        AND lower(iu.email) IS DISTINCT FROM lower(NEW.email)
     ) THEN
       RAISE EXCEPTION 'another account is already the Organization account'
         USING ERRCODE = 'unique_violation';
     END IF;
   ELSE
+    -- Likewise, a profile with this invite's email is the same person.
     IF EXISTS (
-      SELECT 1 FROM public.user_profiles up WHERE up.is_organization_account
+      SELECT 1 FROM public.user_profiles up
+      WHERE up.is_organization_account
+        AND lower(up.email) IS DISTINCT FROM lower(NEW.email)
     ) THEN
       RAISE EXCEPTION 'another account is already the Organization account'
         USING ERRCODE = 'unique_violation';
@@ -236,3 +248,5 @@ CREATE TRIGGER guard_one_organization_account
 CREATE TRIGGER guard_one_organization_account
   BEFORE INSERT OR UPDATE OF is_organization_account ON "invited_users"
   FOR EACH ROW EXECUTE FUNCTION public.guard_one_organization_account();
+--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.guard_one_organization_account() FROM PUBLIC, anon, authenticated;
