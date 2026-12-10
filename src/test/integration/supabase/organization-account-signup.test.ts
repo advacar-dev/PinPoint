@@ -31,6 +31,7 @@ const sql = postgres(databaseUrl);
 const stamp = process.hrtime.bigint().toString();
 const email = `org-${stamp}@example.com`;
 const otherEmail = `org-other-${stamp}@example.com`;
+const thirdEmail = `org-third-${stamp}@example.com`;
 
 let invitedId: string | undefined;
 let newUserId: string | undefined;
@@ -40,7 +41,7 @@ beforeAll(() => {
 });
 
 afterAll(async () => {
-  await sql`DELETE FROM invited_users WHERE email IN (${email}, ${otherEmail})`;
+  await sql`DELETE FROM invited_users WHERE email IN (${email}, ${otherEmail}, ${thirdEmail})`;
   if (newUserId) await admin.auth.admin.deleteUser(newUserId);
   await sql.end();
 });
@@ -100,5 +101,23 @@ describe("Organization account (PP-t64an)", () => {
     } finally {
       if (id) await admin.auth.admin.deleteUser(id);
     }
+  });
+
+  it("allows only one Organization account across both tables", async () => {
+    // The signed-up account from the test above holds the mark.
+    await expect(sql`
+      INSERT INTO invited_users (email, first_name, last_name, role, is_organization_account)
+      VALUES (${thirdEmail}, 'Third', 'Org', 'member', true)
+    `).rejects.toThrow(/already the Organization account/);
+
+    // Move the mark to an invite; now no other profile may take it.
+    await sql`UPDATE user_profiles SET is_organization_account = false WHERE id = ${newUserId ?? ""}`;
+    await sql`
+      INSERT INTO invited_users (email, first_name, last_name, role, is_organization_account)
+      VALUES (${thirdEmail}, 'Third', 'Org', 'member', true)
+    `;
+    await expect(sql`
+      UPDATE user_profiles SET is_organization_account = true WHERE id = ${newUserId ?? ""}
+    `).rejects.toThrow(/already the Organization account/);
   });
 });

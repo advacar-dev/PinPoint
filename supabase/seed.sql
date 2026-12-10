@@ -67,6 +67,9 @@ BEGIN
     COALESCE(v_role, 'guest'), -- Use invited role if exists, else default to guest
     -- An invited Organization account stays it after signup (users-list §4.6).
     COALESCE(v_is_organization_account, false)
+      AND NOT EXISTS (
+        SELECT 1 FROM public.user_profiles up WHERE up.is_organization_account
+      )
   );
 
   -- Create default notification preferences
