@@ -26,10 +26,9 @@ Highlight: any with failing CI or stale > 7 days
 ## 🐛 New GitHub Issues (last 5 days)
 [List: #NNN Title (created X days ago) — [in beads / NOT TRACKED]]
 
-## 🌙 Overnight
-Reported:     [each `nightly-report` bead: ID, what it did, PR # if it opened one — or "queue empty"]
-Needs you:    [count of open `human` beads, and the newest few — note which the nightly filed vs. which a session did]
-[An empty queue is not a failed run. Don't infer one; claude.ai's run history is the only place that says.]
+## 🗂️ Triage queue
+Needs you:    [count of open `human` beads, and the newest few — note which the triage routine filed vs. which a session did]
+Failed runs:  [each open `nightly-report` bead: ID and where the run stopped — or "none"]
 
 ## 📦 Beads State
 Ready to pick up: [top 5 from `bd ready`]
