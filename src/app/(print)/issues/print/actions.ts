@@ -42,8 +42,8 @@ const savePrintIssueDefaultsProtected = createProtectedAction({
 });
 
 /**
- * Saves Print options' settings as the person's print defaults (issues-list
- * 9.16): print filters, Order, and Include, never the list's own filters.
+ * Saves Print options' ordering and Include choices as the person's print
+ * defaults (issues-list 9.16). Print filters are never saved.
  */
 export async function savePrintIssueDefaultsAction(
   settings: PrintSettings
