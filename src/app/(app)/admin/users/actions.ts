@@ -10,13 +10,14 @@ import {
   issues,
   timelineEventPeople,
 } from "~/server/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, TransactionRollbackError } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { sendInviteEmail } from "~/lib/email/invite";
 import { requireSiteUrl } from "~/lib/url";
 import {
   invitedUserIdSchema,
   inviteUserSchema,
+  organizationAccountSchema,
   updateUserRoleSchema,
 } from "./schema";
 import { log } from "~/lib/logger";
@@ -502,4 +503,76 @@ export async function resendInvite(
   userId: string
 ): Promise<ResendInviteResult> {
   return await resendInviteProtected({ userId });
+}
+
+export type SetOrganizationAccountResult = ProtectedActionResult<
+  { userId: string; isOrganizationAccount: boolean },
+  "NOT_FOUND"
+>;
+
+/**
+ * Mark or unmark the Organization account (users-list §4.6). Marking moves
+ * the mark: every other account, Active or Invited, is unmarked in the same
+ * transaction, so there is at most one (users-list §1). The partial unique
+ * index on each table backs this up within that table.
+ */
+const setOrganizationAccountProtected = createProtectedAction({
+  actionName: "setOrganizationAccount",
+  schema: organizationAccountSchema,
+  permission: "admin.users.roles",
+  forbiddenMessage: "Only admins can change the Organization account.",
+  serverErrorMessage:
+    "An unexpected error occurred while changing the Organization account.",
+  handler: async ({ userId, userType, isOrganizationAccount }) => {
+    const table = userType === "active" ? userProfiles : invitedUsers;
+    const found = await db
+      .transaction(async (tx) => {
+        if (isOrganizationAccount) {
+          // Unmark first: the partial unique index rejects a second mark.
+          await tx
+            .update(userProfiles)
+            .set({ isOrganizationAccount: false })
+            .where(eq(userProfiles.isOrganizationAccount, true));
+          await tx
+            .update(invitedUsers)
+            .set({ isOrganizationAccount: false })
+            .where(eq(invitedUsers.isOrganizationAccount, true));
+        }
+        const updated = await tx
+          .update(table)
+          .set({ isOrganizationAccount })
+          .where(eq(table.id, userId))
+          .returning({ id: table.id });
+        if (updated.length === 0) {
+          // Leave the previous mark where it was.
+          tx.rollback();
+        }
+        return updated.length > 0;
+      })
+      .catch((error: unknown) => {
+        if (error instanceof TransactionRollbackError) return false;
+        throw error;
+      });
+
+    if (!found) {
+      return err("NOT_FOUND", "User not found.");
+    }
+
+    revalidatePath("/admin/users");
+    // Sticker owner lines name the Organization account (coin-door-stickers §2.7).
+    revalidatePath("/m/stickers/print");
+    return ok({ userId, isOrganizationAccount });
+  },
+});
+
+export async function setOrganizationAccount(
+  userId: string,
+  userType: "active" | "invited",
+  isOrganizationAccount: boolean
+): Promise<SetOrganizationAccountResult> {
+  return await setOrganizationAccountProtected({
+    userId,
+    userType,
+    isOrganizationAccount,
+  });
 }

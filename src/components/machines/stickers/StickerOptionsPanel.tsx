@@ -58,6 +58,8 @@ export interface StickerOptionsPanelProps {
   ) => void;
   spares: boolean;
   showOwner: boolean;
+  /** The Organization account's display name, or null for none (§2.7). */
+  organizationName: string | null;
   onOptions: (patch: { spares?: boolean; showOwner?: boolean }) => void;
   /** Phones get 44px rows and bottom sheets. */
   phone: boolean;
@@ -88,19 +90,25 @@ function MachineName({
 
 /**
  * A row's second line: the owner line exactly as its sticker prints it,
- * with a checkbox to leave it off that one sticker. A machine without an
- * owner credits a member of the APC. Many owners' names are poorly filled
- * in, so this is where a person checks them before printing.
+ * with a checkbox to leave it off that one sticker (§4.10, §4.18). Many
+ * owners' names are poorly filled in, so this is where a person checks them
+ * before printing. A machine whose sticker has no owner line says so.
  */
 function OwnerLine({
   machine,
+  organizationName,
   checked,
   onChange,
 }: {
   machine: StickerMachine;
+  organizationName: string | null;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }): React.JSX.Element {
+  const line = stickerOwnerLine(machine, organizationName);
+  if (line === null) {
+    return <span className="text-xs text-muted-foreground">No owner</span>;
+  }
   return (
     <label
       className={cn(
@@ -115,7 +123,7 @@ function OwnerLine({
         className="size-3.5 shrink-0 accent-primary"
       />
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        {stickerOwnerLine(machine.ownerName)}
+        {line}
         <span className="sr-only">, on the {machine.name} sticker</span>
       </span>
     </label>
@@ -148,6 +156,7 @@ export function StickerOptionsPanel({
   onOwnerLine,
   spares,
   showOwner,
+  organizationName,
   onOptions,
   phone,
 }: StickerOptionsPanelProps): React.JSX.Element {
@@ -305,6 +314,7 @@ export function StickerOptionsPanel({
                     <div className="mt-0.5 pl-[30px] md:pl-[26px]">
                       <OwnerLine
                         machine={machine}
+                        organizationName={organizationName}
                         checked={!noOwnerFrom.has(machine.initials)}
                         onChange={(next) =>
                           onOwnerLine("from", machine.initials, next)
@@ -362,6 +372,7 @@ export function StickerOptionsPanel({
                     <div className="mt-0.5">
                       <OwnerLine
                         machine={machine}
+                        organizationName={organizationName}
                         checked={!noOwnerAdded.has(machine.initials)}
                         onChange={(next) =>
                           onOwnerLine("added", machine.initials, next)

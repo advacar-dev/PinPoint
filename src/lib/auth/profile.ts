@@ -52,11 +52,23 @@ export async function ensureUserProfile(user: User): Promise<void> {
     // Default to "guest" for non-invited signups (least-privilege)
     let role: UserRole = "guest";
     let invited:
-      { id: string; firstName: string; lastName: string } | undefined;
+      | {
+          id: string;
+          firstName: string;
+          lastName: string;
+          isOrganizationAccount: boolean;
+        }
+      | undefined;
     if (user.email) {
       const invitedUser = await db.query.invitedUsers.findFirst({
         where: eq(invitedUsers.email, user.email.toLowerCase()),
-        columns: { id: true, role: true, firstName: true, lastName: true },
+        columns: {
+          id: true,
+          role: true,
+          firstName: true,
+          lastName: true,
+          isOrganizationAccount: true,
+        },
       });
       if (invitedUser) {
         role = invitedUser.role;
@@ -64,6 +76,7 @@ export async function ensureUserProfile(user: User): Promise<void> {
           id: invitedUser.id,
           firstName: invitedUser.firstName,
           lastName: invitedUser.lastName,
+          isOrganizationAccount: invitedUser.isOrganizationAccount,
         };
       }
     }
@@ -103,6 +116,9 @@ export async function ensureUserProfile(user: User): Promise<void> {
         lastName,
         avatarUrl,
         role, // Inherited from invited user or default "guest"
+        // An invited Organization account stays it after signup (users-list
+        // §4.6). Mirrors handle_new_user in drizzle/0117.
+        isOrganizationAccount: invited?.isOrganizationAccount ?? false,
       });
 
       // Recreate notification preferences

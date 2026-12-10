@@ -3,9 +3,13 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { getViewer } from "~/lib/auth/viewer";
 import { toListSearchParams } from "~/lib/list-view/url-state";
-import { loadMachineViewMatches } from "~/lib/machines/view/queries";
+import {
+  loadMachineViewMatches,
+  type MachineViewIdentity,
+} from "~/lib/machines/view/queries";
 import type { MachineViewResult, MachineViewState } from "~/lib/types";
 import { PRODUCTION_SITE_URL } from "~/lib/url";
+import { getOrganizationAccount } from "~/lib/users/organization-account";
 import { db } from "~/server/db";
 import { userProfiles } from "~/server/db/schema";
 import {
@@ -40,6 +44,8 @@ export interface StickerPrintData {
   /** The Options the page opens with (§4.11, §4.15). */
   spares: boolean;
   showOwner: boolean;
+  /** The Organization account's display name, or null for none (§2.7). */
+  organizationName: string | null;
   /** The person's saved Options, or null when they have none (§4.15). */
   saved: StickerOptions | null;
   /** From filters' machines, still matching, whose owner line is unchecked. */
@@ -63,12 +69,6 @@ async function loadSavedStickerOptions(
     : parseStickerOptions(profile.printStickerDefaults);
 }
 
-const toSticker = ({
-  initials,
-  name,
-  ownerName,
-}: StickerMachine): StickerMachine => ({ initials, name, ownerName });
-
 /**
  * Print stickers' data. From filters' machines come from the Machines
  * list's own pipeline (machine-views §2.1), so they are exactly the machines
@@ -79,7 +79,7 @@ export async function loadStickerPrint(
 ): Promise<StickerPrintData> {
   const query = parseStickerQuery(toListSearchParams(searchParams));
   const viewer = await getViewer();
-  const [matches, saved] = await Promise.all([
+  const [matches, saved, organization] = await Promise.all([
     loadMachineViewMatches({
       scope: { kind: "all" },
       preset: "machines",
@@ -88,7 +88,19 @@ export async function loadStickerPrint(
     viewer.userId === undefined
       ? Promise.resolve(null)
       : loadSavedStickerOptions(viewer.userId),
+    getOrganizationAccount(),
   ]);
+  const toSticker = ({
+    initials,
+    name,
+    ownerId,
+    ownerName,
+  }: MachineViewIdentity): StickerMachine => ({
+    initials,
+    name,
+    ownerName,
+    ownedByOrganization: ownerId !== null && ownerId === organization?.id,
+  });
   const base = saved ?? STICKER_DEFAULTS;
   const byId = new Map(matches.scope.map((machine) => [machine.id, machine]));
   const fromMachines = hasFromFilters(matches.state)
@@ -116,6 +128,7 @@ export async function loadStickerPrint(
     added,
     spares: query.spares ?? base.spares,
     showOwner: query.showOwner ?? base.showOwner,
+    organizationName: organization?.name ?? null,
     saved,
     noOwnerFrom: query.noOwnerFrom.filter((initials) => matching.has(initials)),
     noOwnerAdded: query.noOwnerAdded.filter((initials) =>

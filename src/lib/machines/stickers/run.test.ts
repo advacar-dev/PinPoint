@@ -11,12 +11,18 @@ import {
 } from "./run";
 
 function machine(initials: string): StickerMachine {
-  return { initials, name: `Machine ${initials}`, ownerName: null };
+  return {
+    initials,
+    name: `Machine ${initials}`,
+    ownerName: null,
+    ownedByOrganization: false,
+  };
 }
 
 /** Owner lines on, none unchecked. */
 const OWNERS = {
   showOwner: true,
+  organizationName: "APC",
   noOwnerFrom: new Set<string>(),
   noOwnerAdded: new Set<string>(),
 };
@@ -242,13 +248,32 @@ describe("owner lines (coin-door-stickers §2.7)", () => {
     initials,
     name: `Machine ${initials}`,
     ownerName: owner,
+    ownedByOrganization: false,
   });
   const AFM = owned("AFM", "Dana R.");
   const TAF = owned("TAF", "Luis G.");
+  const SGATE: StickerMachine = {
+    ...owned("SGATE", "APC"),
+    ownedByOrganization: true,
+  };
 
-  it("prints the owner line the page shows, crediting a member of the APC for a machine without an owner", () => {
-    expect(stickerOwnerLine("Dana R.")).toBe("On loan from Dana R.");
-    expect(stickerOwnerLine(null)).toBe("On loan from a member of the APC");
+  it("credits a member's loan, the Organization account's own collection, or a member of the Organization account", () => {
+    expect(stickerOwnerLine(AFM, "APC")).toBe("On loan from Dana R.");
+    expect(stickerOwnerLine(SGATE, "APC")).toBe("Part of the APC collection");
+    expect(stickerOwnerLine(CC, "APC")).toBe(
+      "On loan from a member of the APC"
+    );
+  });
+
+  it("names whatever the Organization account is called, and leaves an unowned machine's line off without one", () => {
+    expect(stickerOwnerLine(CC, "Pinball Pete's")).toBe(
+      "On loan from a member of the Pinball Pete's"
+    );
+    expect(stickerOwnerLine(CC, null)).toBeNull();
+    expect(stickerOwnerLine(AFM, null)).toBe("On loan from Dana R.");
+  });
+
+  it("prints the owner line the page shows", () => {
     expect(
       stickerRunStickers({
         ...OWNERS,
