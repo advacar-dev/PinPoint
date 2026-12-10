@@ -32,6 +32,22 @@ def test_versions_come_from_mains_own_files():
     assert versions["supabase"][0].isdigit()
 
 
+def test_playwright_is_the_version_the_root_package_installs():
+    lockfile = """lockfileVersion: '9.0'
+# a peer suffix that names another Playwright: (@playwright/test@1.50.0)
+importers:
+  .:
+    devDependencies:
+      '@playwright/test':
+        specifier: 1.66.0-beta.1
+        version: 1.66.0-beta.1
+"""
+    versions = image_update.parse_versions(
+        lockfile, 'supabase = "2.1.0"', '{"tag_name": "v2.339.0"}'
+    )
+    assert versions["playwright"] == "1.66.0-beta.1"
+
+
 def test_a_missing_version_is_an_error_not_a_build():
     with pytest.raises(ValueError):
         image_update.parse_versions("", 'supabase = "2.1.0"', '{"tag_name": "v2"}')
@@ -63,6 +79,7 @@ def box(monkeypatch, tmp_path):
     monkeypatch.setattr(image_update, "FLAG", tmp_path / "game-mode")
     monkeypatch.setattr(image_update, "RESULT", tmp_path / "image-update.json")
     monkeypatch.setattr(image_update, "STAMP", tmp_path / "golden.json")
+    monkeypatch.setattr(image_update, "LOCK", tmp_path / "image-build.lock")
     monkeypatch.setattr(image_update, "log", lambda _msg: None)
     monkeypatch.setattr(image_update, "wanted", lambda: dict(WANT))
     builds = []
@@ -112,3 +129,11 @@ def test_build_script_stamps_the_versions_the_check_reads():
     script = (ROOT / "scripts" / "bazzite-runner" / "build-golden.sh").read_text()
     for key in ("runner", "playwright", "supabase", "built"):
         assert f'"{key}": ' in script
+
+
+def test_a_second_build_leaves_the_running_one_alone(box):
+    tmp_path, builds = box
+    with (tmp_path / "image-build.lock").open("w") as held:
+        image_update.fcntl.flock(held, image_update.fcntl.LOCK_EX)
+        assert image_update.main(["--force"]) == 0
+    assert builds == []

@@ -22,6 +22,7 @@ control page shows.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
@@ -36,12 +37,16 @@ HERE = Path(__file__).resolve().parent
 STATE = Path(os.environ.get("CI_CONTROL_STATE", HOME / ".local/state/bazzite-ci"))
 FLAG = STATE / "game-mode"
 RESULT = STATE / "image-update.json"
+LOCK = STATE / "image-build.lock"  # one build at a time: the timer and ci-runner image
 STAMP = Path(os.environ.get("GH_RUNNER_STAMP", "/var/lib/ghrunner-images/golden.json"))
 MAX_AGE_DAYS = float(os.environ.get("CI_IMAGE_MAX_AGE_DAYS", "14"))
 RAW = "https://raw.githubusercontent.com/advacar-dev/PinPoint/main/"
 RUNNER_RELEASE = "https://api.github.com/repos/actions/runner/releases/latest"
 
-PLAYWRIGHT = re.compile(r"@playwright/test@([0-9][0-9.]*)")
+# The root importer's entry, which is what CI installs; the first one in the file.
+PLAYWRIGHT = re.compile(
+    r"^ +'@playwright/test':\n +specifier: [^\n]*\n +version: ([0-9][^\s(]*)", re.M
+)
 SUPABASE = re.compile(r'^supabase = "([0-9][0-9.]*)"$', re.M)
 
 
@@ -125,8 +130,22 @@ def main(argv: list[str]) -> int:
         log(f"image is current: {want}")
         record("current", [], now)
         return 0
+    STATE.mkdir(parents=True, exist_ok=True)
+    with LOCK.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log("another image build is running: leaving it to finish")
+            return 0
+        return build(why, want)
+
+
+def build(why: list[str], want: dict[str, str]) -> int:
+    now = time.time()
     log(f"rebuilding: {'; '.join(why)}")
-    build = subprocess.run(
+    # Stays if the build is killed; control.py records game mode's stop itself.
+    record("building", why, now)
+    done = subprocess.run(
         [
             "bash",
             str(HERE / "build-golden.sh"),
@@ -136,8 +155,8 @@ def main(argv: list[str]) -> int:
         ],
         check=False,
     )
-    if build.returncode:
-        record("failed", [*why, f"build-golden.sh exit {build.returncode}"], now)
+    if done.returncode:
+        record("failed", [*why, f"build-golden.sh exit {done.returncode}"], now)
         return 1
     record("rebuilt", why, now)
     return 0

@@ -109,6 +109,7 @@ def box(monkeypatch, tmp_path):
     monkeypatch.setattr(control, "OVERRIDE", tmp_path / "game-override")
     monkeypatch.setattr(control, "IGNORED", tmp_path / "ignored.json")
     monkeypatch.setattr(control, "DRAIN_FLAG", tmp_path / "drain")
+    monkeypatch.setattr(control, "IMAGE_RESULT", tmp_path / "image-update.json")
     monkeypatch.setattr(control, "WIND_DOWN_MIN", 5)
     monkeypatch.setattr(control, "AUTO_OFF_MIN", 15)
     monkeypatch.setattr(control, "log", lambda _msg: None)
@@ -355,6 +356,7 @@ def test_game_mode_stops_an_image_build_at_once(box):
     box["services"]["ci-image.service"] = True
     control.start_game_mode("Hades", now=1000.0)
     assert "systemctl --user stop ci-image.service" in box["ran"]
+    assert control.read_json(control.IMAGE_RESULT)["result"] == "stopped: game mode"
     assert box["services"]["gh-runner.service"]  # the runner still finishes its run
 
 

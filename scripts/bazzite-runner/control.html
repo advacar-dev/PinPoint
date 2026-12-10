@@ -176,14 +176,19 @@ function renderState() {
 
 function renderImage(img) {
   const stamp = img.stamp;
-  const failed = img.update && img.update.result === 'failed';
+  const result = img.update ? img.update.result : '';
+  const failed = result === 'failed';
+  // "building" left behind means the build was killed before it could record.
+  const stopped = !img.building && (result === 'building' || result.startsWith('stopped'));
   let text = 'Not recorded';
   if (img.building) text = 'Rebuilding';
   else if (failed) text = 'Rebuild failed';
+  else if (stopped) text = 'Rebuild stopped';
   else if (stamp) text = `Built ${ago(st.now - stamp.built)}`;
-  $('s-image').replaceChildren(dot(img.building || failed ? 'warn' : stamp ? 'on' : ''), text);
+  $('s-image').replaceChildren(dot(img.building || failed || stopped ? 'warn' : stamp ? 'on' : ''), text);
   const parts = stamp ? [`Runner ${stamp.runner}`, `Playwright ${stamp.playwright}`, `Supabase CLI ${stamp.supabase}`] : [];
   if (failed) parts.push(img.update.detail.at(-1));
+  if (stopped) parts.push('the next daily check rebuilds it');
   $('s-image-sub').textContent = parts.join(' · ');
 }
 

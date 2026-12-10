@@ -193,6 +193,17 @@ def game_mode() -> dict | None:
     return read_json(FLAG)
 
 
+def record_image_stop(now: float) -> None:
+    """The stopped build cannot record its own end (image_update.py)."""
+    tmp = IMAGE_RESULT.with_suffix(".tmp")
+    tmp.write_text(
+        json.dumps(
+            {"checked": now, "result": "stopped: game mode", "detail": ["game mode"]}
+        )
+    )
+    tmp.replace(IMAGE_RESULT)
+
+
 def write_flag(gm: dict) -> None:
     tmp = FLAG.with_suffix(".tmp")
     tmp.write_text(json.dumps(gm))
@@ -232,6 +243,7 @@ def start_game_mode(
                 # and let the next daily check build instead (image_update.py).
                 if unit_active(unit, user=True):
                     sh("systemctl", "--user", "stop", unit)
+                    record_image_stop(now)
             if unit_active("gh-runner.service"):
                 # The supervisor withdraws both leases on its next poll and lets
                 # the runs already here go on; it exits once they finish.
