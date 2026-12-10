@@ -3,7 +3,9 @@
 -- owns print "Part of the {name} collection" on coin door stickers
 -- (coin-door-stickers §2.7). Additive: a NOT NULL DEFAULT false flag on both
 -- account tables, and a partial unique index on each so a table holds at most
--- one. The service keeps it to one across the two tables.
+-- one. A BEFORE trigger on both tables (guard_one_organization_account)
+-- keeps it to one across them; it lets a profile be marked while the invited
+-- row with the same email is still marked, which is the signup conversion.
 --
 -- handle_new_user carries an invited Organization account's flag onto its new
 -- user_profiles row (users-list §4.6: it "remains it after creating an
@@ -11,6 +13,9 @@
 -- carries the same body for local databases.
 --
 -- Rollback: restore 0102's handle_new_user, then
+--   DROP TRIGGER guard_one_organization_account ON "user_profiles";
+--   DROP TRIGGER guard_one_organization_account ON "invited_users";
+--   DROP FUNCTION public.guard_one_organization_account();
 --   DROP INDEX "idx_user_profiles_one_organization_account";
 --   DROP INDEX "idx_invited_users_one_organization_account";
 --   ALTER TABLE "user_profiles" DROP COLUMN "is_organization_account";
@@ -66,7 +71,12 @@ BEGIN
     v_last_name,
     NEW.raw_user_meta_data->>'avatar_url',
     COALESCE(v_role, 'guest'),
+    -- Dropped, rather than failing the signup, if a profile already holds the
+    -- mark: the guard below normally makes that impossible.
     COALESCE(v_is_organization_account, false)
+      AND NOT EXISTS (
+        SELECT 1 FROM public.user_profiles up WHERE up.is_organization_account
+      )
   );
 
   -- Create default notification preferences
@@ -181,3 +191,48 @@ $function$;
 --> statement-breakpoint
 -- 0035 locked handle_new_user down; re-assert after CREATE OR REPLACE.
 REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+--> statement-breakpoint
+-- At most one Organization account across both tables (users-list §1). The
+-- partial unique indexes cover each table; this covers the pair. The advisory
+-- lock serializes concurrent marks, so two transactions cannot each see the
+-- other table unmarked.
+CREATE OR REPLACE FUNCTION public.guard_one_organization_account()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO 'public'
+AS $function$
+BEGIN
+  IF NOT NEW.is_organization_account THEN
+    RETURN NEW;
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('pinpoint.organization_account'));
+  IF TG_TABLE_NAME = 'user_profiles' THEN
+    -- The invited row with the same email is this person's own invite, still
+    -- present while signup converts it (handle_new_user, ensureUserProfile).
+    IF EXISTS (
+      SELECT 1 FROM public.invited_users iu
+      WHERE iu.is_organization_account
+        AND lower(iu.email) <> lower(NEW.email)
+    ) THEN
+      RAISE EXCEPTION 'another account is already the Organization account'
+        USING ERRCODE = 'unique_violation';
+    END IF;
+  ELSE
+    IF EXISTS (
+      SELECT 1 FROM public.user_profiles up WHERE up.is_organization_account
+    ) THEN
+      RAISE EXCEPTION 'another account is already the Organization account'
+        USING ERRCODE = 'unique_violation';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+--> statement-breakpoint
+CREATE TRIGGER guard_one_organization_account
+  BEFORE INSERT OR UPDATE OF is_organization_account ON "user_profiles"
+  FOR EACH ROW EXECUTE FUNCTION public.guard_one_organization_account();
+--> statement-breakpoint
+CREATE TRIGGER guard_one_organization_account
+  BEFORE INSERT OR UPDATE OF is_organization_account ON "invited_users"
+  FOR EACH ROW EXECUTE FUNCTION public.guard_one_organization_account();
