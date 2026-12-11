@@ -1,5 +1,6 @@
 import type React from "react";
 import Link from "next/link";
+import { countedGroupHref } from "~/lib/machines/links";
 import { cn } from "~/lib/utils";
 
 interface TagChipProps {
@@ -20,7 +21,7 @@ export function TagChip({
   const empty = machineCount === 0;
   return (
     <Link
-      href={href}
+      href={countedGroupHref(href)}
       aria-label={`${name}, ${String(machineCount)} ${machineCount === 1 ? "machine" : "machines"}`}
       className={cn(
         "inline-flex h-9 max-w-full items-center gap-1.5 rounded-full border bg-background px-2.5 text-[13px] font-medium transition-colors hover:border-primary motion-reduce:transition-none md:h-8",

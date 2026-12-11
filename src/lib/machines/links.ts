@@ -14,3 +14,17 @@ export function ownerMachinesHref(ownerId: string): string {
   });
   return `/m?${params.toString()}`;
 }
+
+/**
+ * A Collection or tag page opened from beside a machine count: the page's
+ * machines in every presence state except Removed (collections-and-tags 5.2,
+ * 7.9). A group page defaults to On the Floor (machine-views §4.8), which
+ * would open fewer machines than the count beside the link, so the Presence
+ * filter is explicit. `groupHref` is the page's path with no query string.
+ */
+export function countedGroupHref(groupHref: string): string {
+  const params = new URLSearchParams({
+    presence: NOT_REMOVED_PRESENCE_STATUSES.join(","),
+  });
+  return `${groupHref}?${params.toString()}`;
+}

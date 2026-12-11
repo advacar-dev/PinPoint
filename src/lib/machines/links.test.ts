@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ownerMachinesHref } from "./links";
+import { countedGroupHref, ownerMachinesHref } from "./links";
 import { parseMachineViewState } from "./view/state";
 import { VALID_MACHINE_PRESENCE_STATUSES } from "./presence";
 
@@ -20,5 +20,17 @@ describe("ownerMachinesHref", () => {
     expect(parseMachineViewState(url.searchParams, "machines").owner).toEqual([
       "me",
     ]);
+  });
+});
+
+describe("countedGroupHref", () => {
+  it("opens the group's page with every presence except Removed", () => {
+    const url = new URL(countedGroupHref("/c/abc"), "http://localhost");
+    expect(url.pathname).toBe("/c/abc");
+
+    const state = parseMachineViewState(url.searchParams, "collection");
+    expect(state.presence).toEqual(
+      VALID_MACHINE_PRESENCE_STATUSES.filter((status) => status !== "removed")
+    );
   });
 });
