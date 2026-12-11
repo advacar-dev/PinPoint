@@ -19,7 +19,6 @@ export interface UnifiedUser {
   id: string;
   name: string;
   lastName: string;
-  email?: string | null;
   role: UserRole;
   status: UserStatus;
   avatarUrl: string | null;

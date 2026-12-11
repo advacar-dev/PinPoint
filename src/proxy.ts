@@ -144,6 +144,11 @@ export const config = {
      * - /api/health and /api/health/db (health check endpoints; the uptime
      *   monitor polls them without cookies, and a session refresh per poll
      *   would put the Supabase auth service in the health path)
+     * - /monitoring (the Sentry tunnel, `tunnelRoute` in next.config.ts:
+     *   browsers post error events there without cookies, so the login
+     *   redirect would drop every signed-out visitor's event. It is a
+     *   rewrite to Sentry's ingest and serves no app page or data, so
+     *   skipping it loses no nonce CSP and exposes nothing)
      *
      * Every alternative MUST be anchored — `$` for an exact path, a trailing
      * `/` for a directory. The lookahead runs right after the leading `/`, so
@@ -151,6 +156,6 @@ export const config = {
      * and any path the proxy skips loses the nonce CSP and the session
      * refresh (PP-5aev). Next reads this statically: keep it a literal.
      */
-    "/((?!_next/static/|_next/image$|favicon\\.ico$|manifest\\.webmanifest$|api/health(?:/db)?$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static/|_next/image$|favicon\\.ico$|manifest\\.webmanifest$|api/health(?:/db)?$|monitoring$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

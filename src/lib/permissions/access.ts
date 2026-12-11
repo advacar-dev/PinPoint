@@ -11,6 +11,7 @@ import "server-only";
 
 import { eq } from "drizzle-orm";
 import { db } from "~/server/db";
+import { assertRowOwnership } from "~/server/db/response-integrity";
 import { userProfiles } from "~/server/db/schema";
 import { type AccessLevel } from "./matrix";
 import { getAccessLevel } from "./helpers";
@@ -24,7 +25,11 @@ import { getAccessLevel } from "./helpers";
 export async function getUserAccessLevel(userId: string): Promise<AccessLevel> {
   const userProfile = await db.query.userProfiles.findFirst({
     where: eq(userProfiles.id, userId),
-    columns: { role: true },
+    columns: { id: true, role: true },
+  });
+
+  assertRowOwnership("permissions.getUserAccessLevel", userProfile, {
+    id: userId,
   });
 
   return getAccessLevel(userProfile?.role);

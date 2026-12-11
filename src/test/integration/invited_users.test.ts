@@ -1,7 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { asDbOrTx, getTestDb, setupTestDb } from "~/test/setup/pglite";
+import {
+  asDbOrTx,
+  captureDbSql,
+  getTestDb,
+  setupTestDb,
+} from "~/test/setup/pglite";
 import {
   invitedUsers,
   userProfiles,
@@ -80,15 +85,19 @@ describe("Invited Users Integration", () => {
       role: "member",
     });
 
-    const unifiedUsers = await getUnifiedUsers({ includeEmails: true });
+    const unifiedUsers = await getUnifiedUsers();
 
     expect(unifiedUsers).toHaveLength(2);
-    expect(unifiedUsers.find((u: any) => u.status === "active")?.email).toBe(
-      "active@example.com"
+    expect(unifiedUsers.find((u) => u.status === "active")?.name).toBe(
+      "Active User"
     );
-    expect(unifiedUsers.find((u: any) => u.status === "invited")?.email).toBe(
-      "unified@example.com"
+    expect(unifiedUsers.find((u) => u.status === "invited")?.name).toBe(
+      "Invited User"
     );
+    // CORE-SEC-007: picker query never returns emails.
+    for (const u of unifiedUsers) {
+      expect("email" in u).toBe(false);
+    }
   });
 
   it("should sort unified users: active first, then by machine count desc, then by last name", async () => {
@@ -814,55 +823,47 @@ describe("Invited Users Integration", () => {
     });
   });
 
-  // CORE-SEC-007 (admin half): admins MUST be able to see real email addresses.
-  // The admin user-listing page calls getUnifiedUsers({ includeEmails: true }).
-  // These tests assert that the `email` field is present in each returned user
-  // and equals the value that was seeded — confirming the field is not omitted
-  // (which would happen if called without includeEmails: true).
-  describe("Admin email visibility (CORE-SEC-007 admin half)", () => {
-    it("should return real email addresses for active users when includeEmails is true", async () => {
+  // CORE-SEC-007: getUnifiedUsers serves non-admin pickers (/issues, /m/new,
+  // /m/[initials]/edit) and must never select or return email addresses over
+  // the DB wire. (The admin Users page uses loadUserRows in
+  // ~/lib/users/view/queries instead.)
+  describe("Email exclusion on wire (CORE-SEC-007)", () => {
+    it("omits email from both returned rows and SQL for active and invited users", async () => {
       const db = await getTestDb();
 
       const userId = "00000000-0000-0000-0000-000000000090";
-      const userEmail = "admin-visible@example.com";
-
-      await db.insert(authUsers).values({ id: userId, email: userEmail });
+      await db.insert(authUsers).values({
+        id: userId,
+        email: "active-hidden@example.com",
+      });
       await db.insert(userProfiles).values({
         id: userId,
-        email: userEmail,
-        firstName: "Visible",
-        lastName: "Admin",
+        email: "active-hidden@example.com",
+        firstName: "Hidden",
+        lastName: "Active",
         role: "member",
       });
-
-      const users = await getUnifiedUsers({ includeEmails: true });
-      const user = users.find((u) => u.id === userId);
-
-      expect(user).toBeDefined();
-      // The email field must be present and equal the seeded value.
-      expect(user?.email).toBe(userEmail);
-    });
-
-    it("should return real email addresses for invited users when includeEmails is true", async () => {
-      const db = await getTestDb();
-
-      const invitedEmail = "invited-admin-visible@example.com";
       const [invited] = await db
         .insert(invitedUsers)
         .values({
-          firstName: "InvitedVisible",
-          lastName: "Admin",
-          email: invitedEmail,
+          firstName: "Hidden",
+          lastName: "Invited",
+          email: "invited-hidden@example.com",
           role: "member",
         })
-        .returning();
+        .returning({ id: invitedUsers.id });
 
-      const users = await getUnifiedUsers({ includeEmails: true });
-      const user = users.find((u) => u.id === invited.id);
+      const { result: users, sql: executedQueries } = await captureDbSql(() =>
+        getUnifiedUsers()
+      );
+      const activeRow = users.find((u) => u.id === userId);
+      const invitedRow = users.find((u) => u.id === invited?.id);
 
-      expect(user).toBeDefined();
-      // The email field must be present and equal the seeded value.
-      expect(user?.email).toBe(invitedEmail);
+      expect(activeRow).toBeDefined();
+      expect(invitedRow).toBeDefined();
+      expect("email" in (activeRow ?? {})).toBe(false);
+      expect("email" in (invitedRow ?? {})).toBe(false);
+      expect(executedQueries.join("\n")).not.toMatch(/\bemail\b/i);
     });
   });
 });

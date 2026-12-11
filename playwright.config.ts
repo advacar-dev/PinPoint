@@ -168,6 +168,9 @@ export default defineConfig({
       // The test-only query recorder (PP-7whay.1) behind the per-page query
       // budgets smoke spec (PP-7whay.5); inert unless a request sends a trace.
       PINPOINT_QUERY_RECORDER: "1",
+      // PP-8mmji: never restore Turbopack's persistent dev cache for an E2E
+      // run; a stale one on a long-lived runner wedges /login (see next.config.ts).
+      PINPOINT_DISABLE_DEV_CACHE: "1",
       // `next start` runs with NODE_ENV=production. VERCEL_ENV=development
       // tells isProductionRuntime() (~/lib/runtime-env) this is not the
       // production deployment, so test-only behavior (fail-open rate limits,

@@ -293,8 +293,15 @@ describe("Issue Service Functions (Integration)", () => {
       const { issue } = await createIssue(guestInfo);
 
       expect(issue.reporterName).toBe(guestInfo.reporterName);
-      expect(issue.reporterEmail).toBe(guestInfo.reporterEmail);
+      expect("reporterEmail" in issue).toBe(false);
       expect(issue.reportedBy).toBeNull();
+
+      // Persisted in DB for guest-to-account transfer, even though omitted from return.
+      const stored = await db.query.issues.findFirst({
+        where: eq(issues.id, issue.id),
+        columns: { reporterEmail: true },
+      });
+      expect(stored?.reporterEmail).toBe(guestInfo.reporterEmail);
 
       // Verify no initial timeline event is created
       const events = await db.query.issueComments.findMany({
@@ -319,8 +326,14 @@ describe("Issue Service Functions (Integration)", () => {
       const { issue } = await createIssue(anonInfo);
 
       expect(issue.reporterName).toBeNull();
-      expect(issue.reporterEmail).toBeNull();
+      expect("reporterEmail" in issue).toBe(false);
       expect(issue.reportedBy).toBeNull();
+
+      const stored = await db.query.issues.findFirst({
+        where: eq(issues.id, issue.id),
+        columns: { reporterEmail: true },
+      });
+      expect(stored?.reporterEmail).toBeNull();
 
       // Verify no initial timeline event is created
       const events = await db.query.issueComments.findMany({
@@ -346,7 +359,13 @@ describe("Issue Service Functions (Integration)", () => {
 
       expect(issue.reportedBy).toBe(testUser.id);
       expect(issue.reporterName).toBeNull();
-      expect(issue.reporterEmail).toBeNull();
+      expect("reporterEmail" in issue).toBe(false);
+
+      const stored = await db.query.issues.findFirst({
+        where: eq(issues.id, issue.id),
+        columns: { reporterEmail: true },
+      });
+      expect(stored?.reporterEmail).toBeNull();
 
       // Verify no initial timeline event is created
       const events = await db.query.issueComments.findMany({

@@ -1,6 +1,10 @@
 import { cache } from "react";
-import { and, asc, count, eq, inArray, or } from "drizzle-orm";
+import { and, asc, count, eq, isNotNull, or } from "drizzle-orm";
 import { db, type DbTransaction } from "~/server/db";
+import {
+  assertRowsOwnership,
+  ownershipValuesMatch,
+} from "~/server/db/response-integrity";
 import {
   collections,
   collectionMachines,
@@ -32,6 +36,7 @@ export async function getMyCollections(
     .select({
       id: collections.id,
       name: collections.name,
+      ownerId: collections.ownerId,
       machineCount: count(machines.id),
     })
     .from(collections)
@@ -44,8 +49,9 @@ export async function getMyCollections(
       and(eq(machines.id, collectionMachines.machineId), machineNotRemoved())
     )
     .where(eq(collections.ownerId, ownerId))
-    .groupBy(collections.id, collections.name)
+    .groupBy(collections.id, collections.name, collections.ownerId)
     .orderBy(asc(collections.name));
+  assertRowsOwnership("collections.getMyCollections", rows, { ownerId });
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
@@ -83,6 +89,8 @@ export async function getSharedWithMe(
       id: collections.id,
       name: collections.name,
       ownerName: userProfiles.name,
+      collaboratorUserId: collectionCollaborators.userId,
+      collaboratorRole: collectionCollaborators.role,
       machineCount: count(machines.id),
     })
     .from(collectionCollaborators)
@@ -105,8 +113,18 @@ export async function getSharedWithMe(
         eq(collectionCollaborators.role, "editor")
       )
     )
-    .groupBy(collections.id, collections.name, userProfiles.name)
+    .groupBy(
+      collections.id,
+      collections.name,
+      userProfiles.name,
+      collectionCollaborators.userId,
+      collectionCollaborators.role
+    )
     .orderBy(asc(collections.name));
+  assertRowsOwnership("collections.getSharedWithMe", rows, {
+    collaboratorUserId: userId,
+    collaboratorRole: "editor",
+  });
   return rows.map((r) => ({
     id: r.id,
     name: r.name,
@@ -126,26 +144,36 @@ export const getMyCollectionOptions = cache(
     userId: string | null
   ): Promise<{ id: string; name: string }[]> => {
     if (userId === null) return [];
-    return tx
-      .select({ id: collections.id, name: collections.name })
+    const rows = await tx
+      .select({
+        id: collections.id,
+        name: collections.name,
+        ownerId: collections.ownerId,
+        collaboratorUserId: collectionCollaborators.userId,
+      })
       .from(collections)
+      .leftJoin(
+        collectionCollaborators,
+        and(
+          eq(collectionCollaborators.collectionId, collections.id),
+          eq(collectionCollaborators.userId, userId),
+          eq(collectionCollaborators.role, "editor")
+        )
+      )
       .where(
         or(
           eq(collections.ownerId, userId),
-          inArray(
-            collections.id,
-            tx
-              .select({ id: collectionCollaborators.collectionId })
-              .from(collectionCollaborators)
-              .where(
-                and(
-                  eq(collectionCollaborators.userId, userId),
-                  eq(collectionCollaborators.role, "editor")
-                )
-              )
-          )
+          isNotNull(collectionCollaborators.userId)
         )
       )
       .orderBy(asc(collections.name), asc(collections.id));
+    assertRowsOwnership(
+      "collections.getMyCollectionOptions",
+      rows,
+      (row) =>
+        ownershipValuesMatch(row.ownerId, userId) ||
+        ownershipValuesMatch(row.collaboratorUserId, userId)
+    );
+    return rows.map(({ id, name }) => ({ id, name }));
   }
 );

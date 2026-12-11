@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { reportError } from "~/lib/observability/report-error";
 import { createAdminClient } from "~/lib/supabase/admin";
 import { db } from "~/server/db";
+import { assertRowOwnership } from "~/server/db/response-integrity";
 import { pinballmapUserCredentials } from "~/server/db/schema";
 import { assertNotInTransaction } from "~/server/db/transaction-context";
 import { createVaultSecret, deleteVaultSecret } from "~/server/db/vault";
@@ -35,8 +36,9 @@ export async function getPinballMapLinkStatus(
 ): Promise<PinballMapLinkStatus> {
   const row = await db.query.pinballmapUserCredentials.findFirst({
     where: eq(pinballmapUserCredentials.userId, userId),
-    columns: { pbmUsername: true, needsRelinkAt: true },
+    columns: { userId: true, pbmUsername: true, needsRelinkAt: true },
   });
+  assertRowOwnership("pinballmap.getPinballMapLinkStatus", row, { userId });
   if (!row) return { status: "not_linked" };
   return row.needsRelinkAt === null
     ? { status: "linked", username: row.pbmUsername }

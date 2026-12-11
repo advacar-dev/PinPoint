@@ -145,9 +145,7 @@ export default async function MachineEditPage({
       ? getSameTitleMachines(machine.pinballmapMachineId)
       : Promise.resolve([]);
 
-  const allUsersPromise = canEdit
-    ? getUnifiedUsers({ includeEmails: false })
-    : Promise.resolve([]);
+  const allUsersPromise = canEdit ? getUnifiedUsers() : Promise.resolve([]);
   const [pbmState, allUsersRaw, sameTitle, allowance, pbmLink] =
     await Promise.all([
       getPinballMapState(),

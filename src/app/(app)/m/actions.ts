@@ -337,6 +337,7 @@ export async function createMachineAction(
   // Fetch user profile to check role
   const profile = await db.query.userProfiles.findFirst({
     where: eq(userProfiles.id, user.id),
+    columns: { role: true },
   });
 
   if (!profile) {
@@ -472,11 +473,13 @@ export async function createMachineAction(
     // Verify target user exists and is a guest
     const targetActive = await db.query.userProfiles.findFirst({
       where: eq(userProfiles.id, forcePromoteUserId),
+      columns: { id: true, role: true },
     });
     const targetInvited = targetActive
       ? null
       : await db.query.invitedUsers.findFirst({
           where: eq(invitedUsers.id, forcePromoteUserId),
+          columns: { id: true, role: true },
         });
     if (!targetActive && !targetInvited) {
       return err("VALIDATION", "Selected user does not exist.");
@@ -545,6 +548,7 @@ export async function createMachineAction(
   if (ownerId) {
     const activeOwner = await db.query.userProfiles.findFirst({
       where: eq(userProfiles.id, ownerId),
+      columns: { id: true, name: true, role: true },
     });
     if (activeOwner) {
       // Validate assignee is not a guest
@@ -568,6 +572,7 @@ export async function createMachineAction(
       // Verify the ID exists in invited_users before assigning
       const invitedOwner = await db.query.invitedUsers.findFirst({
         where: eq(invitedUsers.id, ownerId),
+        columns: { id: true, name: true, role: true },
       });
       if (!invitedOwner) {
         return err("VALIDATION", "Selected owner does not exist.");
@@ -729,6 +734,7 @@ export async function updateMachineAction(
   // Fetch user profile to check role
   const profile = await db.query.userProfiles.findFirst({
     where: eq(userProfiles.id, user.id),
+    columns: { role: true },
   });
 
   if (!profile) {
@@ -932,11 +938,13 @@ export async function updateMachineAction(
       // Verify target user exists and is a guest
       const targetActive = await db.query.userProfiles.findFirst({
         where: eq(userProfiles.id, forcePromoteUserId),
+        columns: { id: true, role: true },
       });
       const targetInvited = targetActive
         ? null
         : await db.query.invitedUsers.findFirst({
             where: eq(invitedUsers.id, forcePromoteUserId),
+            columns: { id: true, role: true },
           });
       if (!targetActive && !targetInvited) {
         return err("VALIDATION", "Selected user does not exist.");
@@ -956,6 +964,7 @@ export async function updateMachineAction(
     } else if (ownerId) {
       const activeOwner = await db.query.userProfiles.findFirst({
         where: eq(userProfiles.id, ownerId),
+        columns: { id: true, name: true, role: true },
       });
       if (activeOwner) {
         // Validate assignee is not a guest
@@ -979,6 +988,7 @@ export async function updateMachineAction(
         // Verify the ID exists in invited_users before assigning
         const invitedOwner = await db.query.invitedUsers.findFirst({
           where: eq(invitedUsers.id, ownerId),
+          columns: { id: true, name: true, role: true },
         });
         if (!invitedOwner) {
           return err("VALIDATION", "Selected owner does not exist.");

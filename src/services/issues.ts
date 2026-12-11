@@ -1,6 +1,7 @@
 import {
   eq,
   and,
+  getTableColumns,
   isNull,
   type InferSelectModel,
   type SQL,
@@ -245,6 +246,17 @@ export type IssueComment = InferSelectModel<typeof issueComments>;
 // --- Service Functions ---
 
 /**
+ * Issue columns returned by `createIssue`. `reporterEmail` is intentionally
+ * omitted so creating an issue never selects guest PII back over the wire
+ * (CORE-SEC-007). Derived from the schema so a new `issues` column is returned
+ * here too, matching the idempotent replay path.
+ */
+export type CreatedIssue = Omit<Issue, "reporterEmail">;
+
+const { reporterEmail: _reporterEmail, ...CREATED_ISSUE_RETURNING } =
+  getTableColumns(issues);
+
+/**
  * Create a new issue
  * Handles DB insert (with sequential numbering), timeline event, watchers, and notifications.
  */
@@ -265,7 +277,7 @@ export async function createIssue({
   idempotencyKey,
   pinballmapConditionId,
 }: CreateIssueParams): Promise<{
-  issue: Issue;
+  issue: CreatedIssue;
   deliveryPlan: DeliveryPlan;
   /**
    * `true` when the idempotency key matched a prior successful submission and
@@ -299,6 +311,7 @@ export async function createIssue({
     if (idempotencyKey) {
       const existing = await tx.query.issues.findFirst({
         where: sameSubmission(idempotencyKey),
+        columns: { reporterEmail: false },
       });
       if (existing) {
         log.info(
@@ -366,7 +379,7 @@ export async function createIssue({
         // can't infer the index (error 42P10).
         where: sql`${issues.idempotencyKey} IS NOT NULL`,
       })
-      .returning();
+      .returning(CREATED_ISSUE_RETURNING);
 
     if (!issue) {
       // Insert was a no-op due to an idempotency-key conflict. Return the row
@@ -378,6 +391,7 @@ export async function createIssue({
       if (idempotencyKey) {
         const winner = await tx.query.issues.findFirst({
           where: sameSubmission(idempotencyKey),
+          columns: { reporterEmail: false },
         });
         if (winner) {
           log.info(

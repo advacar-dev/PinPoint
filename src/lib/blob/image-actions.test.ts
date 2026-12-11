@@ -50,7 +50,9 @@ vi.mock("~/server/db", () => ({
         ),
       },
       userProfiles: {
-        findFirst: vi.fn(() => Promise.resolve({ role: "member" })),
+        findFirst: vi.fn(() =>
+          Promise.resolve({ id: "test-user", role: "member" })
+        ),
       },
       issueComments: {
         findFirst: vi.fn(() =>
