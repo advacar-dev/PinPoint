@@ -6,6 +6,10 @@ import {
   ISSUE_SEVERITY_VALUES,
 } from "~/lib/types";
 import { ISSUE_TITLE_MAX_MESSAGE, issueTitleSchema } from "~/lib/issues/title";
+import {
+  INITIAL_ENTRY_IDEMPOTENCY_KEY,
+  PLACEHOLDER_KEY_MESSAGE,
+} from "~/lib/issues/idempotency";
 
 export const publicIssueSchema = z.object({
   machineId: z.string().uuid({ message: "Please select a machine" }),
@@ -49,6 +53,7 @@ export const publicIssueSchema = z.object({
   idempotencyKey: z
     .string()
     .uuid("Invalid idempotency key")
+    .refine((k) => k !== INITIAL_ENTRY_IDEMPOTENCY_KEY, PLACEHOLDER_KEY_MESSAGE)
     .optional()
     .or(z.literal("")),
 });
