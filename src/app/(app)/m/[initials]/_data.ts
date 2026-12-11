@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { eq, notInArray, sql } from "drizzle-orm";
+import { eq, notInArray } from "drizzle-orm";
 import { db } from "~/server/db";
 import { machineApronCards, machines, issues } from "~/server/db/schema";
 import type { SavedApronCard } from "~/lib/machines/apron-card";
@@ -12,6 +12,7 @@ import {
   type MachineCredits,
 } from "~/lib/opdb/credits";
 import { getOpdbRecords } from "~/lib/opdb/records";
+import type { OpdbMachine } from "~/lib/opdb/types";
 import { opdbGroupId, pinTipsPageUrl } from "~/lib/pintips/parse";
 import { pickWeightedTipIndex } from "~/lib/pintips/pick";
 import { getPinTipsForGroup } from "~/lib/pintips/records";
@@ -20,7 +21,7 @@ import {
   type SettingsSetsViewer,
 } from "~/lib/machines/settings-queries";
 import type { SettingsSetData } from "~/lib/machines/settings-types";
-import { getTagsForMachine } from "~/lib/tags/tags";
+import { getTagsForMachine, type MachineTagSource } from "~/lib/tags/tags";
 import type { MachineTag } from "~/lib/tags/types";
 import {
   getMachineTimeline,
@@ -36,7 +37,7 @@ import type { PinTipForCard } from "~/lib/pintips/types";
  *
  * Returns the machine + only its OPEN issues (status filter applied at the
  * DB layer to avoid loading unbounded closed-issue history on every request)
- * + a separate `count(*)` for total issues. Both tabs consume this via React
+ * + the count of all its issues, read in the same query. Both tabs consume this via React
  * `cache()` — the layout's call dedupes with the tab page's call within a
  * single request.
  *
@@ -46,97 +47,95 @@ import type { PinTipForCard } from "~/lib/pintips/types";
  *     then, "All / Closed" views are deliberately not exposed in the UI.
  */
 export const getMachineForLayout = cache(async (initials: string) => {
-  const [machine, totalIssuesCountResult] = await Promise.all([
-    db.query.machines.findFirst({
-      where: eq(machines.initials, initials),
-      with: {
-        issues: {
-          where: notInArray(issues.status, [...CLOSED_STATUSES]),
-          columns: {
-            id: true,
-            issueNumber: true,
-            title: true,
-            status: true,
-            severity: true,
-            priority: true,
-            frequency: true,
-            machineInitials: true,
-            createdAt: true,
-            reporterName: true,
-          },
-          orderBy: (issues, { desc }) => [desc(issues.createdAt)],
+  const found = await db.query.machines.findFirst({
+    where: eq(machines.initials, initials),
+    // The machine's issue count rides in this query as a subquery rather than
+    // a sibling read: a second query would be a second round trip's worth of
+    // connection time for every one of the `/m/[initials]/*` surfaces.
+    extras: (machine, { sql }) => ({
+      totalIssuesCount:
+        sql<number>`(select count(*)::int from issues as all_issues where all_issues.machine_initials = ${machine.initials})`.as(
+          "total_issues_count"
+        ),
+    }),
+    with: {
+      issues: {
+        where: notInArray(issues.status, [...CLOSED_STATUSES]),
+        columns: {
+          id: true,
+          issueNumber: true,
+          title: true,
+          status: true,
+          severity: true,
+          priority: true,
+          frequency: true,
+          machineInitials: true,
+          createdAt: true,
+          reporterName: true,
         },
-        owner: {
-          columns: { id: true, name: true, avatarUrl: true },
-        },
-        invitedOwner: {
-          columns: { id: true, name: true },
-        },
-        watchers: {
-          columns: { userId: true, watchMode: true },
-        },
-        // Joined rather than looked up afterwards. A second PK query would be
-        // sequential — it needs the machine row to know the id — so every one
-        // of the five `/m/[initials]/*` surfaces would pay a round-trip for a
-        // field two of them read. `with` folds it into the query already going
-        // out. Null here for an unmatched machine, and also for a matched one
-        // whose title has left the mirror; `resolveModelTitle` separates those.
-        pinballmapTitle: {
-          columns: {
-            name: true,
-            machineGroupId: true,
-            groupName: true,
-            manufacturer: true,
-            opdbId: true,
-            opdbImageUrl: true,
-            opdbImageWidth: true,
-            opdbImageHeight: true,
-            icEligible: true,
-          },
+        orderBy: (issues, { desc }) => [desc(issues.createdAt)],
+      },
+      owner: {
+        columns: { id: true, name: true, avatarUrl: true },
+      },
+      invitedOwner: {
+        columns: { id: true, name: true },
+      },
+      watchers: {
+        columns: { userId: true, watchMode: true },
+      },
+      // Joined rather than looked up afterwards. A second PK query would be
+      // sequential — it needs the machine row to know the id — so every one
+      // of the five `/m/[initials]/*` surfaces would pay a round-trip for a
+      // field two of them read. `with` folds it into the query already going
+      // out. Null here for an unmatched machine, and also for a matched one
+      // whose title has left the mirror; `resolveModelTitle` separates those.
+      pinballmapTitle: {
+        columns: {
+          name: true,
+          machineGroupId: true,
+          groupName: true,
+          manufacturer: true,
+          opdbId: true,
+          opdbImageUrl: true,
+          opdbImageWidth: true,
+          opdbImageHeight: true,
+          icEligible: true,
         },
       },
-    }),
-    db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(issues)
-      .where(eq(issues.machineInitials, initials)),
-  ]);
+    },
+  });
+  if (!found) return { machine: undefined, totalIssuesCount: 0 };
+  const { totalIssuesCount, ...machine } = found;
 
   // Mentions in the machine's rich-text fields carry the mentioned person's
   // current name — one lookup for all four, and only when one holds a mention.
   // The inline editors open on these same docs.
-  const names = machine
-    ? await loadMentionNames([
-        machine.description,
-        machine.ownerRequirements,
-        machine.settingsRequests,
-        machine.settingsInstructions,
-      ])
-    : new Map<string, string>();
+  const names = await loadMentionNames([
+    machine.description,
+    machine.ownerRequirements,
+    machine.settingsRequests,
+    machine.settingsInstructions,
+  ]);
 
   return {
-    machine: machine
-      ? {
-          ...machine,
-          description: applyMentionNames(machine.description, names),
-          ownerRequirements: applyMentionNames(
-            machine.ownerRequirements,
-            names
-          ),
-          settingsRequests: applyMentionNames(machine.settingsRequests, names),
-          settingsInstructions: applyMentionNames(
-            machine.settingsInstructions,
-            names
-          ),
-          artwork: resolveArtwork(machine.pinballmapTitle),
-          modelTitle: resolveModelTitle(machine),
-          // Displayed everywhere on the machine's page so it always matches
-          // the machine's manufacturer tag (spec collections-and-tags 8.5).
-          // `manufacturer` stays the raw stored value for the edit form.
-          currentManufacturer: getCurrentManufacturer(machine),
-        }
-      : undefined,
-    totalIssuesCount: totalIssuesCountResult[0]?.count ?? 0,
+    machine: {
+      ...machine,
+      description: applyMentionNames(machine.description, names),
+      ownerRequirements: applyMentionNames(machine.ownerRequirements, names),
+      settingsRequests: applyMentionNames(machine.settingsRequests, names),
+      settingsInstructions: applyMentionNames(
+        machine.settingsInstructions,
+        names
+      ),
+      artwork: resolveArtwork(machine.pinballmapTitle),
+      modelTitle: resolveModelTitle(machine),
+      // Displayed everywhere on the machine's page so it always matches
+      // the machine's manufacturer tag (spec collections-and-tags 8.5).
+      // `manufacturer` stays the raw stored value for the edit form.
+      currentManufacturer: getCurrentManufacturer(machine),
+    },
+    totalIssuesCount,
   };
 });
 
@@ -209,13 +208,20 @@ function resolveModelTitle(machine: {
   );
 }
 
-/** The stored OPDB record's credits for one OPDB ID, request-deduped. */
-const getOpdbCredits = cache(
-  async (opdbId: string): Promise<MachineCredits> => {
-    const record = (await getOpdbRecords(db, [opdbId])).get(opdbId);
-    return record ? creditsFromPeople(record.people) : NO_CREDITS;
-  }
+/**
+ * The stored OPDB record for one OPDB ID, request-deduped, so a page's credits
+ * and its tags read it once between them.
+ */
+export const getMachineOpdbRecord = cache(
+  async (opdbId: string): Promise<OpdbMachine | null> =>
+    (await getOpdbRecords(db, [opdbId])).get(opdbId) ?? null
 );
+
+/** The stored OPDB record's credits for one OPDB ID, request-deduped. */
+async function getOpdbCredits(opdbId: string): Promise<MachineCredits> {
+  const record = await getMachineOpdbRecord(opdbId);
+  return record ? creditsFromPeople(record.people) : NO_CREDITS;
+}
 
 /**
  * The machine's PinTips for the tip card (spec pintips §2–§3): every stored
@@ -352,7 +358,11 @@ export function getMachineSettingsSetsFor(
   return getMachineSettingsSets(db, machineId, viewer);
 }
 
-/** The tags on a machine, for the Info tab. `cache()`-wrapped per request. */
+/**
+ * The tags on a machine, for the Info tab. `cache()`-wrapped per request, keyed
+ * on the machine object `getMachineForLayout` returns.
+ */
 export const getMachineTags = cache(
-  (machineId: string): Promise<MachineTag[]> => getTagsForMachine(db, machineId)
+  (machine: MachineTagSource): Promise<MachineTag[]> =>
+    getTagsForMachine(db, machine, getMachineOpdbRecord)
 );

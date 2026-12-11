@@ -13,15 +13,12 @@ import {
   isMachineIssueEvent,
   isPinballMapCommentEvent,
 } from "~/lib/timeline/machine-event-types";
-import { getMachineTimeline } from "~/lib/timeline/machine-events";
-import { DEFAULT_TIMELINE_TAGS } from "~/lib/timeline/machine-tags";
-import { db } from "~/server/db";
-
-const RECENT_LIMIT = 5;
+import type { getMachineTimeline } from "~/lib/timeline/machine-events";
+import { getRecentMachineActivity } from "~/lib/timeline/recent-activity";
 
 /**
  * "Recent activity" section for the machine overview (Info) tab — the last
- * {@link RECENT_LIMIT} timeline events, read-only, with the "New Note" capture
+ * few timeline events, read-only, with the "New Note" capture
  * action and a "View all" link to the full Timeline tab. Doubles as the
  * discoverability surface for the timeline (PP-0x98.3).
  *
@@ -43,13 +40,7 @@ export async function MachineRecentActivity({
   /** The signed-in person, when they may post notes; `null` hides New Note. */
   composerUserId: string | null;
 }): Promise<React.JSX.Element> {
-  const rows = await getMachineTimeline(db, {
-    machineId,
-    // Match the timeline's default view — settings-change events are off by
-    // default and must not leak into the Info-tab recent activity (PP-43q3).
-    tags: [...DEFAULT_TIMELINE_TAGS],
-    limit: RECENT_LIMIT,
-  });
+  const rows = await getRecentMachineActivity(machineId);
 
   return (
     <section aria-labelledby="recent-activity-heading">

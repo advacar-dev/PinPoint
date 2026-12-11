@@ -372,6 +372,57 @@ type ResolvedPinballMapCommentRecord = Omit<
   "otherCopies"
 > & { copies: PinballMapCommentCopy[] };
 
+interface EventPersonRow {
+  role: string;
+  userId: string | null;
+  invitedId: string | null;
+  userName: string | null;
+  invitedName: string | null;
+}
+
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+/** Narrow the JSON the people subquery returns; a malformed entry is dropped. */
+function parseEventPeople(value: unknown): EventPersonRow[] {
+  if (!Array.isArray(value)) return [];
+  const people: EventPersonRow[] = [];
+  for (const entry of value) {
+    const item: unknown = entry;
+    if (
+      typeof item === "object" &&
+      item !== null &&
+      "role" in item &&
+      typeof item.role === "string" &&
+      "userId" in item &&
+      isNullableString(item.userId) &&
+      "invitedId" in item &&
+      isNullableString(item.invitedId) &&
+      "userName" in item &&
+      isNullableString(item.userName) &&
+      "invitedName" in item &&
+      isNullableString(item.invitedName)
+    ) {
+      people.push({
+        role: item.role,
+        userId: item.userId,
+        invitedId: item.invitedId,
+        userName: item.userName,
+        invitedName: item.invitedName,
+      });
+    }
+  }
+  return people;
+}
+
+function omitPeopleJson<T extends { peopleJson: unknown }>(
+  row: T
+): Omit<T, "peopleJson"> {
+  const { peopleJson: _peopleJson, ...rest } = row;
+  return rest;
+}
+
 /**
  * Resolve the imported Pinball Map comments behind a page of timeline rows:
  * the comment itself, its conversion, and the other machines holding a copy.
@@ -509,6 +560,22 @@ export async function getMachineTimeline(
       deletedById: timelineEvents.deletedBy,
       deletedByName: deleter.name,
       sequence: timelineEvents.sequence,
+      // The event's people ride in this query as a JSON subquery rather than a
+      // second read keyed on the page's event ids: the second read waited on
+      // this one, a round trip on every page that shows a timeline.
+      peopleJson: sql<unknown>`coalesce((
+        select json_agg(json_build_object(
+          'role', ${timelineEventPeople.role},
+          'userId', ${timelineEventPeople.userId},
+          'invitedId', ${timelineEventPeople.invitedId},
+          'userName', ${userProfiles.name},
+          'invitedName', ${invitedUsers.name}
+        ))
+        from ${timelineEventPeople}
+        left join ${userProfiles} on ${userProfiles.id} = ${timelineEventPeople.userId}
+        left join ${invitedUsers} on ${invitedUsers.id} = ${timelineEventPeople.invitedId}
+        where ${timelineEventPeople.eventId} = ${timelineEvents.id}
+      ), '[]'::json)`,
     })
     .from(timelineEvents)
     .leftJoin(author, eq(timelineEvents.authorId, author.id))
@@ -535,39 +602,20 @@ export async function getMachineTimeline(
 
   const rows = await query;
 
-  // Resolve person-references and referenced machines live (PP-tv9l), scoped
-  // to this page's events only (≤ limit rows) — names/links never snapshotted.
-  const eventIds = rows.map((r) => r.id);
-
+  // Person-references resolve live (PP-tv9l): names/links are never
+  // snapshotted. They arrive with the events, scoped to this page's rows.
   const peopleByEvent = new Map<string, Record<string, ResolvedPerson>>();
-  if (eventIds.length > 0) {
-    const peopleRows = await tx
-      .select({
-        eventId: timelineEventPeople.eventId,
-        role: timelineEventPeople.role,
-        userId: timelineEventPeople.userId,
-        invitedId: timelineEventPeople.invitedId,
-        userName: userProfiles.name,
-        invitedName: invitedUsers.name,
-      })
-      .from(timelineEventPeople)
-      .leftJoin(userProfiles, eq(timelineEventPeople.userId, userProfiles.id))
-      .leftJoin(
-        invitedUsers,
-        eq(timelineEventPeople.invitedId, invitedUsers.id)
-      )
-      .where(inArray(timelineEventPeople.eventId, eventIds));
-
-    for (const p of peopleRows) {
-      const rec = peopleByEvent.get(p.eventId) ?? {};
+  for (const r of rows) {
+    const rec: Record<string, ResolvedPerson> = {};
+    for (const p of parseEventPeople(r.peopleJson)) {
       rec[p.role] = resolvePerson({
         userId: p.userId,
         invitedId: p.invitedId,
         userName: p.userName,
         invitedName: p.invitedName,
       });
-      peopleByEvent.set(p.eventId, rec);
     }
+    peopleByEvent.set(r.id, rec);
   }
 
   // Machines referenced by reassign events, resolved to current name+initials.
@@ -632,7 +680,7 @@ export async function getMachineTimeline(
       };
     }
     out.push({
-      ...r,
+      ...omitPeopleJson(r),
       tag: parsedTag.data,
       people: peopleByEvent.get(r.id) ?? {},
       machineRefs,

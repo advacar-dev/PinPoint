@@ -111,8 +111,13 @@ export interface HandTag extends TagFields {
   typeId: string | null;
 }
 
-/** One tag and its machines. */
-export type MachineTag = AutomaticTag | HandTag;
+/**
+ * One tag on a single machine's page: what a tag chip needs, without the
+ * tag's other machines (those come from the whole catalog, `listTags`).
+ */
+export type MachineTag =
+  | Pick<AutomaticTag, "kind" | "type" | "slug" | "name" | "href">
+  | Pick<HandTag, "kind" | "id" | "typeId" | "slug" | "name" | "href">;
 
 /**
  * One group of the tag browse (spec 7.3, 11.13–11.14): an automatic tag type,

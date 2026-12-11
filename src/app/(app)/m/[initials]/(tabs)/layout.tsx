@@ -24,9 +24,11 @@ export default async function MachineDetailLayout({
 }): Promise<React.JSX.Element> {
   const { initials } = await params;
 
-  const { userId, role } = await getViewer();
-
-  const { machine } = await getMachineForLayout(initials);
+  // Independent reads, so they load together (the page shares both).
+  const [{ userId, role }, { machine }] = await Promise.all([
+    getViewer(),
+    getMachineForLayout(initials),
+  ]);
 
   if (!machine) {
     notFound();
