@@ -15,12 +15,14 @@ const MAX_SANITIZE_DEPTH = 64;
 const MAX_CAUSE_DEPTH = 10;
 
 const EMAXCONN_MESSAGE_PATTERN =
-  /Max client connections reached|max clients reached|EMAXCONN/iu;
-const QUERY_TIMEOUT_MESSAGE_PATTERN = /Query read timeout|QUERY_TIMEOUT/iu;
+  /^(?:FATAL:\s*)?(?:Max client connections reached|MaxClientInSessionMode:|EMAXCONN\b)/iu;
+const QUERY_TIMEOUT_MESSAGE_PATTERN =
+  /^(?:QUERY_TIMEOUT:|Query read timeout\b)/iu;
 const CONNECT_TIMEOUT_MESSAGE_PATTERN =
-  /timeout exceeded when trying to connect|CONNECT_TIMEOUT/iu;
+  /^(?:CONNECT_TIMEOUT:|timeout exceeded when trying to connect\b)/iu;
 const SERIALIZED_QUERY_CANCELED_PATTERN =
-  /^57014\b|canceling statement due to (?:user request|statement timeout)/iu;
+  /^(?:57014:|canceling statement due to (?:user request|statement timeout))/iu;
+const DRIZZLE_WRAPPER_MESSAGE_PREFIX = "Failed query:";
 
 /**
  * Indexed DB/pooler error codes surfaced as the Sentry `db_error_code` tag.
@@ -105,16 +107,20 @@ function mergeSignals(
   current: ClassifiedErrorSignal,
   candidate: ClassifiedErrorSignal
 ): ClassifiedErrorSignal {
-  const alertTier =
-    current.alertTier === "p0" || candidate.alertTier === "p0"
-      ? "p0"
-      : (current.alertTier ?? candidate.alertTier);
+  if (current.alertTier === undefined) return candidate;
+  if (candidate.alertTier === undefined) return current;
+
+  const currentPriority = ALERT_TIER_PRIORITY[current.alertTier];
+  const candidatePriority = ALERT_TIER_PRIORITY[candidate.alertTier];
+  if (currentPriority > candidatePriority) return current;
+  if (candidatePriority > currentPriority) return candidate;
+
   const dbErrorCode = pickHigherDbErrorCode(
     current.dbErrorCode,
     candidate.dbErrorCode
   );
   return {
-    ...(alertTier !== undefined && { alertTier }),
+    alertTier: current.alertTier,
     ...(dbErrorCode !== undefined && { dbErrorCode }),
   };
 }
@@ -140,29 +146,41 @@ function classifySingleLink(
   if (name === "IssueCommitVerificationError") {
     return { alertTier: "p0" };
   }
+
+  // DrizzleQueryError embeds the SQL and bound parameters in `Failed query: …`.
+  // Skip message matching on that wrapper so user-supplied text never triggers
+  // a false P1 alert; the underlying driver error is classified on `.cause`.
+  const matchableMessage =
+    message !== undefined && !message.startsWith(DRIZZLE_WRAPPER_MESSAGE_PREFIX)
+      ? message
+      : undefined;
+
   if (
     code === "EMAXCONN" ||
-    (message !== undefined && EMAXCONN_MESSAGE_PATTERN.test(message))
+    (matchableMessage !== undefined &&
+      EMAXCONN_MESSAGE_PATTERN.test(matchableMessage))
   ) {
     return { alertTier: "p1", dbErrorCode: "EMAXCONN" };
   }
   if (
     code === "QUERY_TIMEOUT" ||
-    (message !== undefined && QUERY_TIMEOUT_MESSAGE_PATTERN.test(message))
+    (matchableMessage !== undefined &&
+      QUERY_TIMEOUT_MESSAGE_PATTERN.test(matchableMessage))
   ) {
     return { alertTier: "p1", dbErrorCode: "QUERY_TIMEOUT" };
   }
   if (
     code === "CONNECT_TIMEOUT" ||
-    (message !== undefined && CONNECT_TIMEOUT_MESSAGE_PATTERN.test(message))
+    (matchableMessage !== undefined &&
+      CONNECT_TIMEOUT_MESSAGE_PATTERN.test(matchableMessage))
   ) {
     return { alertTier: "p1", dbErrorCode: "CONNECT_TIMEOUT" };
   }
   if (
     code === "57014" ||
     (matchSerializedQueryCanceled &&
-      message !== undefined &&
-      SERIALIZED_QUERY_CANCELED_PATTERN.test(message))
+      matchableMessage !== undefined &&
+      SERIALIZED_QUERY_CANCELED_PATTERN.test(matchableMessage))
   ) {
     return { alertTier: "p1", dbErrorCode: "57014" };
   }
@@ -249,7 +267,22 @@ function readPinpointBestEffortContext(event: ErrorEvent): boolean | undefined {
   }
 }
 
-function enrichSentryEventTags(event: ErrorEvent, hint?: EventHint): boolean {
+/**
+ * Enrich an outgoing Sentry error event with indexed alert tags (`best_effort`,
+ * `alert_tier`, and optional `db_error_code`).
+ *
+ * Intentionally runs only when an exception or `contexts.pinpoint.bestEffort`
+ * is present: hint-less `Sentry.captureMessage` events without pinpoint context
+ * are left untagged (and caught by Rule 2's negated filters in the runbook).
+ * Runs even if `reportError` already tagged the event so a direct caller
+ * passing partial/lower tags can never downgrade a P0/P1 exception.
+ *
+ * Best-effort on write failure: if `event` is frozen/non-writable, we fall
+ * through so the event is still sanitized and delivered rather than silently
+ * dropping a P0/P1 alert (`sanitizeChannelPayload` remains the fail-closed PII
+ * boundary).
+ */
+function enrichSentryEventTags(event: ErrorEvent, hint?: EventHint): void {
   const existingTags = event.tags;
   const existingBestEffortTag = existingTags?.["best_effort"];
   const contextBestEffort = readPinpointBestEffortContext(event);
@@ -269,7 +302,7 @@ function enrichSentryEventTags(event: ErrorEvent, hint?: EventHint): boolean {
     hint?.originalException !== undefined ||
     contextBestEffort !== undefined;
 
-  if (!shouldEnrich) return true;
+  if (!shouldEnrich) return;
 
   const existingTierRaw = existingTags?.["alert_tier"];
   const existingTier = isAlertTier(existingTierRaw)
@@ -286,7 +319,11 @@ function enrichSentryEventTags(event: ErrorEvent, hint?: EventHint): boolean {
   const existingDbCode = isDbAlertErrorCode(existingDbCodeRaw)
     ? existingDbCodeRaw
     : undefined;
-  const dbErrorCode = pickHigherDbErrorCode(existingDbCode, signal.dbErrorCode);
+  const signalMatchesWinningTier =
+    signal.alertTier === undefined || signal.alertTier === alertTier;
+  const dbErrorCode = signalMatchesWinningTier
+    ? pickHigherDbErrorCode(existingDbCode, signal.dbErrorCode)
+    : existingDbCode;
 
   const bestEffortTag: "true" | "false" =
     existingBestEffortTag === "true" || existingBestEffortTag === "false"
@@ -302,9 +339,9 @@ function enrichSentryEventTags(event: ErrorEvent, hint?: EventHint): boolean {
       alert_tier: alertTier,
       ...(dbErrorCode !== undefined && { db_error_code: dbErrorCode }),
     };
-    return true;
   } catch {
-    return false;
+    // Do not drop an alertable event if `event` itself is non-writable;
+    // `sanitizeChannelPayload` still enforces fail-closed privacy below.
   }
 }
 
@@ -513,7 +550,7 @@ export function sentryBeforeSend(
     if (inMessage || inException) return null;
   }
 
-  if (!enrichSentryEventTags(event, hint)) return null;
+  enrichSentryEventTags(event, hint);
 
   return sanitizeChannelPayload(event) ? event : null;
 }

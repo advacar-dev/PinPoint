@@ -32,20 +32,23 @@ renders:
    inspects `hint?.originalException` (walking the `.cause` chain) and the
    serialized exception before sanitization, stamping the same indexed tags onto
    uncaught RSC, Route Handler, and Server Action throws.
+3. **Non-exception messages (`Sentry.captureMessage` without `contexts.pinpoint.bestEffort`):**
+   Intentionally left untagged; Rule 2's negated tag filters catch them as
+   primary-path events.
 
 Classification precedence (highest wins — a `p0` or `p1` error is **never**
 downgraded to `best_effort`, even if `bestEffort: true` was passed):
 
-| `alert_tier`  | Matches                                                                                                                                                                                                                 | `db_error_code` (if set)                                |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `p0`          | `DbResponseIntegrityError` (`code: "DB_RESPONSE_INTEGRITY"`), `IssueCommitVerificationError` (silent commit-loss read-back tripwire)                                                                                    | `DB_RESPONSE_INTEGRITY` (for integrity errors)          |
-| `p1`          | Pooler/DB failures: `EMAXCONN` / `Max client connections reached`, `QUERY_TIMEOUT` / `Query read timeout`, `CONNECT_TIMEOUT` / connect timeout, Postgres `57014` (`query_canceled`), or Vercel log-drain platform kills | `EMAXCONN`, `QUERY_TIMEOUT`, `CONNECT_TIMEOUT`, `57014` |
-| `p2`          | All other primary-path errors (`best_effort` is `"false"`)                                                                                                                                                              | —                                                       |
-| `best_effort` | Non-P0/P1 errors explicitly marked `bestEffort: true` (post-commit notifications, blob deletions, etc.)                                                                                                                 | —                                                       |
+| `alert_tier`  | Matches                                                                                                                                                                             | `db_error_code` (if set)                                |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `p0`          | `DbResponseIntegrityError` (`code: "DB_RESPONSE_INTEGRITY"`), `IssueCommitVerificationError` (silent commit-loss read-back tripwire)                                                | `DB_RESPONSE_INTEGRITY` (for integrity errors)          |
+| `p1`          | Pooler/DB failures: `EMAXCONN` / `Max client connections reached`, `QUERY_TIMEOUT` / `Query read timeout`, `CONNECT_TIMEOUT` / connect timeout, Postgres `57014` (`query_canceled`) | `EMAXCONN`, `QUERY_TIMEOUT`, `CONNECT_TIMEOUT`, `57014` |
+| `p2`          | All other primary-path errors (`best_effort` is `"false"`)                                                                                                                          | —                                                       |
+| `best_effort` | Non-P0/P1 errors explicitly marked `bestEffort: true` (post-commit notifications, blob deletions, etc.)                                                                             | —                                                       |
 
 ## Sentry alert rule configuration
 
-Create these four alert rules in **Alerts → Issue Alerts**, all scoped to
+Create these **five** alert rules in **Alerts → Issue Alerts**, all scoped to
 **Environment: `vercel-production`** (never `production`).
 
 ### Rule 0 — P0 Data Integrity (instant page)
@@ -59,36 +62,58 @@ Create these four alert rules in **Alerts → Issue Alerts**, all scoped to
 | Action      | Immediate page (PagerDuty / SMS / critical Discord webhook + email) |
 | Frequency   | 1 min (alert on the very first event — threshold `>= 1`)            |
 
-### Rule 1 — P1 DB / Pooler Degradation (<5 min page)
+### Rule 1a — P1 Pooler Faults: EMAXCONN & 57014 (instant page)
 
-| Field       | Value                                                                                           |
-| ----------- | ----------------------------------------------------------------------------------------------- |
-| Name        | `P1: DB / pooler degradation`                                                                   |
-| Environment | `vercel-production`                                                                             |
-| Trigger     | The issue is seen `>= 3` times in `5 minutes` (or `>= 1` for `EMAXCONN` / `57014` via sub-rule) |
-| Filter      | The event's tags match `alert_tier` `equals` `p1`                                               |
-| Action      | Immediate alert (Discord critical channel / email / PagerDuty)                                  |
-| Frequency   | 5 min                                                                                           |
+| Field       | Value                                                                                                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name        | `P1: Pooler exhaustion / canceled query (EMAXCONN, 57014)`                                                                                                             |
+| Environment | `vercel-production`                                                                                                                                                    |
+| Trigger     | Every time an event is seen (`>= 1` event)                                                                                                                             |
+| Filter      | The event's tags match `alert_tier` `equals` `p1` AND `db_error_code` `is` `EMAXCONN` (or duplicate rule for `57014`, or match `db_error_code` in `[EMAXCONN, 57014]`) |
+| Action      | Immediate alert (Discord critical channel / email / PagerDuty)                                                                                                         |
+| Frequency   | 5 min                                                                                                                                                                  |
 
-> Tip: For zero-tolerance pooler signals (`db_error_code` equals `EMAXCONN` or
-> `57014`, neither of which should occur during normal PinPoint traffic), you
-> can set threshold `>= 1` event. Keeping `QUERY_TIMEOUT` at `>= 3` events in
-> 5 minutes avoids paging on a single transient blip while catching a real
-> pooler hang in under a minute.
+> Neither `EMAXCONN` nor `57014` should occur during normal PinPoint traffic, so
+> paging on the first event gives immediate notice of pooler exhaustion or
+> protocol desync.
+
+### Rule 1b — P1 DB Timeouts (<5 min page)
+
+| Field       | Value                                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Name        | `P1: DB query / connect timeouts`                                                                                                          |
+| Environment | `vercel-production`                                                                                                                        |
+| Trigger     | The issue is seen `>= 3` times in `5 minutes`                                                                                              |
+| Filter      | The event's tags match `alert_tier` `equals` `p1` AND `db_error_code` does not equal `EMAXCONN` AND `db_error_code` does not equal `57014` |
+| Action      | Immediate alert (Discord critical channel / email / PagerDuty)                                                                             |
+| Frequency   | 5 min                                                                                                                                      |
+
+> Thresholding `QUERY_TIMEOUT` / `CONNECT_TIMEOUT` at `>= 3` events in 5 minutes
+> avoids paging on a single transient network blip while still catching a real
+> pooler hang within 5 minutes (typically under a minute during active page-load
+> bursts).
 >
-> Note: Vercel hard kills (`504 FUNCTION_INVOCATION_TIMEOUT`, OOM/SIGKILL) die
-> outside Node.js and require the Vercel Log Drain forwarder
-> (`docs/runbooks/vercel-log-drain-sentry.md`), which also emits `alert_tier: p1`.
+> **Limitation — Vercel platform kills are not yet covered by Rule 1a/1b:**
+> Vercel hard kills (`504 FUNCTION_INVOCATION_TIMEOUT`, OOM/SIGKILL) terminate
+> outside Node.js and never reach Sentry's SDK. Until the `/api/log-drain`
+> forwarder (`PP-th3mj.4`, `docs/runbooks/vercel-log-drain-sentry.md`) is
+> implemented and configured to emit `alert_tier: p1`, platform kills are not
+> caught by these rules.
 
 ### Rule 2 — Primary-path error (notify promptly)
 
-| Field       | Value                                                                                                       |
-| ----------- | ----------------------------------------------------------------------------------------------------------- |
-| Name        | `Primary-path error`                                                                                        |
-| Environment | `vercel-production`                                                                                         |
-| Filter      | The event's tags match `best_effort` `does not equal` `true` AND `alert_tier` `is not set` or `equals` `p2` |
-| Action      | On-call / `#alerts-critical` notification                                                                   |
-| Frequency   | 5–15 min (deduplicated per issue)                                                                           |
+| Field       | Value                                                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name        | `Primary-path error`                                                                                                                                                       |
+| Environment | `vercel-production`                                                                                                                                                        |
+| Filter      | All of (ANDed): `best_effort` `does not equal` `true`, `alert_tier` `does not equal` `p0`, `alert_tier` `does not equal` `p1`, `alert_tier` `does not equal` `best_effort` |
+| Action      | On-call / `#alerts-critical` notification                                                                                                                                  |
+| Frequency   | 5–15 min (deduplicated per issue)                                                                                                                                          |
+
+> Using negated `does not equal` conditions (Sentry ANDs tag filters) catches
+> both `alert_tier: p2` exceptions and untagged events (such as
+> `Sentry.captureMessage`) without double-alerting on P0, P1, or best-effort
+> events.
 
 ### Rule 3 — Best-effort error (soft notify, no page)
 

@@ -412,14 +412,66 @@ describe("sentryBeforeSend", () => {
     });
   });
 
-  it("fails closed if a matched event cannot have tags written", () => {
-    const frozenEvent: ErrorEvent = Object.freeze({ type: undefined });
+  it("does not misclassify user text inside Drizzle wrapper messages as P1", () => {
+    const uniqueViolation = Object.assign(
+      new Error('duplicate key value violates unique constraint "issues_pkey"'),
+      { code: "23505" }
+    );
+    const drizzleWrapper = new Error(
+      'Failed query: insert into "issues" ("title") values ($1)\nparams: Machine shows QUERY_TIMEOUT and EMAXCONN on boot',
+      { cause: uniqueViolation }
+    );
+    const event: ErrorEvent = {
+      type: undefined,
+      exception: {
+        values: [
+          {
+            type: "DrizzleQueryError",
+            value: drizzleWrapper.message,
+          },
+        ],
+      },
+    };
+
+    const result = sentryBeforeSend(event, {
+      originalException: drizzleWrapper,
+    });
+
+    expect(result?.tags).toEqual({
+      best_effort: "false",
+      alert_tier: "p2",
+    });
+  });
+
+  it("ties db_error_code to the winning alert tier so P0 commit-loss is not tagged with an inner P1 code", () => {
+    const timeoutCause = Object.assign(new Error("Query read timeout"), {
+      code: "QUERY_TIMEOUT",
+    });
+    const commitLoss = Object.assign(
+      new Error("createIssue: committed row missing", { cause: timeoutCause }),
+      { name: "IssueCommitVerificationError" }
+    );
+    const event: ErrorEvent = { type: undefined };
+
+    expect(
+      sentryBeforeSend(event, { originalException: commitLoss })?.tags
+    ).toEqual({
+      best_effort: "false",
+      alert_tier: "p0",
+    });
+  });
+
+  it("delivers an alertable event even if it is frozen and cannot accept new tags", () => {
+    const frozenEvent: ErrorEvent = Object.freeze({
+      type: undefined,
+      message: "Query read timeout",
+    });
 
     expect(
       sentryBeforeSend(frozenEvent, {
         originalException: new Error("Query read timeout"),
       })
-    ).toBeNull();
+    ).toBe(frozenEvent);
   });
 });
 
