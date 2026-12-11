@@ -1,6 +1,7 @@
 import {
   eq,
   and,
+  getTableColumns,
   isNull,
   type InferSelectModel,
   type SQL,
@@ -245,36 +246,20 @@ export type IssueComment = InferSelectModel<typeof issueComments>;
 // --- Service Functions ---
 
 /**
- * Create a new issue
- * Handles DB insert (with sequential numbering), timeline event, watchers, and notifications.
- */
-/**
  * Issue columns returned by `createIssue`. `reporterEmail` is intentionally
  * omitted so creating an issue never selects guest PII back over the wire
- * (CORE-SEC-007).
+ * (CORE-SEC-007). Derived from the schema so a new `issues` column is returned
+ * here too, matching the idempotent replay path.
  */
 export type CreatedIssue = Omit<Issue, "reporterEmail">;
 
-const CREATED_ISSUE_RETURNING = {
-  id: issues.id,
-  machineInitials: issues.machineInitials,
-  issueNumber: issues.issueNumber,
-  title: issues.title,
-  description: issues.description,
-  status: issues.status,
-  severity: issues.severity,
-  priority: issues.priority,
-  frequency: issues.frequency,
-  reportedBy: issues.reportedBy,
-  invitedReportedBy: issues.invitedReportedBy,
-  reporterName: issues.reporterName,
-  assignedTo: issues.assignedTo,
-  idempotencyKey: issues.idempotencyKey,
-  closedAt: issues.closedAt,
-  createdAt: issues.createdAt,
-  updatedAt: issues.updatedAt,
-} as const;
+const { reporterEmail: _reporterEmail, ...CREATED_ISSUE_RETURNING } =
+  getTableColumns(issues);
 
+/**
+ * Create a new issue
+ * Handles DB insert (with sequential numbering), timeline event, watchers, and notifications.
+ */
 export async function createIssue({
   title,
   description,
