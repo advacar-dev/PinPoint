@@ -58,8 +58,9 @@ function formatIntegrityMessage(details: DbResponseIntegrityDetails): string {
  * contract. `sentryBeforeSend` in `~/lib/observability/sentry-policy` matches it
  * by `name` / `code` and tags the event `alert_tier: "p0"`; the alert rule that
  * pages on that tag is in `docs/runbooks/sentry-alert-best-effort.md`.
- * The structural reasons (`column_*`, `command_mismatch`,
- * `unexpected_row_count`) are thrown by the RowDescription guard (PP-th3mj.6).
+ * Only `row_ownership_mismatch` is thrown today. The structural reasons
+ * (`column_*`, `command_mismatch`, `unexpected_row_count`) are reserved for the
+ * planned RowDescription guard (PP-th3mj.6), which is not implemented yet.
  */
 export class DbResponseIntegrityError extends Error {
   readonly code = DB_RESPONSE_INTEGRITY_CODE;
