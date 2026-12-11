@@ -2,6 +2,7 @@ import "server-only";
 
 import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
 import {
+  MIN_QUERY_LATENCY_MS,
   QUERY_TRACE_HEADER,
   installQueryRecorder,
   isQueryRecorderEnabled,
@@ -15,6 +16,10 @@ import { db } from "~/server/db";
  * page renders. It records page renders; a route handler or server action
  * may run on another copy of the database module in a production build, so
  * its queries are not guaranteed to be recorded.
+ *
+ * A traced query settles no sooner than `MIN_QUERY_LATENCY_MS` after it is
+ * sent, so the round-trip count reflects what each query waited for, not how
+ * fast the machine is.
  *
  * A query files under the `x-pinpoint-query-trace` header of the request that
  * sent it. The header is read from Next's request store rather than through
@@ -31,5 +36,5 @@ function currentTraceId(): string | null {
 }
 
 if (isQueryRecorderEnabled()) {
-  installQueryRecorder(db.$client, currentTraceId);
+  installQueryRecorder(db.$client, currentTraceId, MIN_QUERY_LATENCY_MS);
 }

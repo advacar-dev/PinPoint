@@ -5,9 +5,13 @@
  * (PP-7whay.1) and fails when the page's query count differs from its budget
  * or its sequential round trips exceed it (`e2e/support/query-budgets.ts`
  * says why the first is exact and the second a ceiling). Each page renders
- * three times: the query count must not change between renders, and the
- * round-trip count is the fewest seen, because load can only add apparent
- * round trips.
+ * at least three times: the query count must not change between renders, and
+ * the round-trip count is the fewest seen, with extra renders while that is
+ * still over the ceiling. The recorder holds every traced query
+ * to a minimum latency (PP-7whay.7), so round trips measure what each query
+ * waited for, not how fast the runner is. A render that reads higher than the
+ * others means a sibling query was sent later than that latency, which a busy
+ * runner can cause; the fewest across renders shrugs it off.
  *
  * The counts are server-side, so the spec runs on one browser project. It
  * fetches each page's HTML directly: one request, one render, no prefetches.
@@ -30,11 +34,21 @@ import {
 const TRACE_HEADER = "x-pinpoint-query-trace";
 
 /**
- * Renders per page. Load can make two unchained queries look sequential but
- * never the reverse, so the fewest round trips across renders is the page's
- * real count.
+ * Renders per page before the budget is judged. The count must agree across
+ * all of them.
  */
-const SAMPLES = 3;
+const MIN_SAMPLES = 3;
+
+/**
+ * Most renders per page. A page is rendered again, up to this many times, while
+ * its fewest round trips still exceed the ceiling. A stall between sending two
+ * sibling queries longer than the recorder's minimum latency (a busy runner
+ * pausing the server) makes them look sequential for that render, but a render
+ * can never read fewer round trips than the page has, so one render at or under
+ * the ceiling settles it. A page whose code really waits one more time reads
+ * over the ceiling in every render and still fails.
+ */
+const MAX_SAMPLES = 8;
 
 interface QueryTraceSummary {
   queryCount: number;
@@ -125,7 +139,15 @@ test.describe("Per-page query budgets", () => {
       });
       try {
         const samples: QueryTraceSummary[] = [];
-        for (let sample = 0; sample < SAMPLES; sample++) {
+        const fewestRoundTrips = () =>
+          Math.min(...samples.map((summary) => summary.sequentialRoundTrips));
+        for (let sample = 0; sample < MAX_SAMPLES; sample++) {
+          if (
+            sample >= MIN_SAMPLES &&
+            fewestRoundTrips() <= budget.roundTrips
+          ) {
+            break;
+          }
           const trace = `budget-${testInfo.testId}-${testInfo.retry}-${sample}`;
           samples.push(await measure(context, path, trace, name));
         }
@@ -133,11 +155,17 @@ test.describe("Per-page query budgets", () => {
         const allRoundTrips = samples.map(
           (summary) => summary.sequentialRoundTrips
         );
-        const roundTrips = Math.min(...allRoundTrips);
+        const roundTrips = fewestRoundTrips();
         testInfo.annotations.push({
           type: "queries",
-          description: `queries ${counts.join("/")}, sequential round trips ${allRoundTrips.join("/")}`,
+          description: `queries ${counts.join("/")}, sequential round trips ${allRoundTrips.join("/")} (ceiling ${budget.roundTrips})`,
         });
+        if (roundTrips < budget.roundTrips) {
+          testInfo.annotations.push({
+            type: "round-trip-slack",
+            description: `${name}: measured ${roundTrips} round trips under a ceiling of ${budget.roundTrips}; a PR that adds a wait here is caught only past the ceiling. Lower the ceiling to ${roundTrips}.`,
+          });
+        }
 
         expect(
           new Set(counts).size,
@@ -152,7 +180,7 @@ test.describe("Per-page query budgets", () => {
         expect
           .soft(
             roundTrips,
-            `${name}: ${roundTrips} sequential round trips (fewest of ${allRoundTrips.join(", ")}), budget ${budget.roundTrips}`
+            `${name}: ${roundTrips} sequential round trips (fewest of ${allRoundTrips.length} renders: ${allRoundTrips.join(", ")}), budget ${budget.roundTrips}`
           )
           .toBeLessThanOrEqual(budget.roundTrips);
       } finally {
