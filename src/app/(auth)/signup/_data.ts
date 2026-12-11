@@ -14,5 +14,6 @@ import { invitedUsers } from "~/server/db/schema";
 export const getInvitationByEmail = cache(async (email: string) =>
   db.query.invitedUsers.findFirst({
     where: eq(invitedUsers.email, email),
+    columns: { email: true, firstName: true, lastName: true },
   })
 );

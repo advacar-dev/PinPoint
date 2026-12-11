@@ -6,11 +6,12 @@ import type { UnifiedUser, UserStatus } from "~/lib/types";
 
 import { compareUnifiedUsers } from "./comparators";
 
-export async function getUnifiedUsers(
-  options: { includeEmails?: boolean } = {}
-): Promise<UnifiedUser[]> {
-  const { includeEmails = false } = options;
-
+/**
+ * All active and invited people for non-admin pickers (owner select, issue
+ * filters). Emails are never selected (CORE-SEC-007); the admin Users page
+ * uses `loadUserRows()` in `~/lib/users/view/queries`.
+ */
+export async function getUnifiedUsers(): Promise<UnifiedUser[]> {
   // Subquery to count machines for activated users (Removed ones left out)
   const activatedMachineCount = db
     .select({
@@ -35,13 +36,12 @@ export async function getUnifiedUsers(
     .groupBy(machines.invitedOwnerId)
     .as("invited_machine_count");
 
-  // Fetch activated users with machine count
-  const activatedUsersRaw = await db
+  // Fetch activated users with machine count (email intentionally omitted)
+  const activatedUsers: UnifiedUser[] = await db
     .select({
       id: userProfiles.id,
       name: userProfiles.name,
       lastName: userProfiles.lastName,
-      email: userProfiles.email,
       role: userProfiles.role,
       avatarUrl: userProfiles.avatarUrl,
       status: sql<UserStatus>`'active'`,
@@ -54,13 +54,12 @@ export async function getUnifiedUsers(
       eq(userProfiles.id, activatedMachineCount.ownerId)
     );
 
-  // Fetch invited users with machine count
-  const invitedUsersRaw = await db
+  // Fetch invited users with machine count (email intentionally omitted)
+  const invitedUsersList: UnifiedUser[] = await db
     .select({
       id: invitedUsers.id,
       name: invitedUsers.name,
       lastName: invitedUsers.lastName,
-      email: invitedUsers.email,
       role: invitedUsers.role,
       avatarUrl: sql<string | null>`null`,
       status: sql<UserStatus>`'invited'`,
@@ -72,31 +71,6 @@ export async function getUnifiedUsers(
       invitedMachineCount,
       eq(invitedUsers.id, invitedMachineCount.invitedOwnerId)
     );
-
-  // Transform to UnifiedUser[], optionally excluding emails
-  const activatedUsers: UnifiedUser[] = activatedUsersRaw.map((u) => ({
-    id: u.id,
-    name: u.name,
-    lastName: u.lastName,
-    role: u.role,
-    avatarUrl: u.avatarUrl,
-    status: u.status,
-    inviteSentAt: u.inviteSentAt,
-    machineCount: u.machineCount,
-    ...(includeEmails && { email: u.email }),
-  }));
-
-  const invitedUsersList: UnifiedUser[] = invitedUsersRaw.map((u) => ({
-    id: u.id,
-    name: u.name,
-    lastName: u.lastName,
-    role: u.role,
-    avatarUrl: u.avatarUrl,
-    status: u.status,
-    inviteSentAt: u.inviteSentAt,
-    machineCount: u.machineCount,
-    ...(includeEmails && { email: u.email }),
-  }));
 
   // Merge and sort using the exported comparator
   return [...activatedUsers, ...invitedUsersList].sort(compareUnifiedUsers);

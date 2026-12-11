@@ -59,6 +59,61 @@ interface DiscordCandidate {
   deliver: () => Promise<DeliveryResult>;
 }
 
+interface RecipientContact {
+  email: string | null;
+  discordUserId: string | null;
+}
+
+interface ContactBatch {
+  recipientIds: Set<string>;
+  load: () => Promise<Map<string, RecipientContact>>;
+}
+
+/**
+ * Post-commit contact lookup shared across every external delivery in one
+ * `DeliveryPlan`. Runs at most once, only when `dispatchNotification()` invokes
+ * the deferred thunks after the caller's DB transaction has committed — so
+ * `planNotification(tx, …)` never pulls `user_profiles.email` or
+ * `discord_user_id` over the transactional connection (CORE-SEC-007 /
+ * CORE-ARCH-011).
+ */
+function createContactBatch(): ContactBatch {
+  const recipientIds = new Set<string>();
+  let pending: Promise<Map<string, RecipientContact>> | null = null;
+  return {
+    recipientIds,
+    load: () => {
+      if (pending) return pending;
+      const ids = [...recipientIds];
+      if (ids.length === 0) {
+        pending = Promise.resolve(new Map());
+        return pending;
+      }
+      pending = db
+        .select({
+          id: userProfiles.id,
+          email: userProfiles.email,
+          discordUserId: userProfiles.discordUserId,
+        })
+        .from(userProfiles)
+        .where(inArray(userProfiles.id, ids))
+        .then(
+          (rows) =>
+            new Map(
+              rows.map((row) => [
+                row.id,
+                {
+                  email: row.email,
+                  discordUserId: row.discordUserId,
+                },
+              ])
+            )
+        );
+      return pending;
+    },
+  };
+}
+
 const DISCORD_EVENT_PRIORITY: Record<NotificationType, number> = {
   issue_assigned: 3,
   mentioned: 2,
@@ -111,7 +166,8 @@ async function planNotificationCandidate(
   event: NotificationEvent,
   tx: DbTransaction = db,
   preResolvedChannels?: readonly NotificationChannel[],
-  discordCandidates?: DiscordCandidate[]
+  discordCandidates?: DiscordCandidate[],
+  contactBatch: ContactBatch = createContactBatch()
 ): Promise<DeliveryPlan> {
   const { type, resourceId, resourceType, actorId, eventId } = event;
   const includeActor = event.includeActor ?? true;
@@ -167,16 +223,28 @@ async function planNotificationCandidate(
   if (type === "new_issue") {
     const issue = await tx.query.issues.findFirst({
       where: eq(issues.id, resourceId),
-      with: { machine: true },
+      columns: {
+        title: true,
+        machineInitials: true,
+        issueNumber: true,
+      },
+      with: {
+        machine: {
+          columns: {
+            id: true,
+            ownerId: true,
+            name: true,
+          },
+        },
+      },
     });
     const machineId = issue?.machine.id ?? null;
     const machineOwnerId = issue?.machine.ownerId ?? null;
     resolvedIssueTitle = resolvedIssueTitle ?? issue?.title;
     resolvedMachineName = resolvedMachineName ?? issue?.machine.name;
-    // Derive the formatted id from the SAME row we just fetched — the query
-    // above selects all issue columns, so a second findFirst for
-    // issueNumber/machineInitials is redundant round-trip inside the
-    // transaction window. (PP-2053.2 review)
+    // Derive the formatted id from the SAME row we just fetched — avoids a
+    // second findFirst inside the transaction window while omitting
+    // `reporterEmail` and prose bodies (PP-2053.2 / CORE-SEC-007).
     if (!resolvedFormattedIssueId && issue) {
       resolvedFormattedIssueId = `${issue.machineInitials}-${String(issue.issueNumber).padStart(2, "0")}`;
     }
@@ -289,21 +357,18 @@ async function planNotificationCandidate(
   });
   const prefsMap = new Map(preferences.map((p) => [p.userId, p]));
 
-  // 3. Fetch recipient and actor profiles (avoid N+1).
-  const profileIds = new Set(recipientIds);
-  if (actorId) profileIds.add(actorId);
-  const users = await tx
-    .select({
-      id: userProfiles.id,
-      email: userProfiles.email,
-      name: userProfiles.name,
-      discordUserId: userProfiles.discordUserId,
-    })
-    .from(userProfiles)
-    .where(inArray(userProfiles.id, [...profileIds]));
-  const emailMap = new Map(users.map((u) => [u.id, u.email]));
-  const nameMap = new Map(users.map((u) => [u.id, u.name]));
-  const discordUserIdMap = new Map(users.map((u) => [u.id, u.discordUserId]));
+  // 3. Resolve actor display name only if the caller omitted it. Recipient
+  //    emails and Discord IDs are NOT loaded inside the transaction — they are
+  //    fetched in one post-commit batch inside `dispatchNotification` so
+  //    ordinary write transactions never pull PII over the wire.
+  let resolvedActorName = event.actorName;
+  if (!resolvedActorName && actorId) {
+    const actorRow = await tx.query.userProfiles.findFirst({
+      where: eq(userProfiles.id, actorId),
+      columns: { name: true },
+    });
+    resolvedActorName = actorRow?.name;
+  }
 
   // 4. Fan-out per recipient using the channel registry.
   //    See src/lib/notifications/channels/registry.ts.
@@ -345,13 +410,11 @@ async function planNotificationCandidate(
       ).find((reason) => channel.shouldDeliver(prefs, type, reason));
       if (!recipientReason) continue;
 
-      const ctx: ChannelContext = {
+      const baseCtx: Omit<ChannelContext, "email" | "discordUserId"> = {
         userId,
         type,
         resourceId,
         resourceType,
-        email: emailMap.get(userId) ?? null,
-        discordUserId: discordUserIdMap.get(userId) ?? null,
         issueTitle: resolvedIssueTitle,
         machineName: resolvedMachineName,
         machineInitials: resolvedMachineInitials,
@@ -376,8 +439,7 @@ async function planNotificationCandidate(
         ...(event.type === "pinballmap_comment"
           ? { pinballmapLocationId: event.pinballmapLocationId }
           : {}),
-        actorName:
-          event.actorName ?? (actorId ? nameMap.get(actorId) : undefined),
+        actorName: resolvedActorName,
         recipientReason,
         issueDescription,
         eventId,
@@ -395,7 +457,15 @@ async function planNotificationCandidate(
         // External channel (email/Discord): captured as a thunk and run only
         // in dispatchNotification, AFTER the transaction commits — never
         // holding the connection open across an HTTP call. (PP-2053.2)
-        const deliver = (): Promise<DeliveryResult> => channel.deliver(ctx);
+        const deliver = async (): Promise<DeliveryResult> => {
+          const contactMap = await contactBatch.load();
+          const contact = contactMap.get(userId);
+          return channel.deliver({
+            ...baseCtx,
+            email: contact?.email ?? null,
+            discordUserId: contact?.discordUserId ?? null,
+          });
+        };
         if (channel.key === "discord" && discordCandidates) {
           discordCandidates.push({
             userId,
@@ -404,6 +474,7 @@ async function planNotificationCandidate(
             deliver,
           });
         } else {
+          contactBatch.recipientIds.add(userId);
           deferredDeliveries.push(deliver);
         }
       } else {
@@ -457,13 +528,15 @@ export async function planNotifications(
 ): Promise<DeliveryPlan> {
   const deliveries: DeliveryPlan["deliveries"] = [];
   const discordCandidates: DiscordCandidate[] = [];
+  const contactBatch = createContactBatch();
 
   for (const event of events) {
     const plan = await planNotificationCandidate(
       event,
       tx,
       preResolvedChannels,
-      discordCandidates
+      discordCandidates,
+      contactBatch
     );
     deliveries.push(...plan.deliveries);
   }
@@ -479,11 +552,13 @@ export async function planNotifications(
       selected.set(candidate.userId, candidate);
     }
   }
-  deliveries.push(
-    ...[...selected.values()]
-      .sort((left, right) => left.order - right.order)
-      .map((candidate) => candidate.deliver)
+  const winningDiscord = [...selected.values()].sort(
+    (left, right) => left.order - right.order
   );
+  for (const candidate of winningDiscord) {
+    contactBatch.recipientIds.add(candidate.userId);
+  }
+  deliveries.push(...winningDiscord.map((candidate) => candidate.deliver));
   return { deliveries };
 }
 

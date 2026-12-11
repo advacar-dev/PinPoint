@@ -13,7 +13,11 @@ import {
   getGrantableMembers,
 } from "~/lib/collections/collaborators";
 import { getViewer } from "~/lib/auth/viewer";
-import { getCollectionForLayout, getPickerMachines } from "../_data";
+import {
+  getCollectionForLayout,
+  getCollectionShareToken,
+  getPickerMachines,
+} from "../_data";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -66,12 +70,15 @@ export default async function CollectionLayout({
   if (data.viewerCanEdit) {
     const allMachines = await getPickerMachines(data.collection.id);
     if (data.viewerCanManage) {
-      const [editors, grantableMembers] = await Promise.all([
+      const [editors, grantableMembers, viewToken] = await Promise.all([
         getEditorCollaborators(undefined, data.collection.id),
         getGrantableMembers(undefined, data.collection.owner.id),
+        data.viaViewToken
+          ? Promise.resolve(data.handle)
+          : getCollectionShareToken(data.collection.id),
       ]);
       share = {
-        viewToken: data.collection.viewToken,
+        viewToken,
         ownerName: data.collection.owner.name,
         editors,
         grantableMembers,

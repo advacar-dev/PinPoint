@@ -158,19 +158,22 @@ export function buildWhereConditions(
       }
     }
 
-    // Search in reporter's user profile name/email
+    // Search in reporter's user profile name/email (SELECT 1 avoids reading
+    // column-restricted PII like email inside EXISTS on non-admin searches).
     searchConditions.push(
       exists(
         db
-          .select()
+          .select({ one: sql`1` })
           .from(userProfiles)
           .where(
             and(
               eq(userProfiles.id, issues.reportedBy),
-              or(
-                ilike(userProfiles.name, search),
-                isAdmin ? ilike(userProfiles.email, search) : sql`false`
-              )
+              isAdmin
+                ? or(
+                    ilike(userProfiles.name, search),
+                    ilike(userProfiles.email, search)
+                  )
+                : ilike(userProfiles.name, search)
             )
           )
       )
@@ -180,15 +183,17 @@ export function buildWhereConditions(
     searchConditions.push(
       exists(
         db
-          .select()
+          .select({ one: sql`1` })
           .from(invitedUsers)
           .where(
             and(
               eq(invitedUsers.id, issues.invitedReportedBy),
-              or(
-                ilike(invitedUsers.name, search),
-                isAdmin ? ilike(invitedUsers.email, search) : sql`false`
-              )
+              isAdmin
+                ? or(
+                    ilike(invitedUsers.name, search),
+                    ilike(invitedUsers.email, search)
+                  )
+                : ilike(invitedUsers.name, search)
             )
           )
       )
@@ -198,15 +203,17 @@ export function buildWhereConditions(
     searchConditions.push(
       exists(
         db
-          .select()
+          .select({ one: sql`1` })
           .from(userProfiles)
           .where(
             and(
               eq(userProfiles.id, issues.assignedTo),
-              or(
-                ilike(userProfiles.name, search),
-                isAdmin ? ilike(userProfiles.email, search) : sql`false`
-              )
+              isAdmin
+                ? or(
+                    ilike(userProfiles.name, search),
+                    ilike(userProfiles.email, search)
+                  )
+                : ilike(userProfiles.name, search)
             )
           )
       )
@@ -216,7 +223,7 @@ export function buildWhereConditions(
     searchConditions.push(
       exists(
         db
-          .select()
+          .select({ one: sql`1` })
           .from(machines)
           .where(
             and(
@@ -231,7 +238,7 @@ export function buildWhereConditions(
     searchConditions.push(
       exists(
         db
-          .select()
+          .select({ one: sql`1` })
           .from(issueComments)
           .where(
             and(
@@ -317,7 +324,7 @@ export function buildWhereConditions(
     conditions.push(
       exists(
         db
-          .select()
+          .select({ one: sql`1` })
           .from(machines)
           .where(and(eq(machines.initials, issues.machineInitials), owned))
       )
@@ -332,7 +339,7 @@ export function buildWhereConditions(
     conditions.push(
       exists(
         db
-          .select()
+          .select({ one: sql`1` })
           .from(issueWatchers)
           .where(
             and(
@@ -367,7 +374,7 @@ export function buildWhereConditions(
     conditions.push(
       exists(
         db
-          .select()
+          .select({ one: sql`1` })
           .from(machines)
           .where(
             and(

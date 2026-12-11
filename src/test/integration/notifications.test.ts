@@ -11,7 +11,12 @@ import { log } from "~/lib/logger";
 import { reportError } from "~/lib/observability/report-error";
 import type * as ReportErrorModule from "~/lib/observability/report-error";
 import type { DeliveryResult } from "~/lib/notifications/channels/types";
-import { asDbOrTx, getTestDb, setupTestDb } from "~/test/setup/pglite";
+import {
+  asDbOrTx,
+  captureDbSql,
+  getTestDb,
+  setupTestDb,
+} from "~/test/setup/pglite";
 import {
   userProfiles,
   notificationPreferences,
@@ -1252,6 +1257,69 @@ describe("notification delivery (planNotification + dispatchNotification)", () =
       );
 
       expect(sendEmail).not.toHaveBeenCalled();
+    });
+
+    it("planNotification never selects email, discord_user_id, or reporter_email inside the transaction", async () => {
+      const db = await getTestDb();
+
+      const [actor] = await db
+        .insert(userProfiles)
+        .values(createTestUser({ email: "actor-pii@test.com" }))
+        .returning();
+      const [recipient] = await db
+        .insert(userProfiles)
+        .values(
+          createTestUser({
+            email: "recipient-pii@test.com",
+            discordUserId: "999888777",
+          })
+        )
+        .returning();
+      const [machine] = await db
+        .insert(machines)
+        .values(createTestMachine({ initials: "PII", ownerId: recipient.id }))
+        .returning();
+      const [issue] = await db
+        .insert(issues)
+        .values(
+          createTestIssue(machine.initials, {
+            issueNumber: 1,
+            reporterEmail: "guest-pii@test.com",
+          })
+        )
+        .returning();
+
+      await db.insert(notificationPreferences).values({
+        userId: recipient.id,
+        emailEnabled: true,
+        inAppEnabled: true,
+        emailNotifyOnNewIssue: true,
+        inAppNotifyOnNewIssue: true,
+      });
+
+      const { result: plan, sql: planQueries } = await captureDbSql(() =>
+        planNotification(
+          {
+            type: "new_issue",
+            resourceId: issue.id,
+            eventId: issue.id,
+            resourceType: "issue",
+            actorId: actor.id,
+            includeActor: false,
+          },
+          asDbOrTx(db)
+        )
+      );
+      const planSql = planQueries.join("\n");
+      expect(planSql).not.toMatch(/\bemail\b/i);
+      expect(planSql).not.toMatch(/\bdiscord_user_id\b/i);
+      expect(planSql).not.toMatch(/\breporter_email\b/i);
+
+      // Post-commit dispatch fetches the contact once and delivers the email.
+      await dispatchNotification(plan);
+      expect(sendEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ to: "recipient-pii@test.com" })
+      );
     });
 
     it("dispatchNotification on an empty plan is a no-op", async () => {

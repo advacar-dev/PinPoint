@@ -248,6 +248,33 @@ export type IssueComment = InferSelectModel<typeof issueComments>;
  * Create a new issue
  * Handles DB insert (with sequential numbering), timeline event, watchers, and notifications.
  */
+/**
+ * Issue columns returned by `createIssue`. `reporterEmail` is intentionally
+ * omitted so creating an issue never selects guest PII back over the wire
+ * (CORE-SEC-007).
+ */
+export type CreatedIssue = Omit<Issue, "reporterEmail">;
+
+const CREATED_ISSUE_RETURNING = {
+  id: issues.id,
+  machineInitials: issues.machineInitials,
+  issueNumber: issues.issueNumber,
+  title: issues.title,
+  description: issues.description,
+  status: issues.status,
+  severity: issues.severity,
+  priority: issues.priority,
+  frequency: issues.frequency,
+  reportedBy: issues.reportedBy,
+  invitedReportedBy: issues.invitedReportedBy,
+  reporterName: issues.reporterName,
+  assignedTo: issues.assignedTo,
+  idempotencyKey: issues.idempotencyKey,
+  closedAt: issues.closedAt,
+  createdAt: issues.createdAt,
+  updatedAt: issues.updatedAt,
+} as const;
+
 export async function createIssue({
   title,
   description,
@@ -265,7 +292,7 @@ export async function createIssue({
   idempotencyKey,
   pinballmapConditionId,
 }: CreateIssueParams): Promise<{
-  issue: Issue;
+  issue: CreatedIssue;
   deliveryPlan: DeliveryPlan;
   /**
    * `true` when the idempotency key matched a prior successful submission and
@@ -299,6 +326,7 @@ export async function createIssue({
     if (idempotencyKey) {
       const existing = await tx.query.issues.findFirst({
         where: sameSubmission(idempotencyKey),
+        columns: { reporterEmail: false },
       });
       if (existing) {
         log.info(
@@ -366,7 +394,7 @@ export async function createIssue({
         // can't infer the index (error 42P10).
         where: sql`${issues.idempotencyKey} IS NOT NULL`,
       })
-      .returning();
+      .returning(CREATED_ISSUE_RETURNING);
 
     if (!issue) {
       // Insert was a no-op due to an idempotency-key conflict. Return the row
@@ -378,6 +406,7 @@ export async function createIssue({
       if (idempotencyKey) {
         const winner = await tx.query.issues.findFirst({
           where: sameSubmission(idempotencyKey),
+          columns: { reporterEmail: false },
         });
         if (winner) {
           log.info(

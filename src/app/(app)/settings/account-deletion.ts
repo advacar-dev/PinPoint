@@ -56,6 +56,7 @@ export async function anonymizeUserReferences(
   return await db.transaction(async (tx) => {
     const profile = await tx.query.userProfiles.findFirst({
       where: eq(userProfiles.id, userId),
+      columns: { role: true, name: true, avatarUrl: true },
     });
 
     if (!profile) {
