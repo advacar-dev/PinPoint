@@ -277,20 +277,23 @@
    container query on the row card (CORE-RESP: component-internal reflow uses
    container queries, not viewport breakpoints). Priority doesn't fit at a
    narrow width, so the narrow layout drops it (still editable in the
-   expanded row) and gives Machine/Severity a fixed 60/40 split; at
+   expanded row) and sizes Severity to its content so the value never clips, with Machine taking
+   the rest (`minmax(0, 1fr)` so wide content can't stretch the tracks past
+   the card); at
    container widths ≥640px there's room for it alongside Severity. "actions"
-   is a wrapper around discard+submit so they can share one grid cell.
+   is a wrapper around discard+submit so they can share one grid cell;
+   "footer" is the narrow flex row holding more+actions.
    Narrow → 3 lines (machine·severity / problem / more·actions); wide → 2
    lines (machine·severity·priority·more / problem·actions). */
 .quick-collapsed {
   display: grid;
   gap: 0.625rem;
   align-items: end;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
-    "machine machine machine severity severity"
-    "problem problem problem problem problem"
-    "more more actions actions actions";
+    "machine severity"
+    "problem problem"
+    "footer footer";
 }
 @container (min-width: 640px) {
   .quick-collapsed {
