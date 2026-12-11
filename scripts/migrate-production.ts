@@ -72,7 +72,13 @@ if (!connectionString) {
 // connects over the `:6543` transaction pooler. Mirrors src/server/db/index.ts
 // and scripts/lib/pg-client.mjs (the canonical PP-d8l8 setting). `max: 1` keeps
 // the migrator on a single connection so its transactions stay coherent.
-const sql = postgres(connectionString, { max: 1, prepare: false });
+// `max_pipeline: 1`: no pipelining, which Supavisor before 2.10 mishandles
+// (incident 2026-12-11; see src/server/db/index.ts).
+const sql = postgres(connectionString, {
+  max: 1,
+  prepare: false,
+  max_pipeline: 1,
+});
 const db = drizzle(sql);
 
 async function main() {

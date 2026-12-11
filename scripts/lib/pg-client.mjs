@@ -26,8 +26,10 @@ export function resolveScriptDatabaseUrl() {
  * `prepare: false` because the transaction pooler (:6543) does not support
  * prepared statements (Supabase docs); one-shot scripts gain nothing from
  * statement caching. Pass `options` to extend (e.g. `{ max: 1 }` for DDL).
- * `prepare: false` is applied last so callers cannot accidentally re-enable
- * prepared statements (which would reintroduce the transaction-pooler hazard).
+ * `max_pipeline: 1` because Supavisor before 2.10 drops or misroutes the reply
+ * to a pipelined query, so it hangs or reaches the wrong caller (incident
+ * 2026-12-11; see src/server/db/index.ts). Both are applied last so callers
+ * cannot accidentally re-enable prepared statements or pipelining.
  * See AGENTS.md §7 (Deployment).
  *
  * @param {string} [databaseUrl]
@@ -38,5 +40,5 @@ export function createScriptClient(
   databaseUrl = resolveScriptDatabaseUrl(),
   options = {}
 ) {
-  return postgres(databaseUrl, { ...options, prepare: false });
+  return postgres(databaseUrl, { ...options, prepare: false, max_pipeline: 1 });
 }
