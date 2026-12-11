@@ -2,18 +2,17 @@
  * Per-page database query budgets (PP-7whay.5), asserted by
  * `e2e/smoke/query-budgets.spec.ts` against the seed data.
  *
- * `queries` is the number of queries one render of the page sends. It is
- * exact: the spec fails when a page sends more, and also when it sends fewer,
- * so a PR that removes a query lowers the page's budget in the same PR (the
- * PP-90to2 query fixes do this).
+ * `queries` is the number of queries one render of the page sends.
+ * `roundTrips` is the longest chain of queries that each waited for the one
+ * before it. The spec renders each page three times and takes the fewest round
+ * trips: they are measured from timing, and a busy server can make two
+ * unchained queries look chained but never the reverse.
  *
- * `roundTrips` is a ceiling on the longest chain of queries that each waited
- * for the one before it. It is measured from timing, so two queries that are
- * not chained can line up one after the other on a busy server; the ceiling
- * is the worst count seen on main, and the spec fails only above it.
- *
- * Raising either number is a reviewed diff: say in the PR why the page needs
- * the extra query or wait.
+ * Both are exact: the spec fails when a page measures more, and also when it
+ * measures fewer, so a PR that removes a query or a wait lowers the page's
+ * budget in the same PR (the PP-90to2 query fixes do this). Raising either
+ * number is a reviewed diff: say in the PR why the page needs the extra query
+ * or wait.
  *
  * Admin pages are signed in as the seeded admin; anonymous pages are signed
  * out. `:collectionId` is the seeded demo collection.
@@ -37,10 +36,10 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
   { path: "/m", viewer: "anonymous", queries: 8, roundTrips: 4 },
   { path: "/m/GDZ", viewer: "admin", queries: 16, roundTrips: 9 },
   { path: "/m/GDZ", viewer: "anonymous", queries: 12, roundTrips: 6 },
-  { path: "/m/GDZ/i/3", viewer: "admin", queries: 7, roundTrips: 3 },
+  { path: "/m/GDZ/i/3", viewer: "admin", queries: 7, roundTrips: 2 },
   { path: "/m/GDZ/i/3", viewer: "anonymous", queries: 3, roundTrips: 1 },
   { path: "/m/GDZ/maintenance", viewer: "admin", queries: 6, roundTrips: 4 },
-  { path: "/m/GDZ/timeline", viewer: "admin", queries: 6, roundTrips: 4 },
+  { path: "/m/GDZ/timeline", viewer: "admin", queries: 6, roundTrips: 3 },
   { path: "/m/GDZ/timeline", viewer: "anonymous", queries: 4, roundTrips: 3 },
   { path: "/issues", viewer: "admin", queries: 17, roundTrips: 6 },
   { path: "/issues", viewer: "anonymous", queries: 11, roundTrips: 4 },
