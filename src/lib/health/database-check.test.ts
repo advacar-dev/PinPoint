@@ -64,6 +64,43 @@ describe("createDatabaseHealthCheck", () => {
     });
   });
 
+  it("does not start another query while a timed-out one is still open", async () => {
+    let clock = 0;
+    let release: () => void = () => undefined;
+    const ping = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        })
+    );
+    const check = createDatabaseHealthCheck({
+      ping,
+      timeoutMs: 3_000,
+      cacheMs: 5_000,
+      now: () => clock,
+    });
+
+    const first = check();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(first).resolves.toEqual({ healthy: false, reason: "timeout" });
+
+    clock += 5_000;
+    await expect(check()).resolves.toEqual({
+      healthy: false,
+      reason: "timeout",
+    });
+    expect(ping).toHaveBeenCalledTimes(1);
+
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    clock += 5_000;
+    const recovered = check();
+    await vi.advanceTimersByTimeAsync(0);
+    release();
+    await expect(recovered).resolves.toEqual({ healthy: true });
+    expect(ping).toHaveBeenCalledTimes(2);
+  });
+
   it("shares one probe between concurrent callers", async () => {
     const ping = vi.fn(() => Promise.resolve([]));
     const check = createDatabaseHealthCheck({ ping });

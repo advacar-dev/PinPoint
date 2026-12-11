@@ -39,9 +39,16 @@ export function createDatabaseHealthCheck(
   } = options;
 
   let inFlight: Promise<DatabaseHealthResult> | undefined;
+  // True from the moment `ping` starts until it settles, even after the timeout
+  // has already answered. A stalled pooler leaves the query open; starting a
+  // new one every cache window would stack them on this public route and use up
+  // the connections real requests need.
+  let pingUnsettled = false;
   let cached: { result: DatabaseHealthResult; at: number } | undefined;
 
   async function probe(): Promise<DatabaseHealthResult> {
+    if (pingUnsettled) return { healthy: false, reason: "timeout" };
+    pingUnsettled = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<DatabaseHealthResult>((resolve) => {
       timer = setTimeout(
@@ -55,7 +62,10 @@ export function createDatabaseHealthCheck(
       .then(
         (): DatabaseHealthResult => ({ healthy: true }),
         (): DatabaseHealthResult => ({ healthy: false, reason: "error" })
-      );
+      )
+      .finally(() => {
+        pingUnsettled = false;
+      });
     try {
       return await Promise.race([query, timeout]);
     } finally {
