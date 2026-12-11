@@ -416,21 +416,29 @@ function QuickRow({
               onValueChange={(v) => onPatch({ priority: v })}
             />
           </Field>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onToggleOpen(true)}
-            style={{ gridArea: "more" }}
-            className="w-full @[640px]:w-auto @[640px]:justify-self-end"
-          >
-            More <ChevronDown className="ml-1 size-4" />
-          </Button>
+          {/* Narrow: one content-sized flex row (More, then Discard+Submit take
+              the rest). Wide: the wrapper dissolves so More and the actions
+              cell land in their own grid areas. */}
           <div
-            style={{ gridArea: "actions" }}
-            className="flex items-center gap-2 [&>*]:flex-1 @[640px]:justify-end @[640px]:[&>*]:flex-none"
+            style={{ gridArea: "footer" }}
+            className="flex items-center gap-2.5 @[640px]:contents"
           >
-            {discardButton}
-            {submitButton}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onToggleOpen(true)}
+              style={{ gridArea: "more" }}
+              className="shrink-0 @[640px]:w-auto @[640px]:justify-self-end"
+            >
+              More <ChevronDown className="ml-1 size-4" />
+            </Button>
+            <div
+              style={{ gridArea: "actions" }}
+              className="flex min-w-0 flex-1 items-center gap-2 [&>*]:flex-1 @[640px]:flex-none @[640px]:justify-end @[640px]:[&>*]:flex-none"
+            >
+              {discardButton}
+              {submitButton}
+            </div>
           </div>
         </div>
       ) : (
@@ -572,7 +580,8 @@ function DiscardButton({
 }): React.JSX.Element {
   const label = (
     <>
-      <Trash2 className="mr-1 size-4" aria-hidden="true" /> Discard
+      <Trash2 className="mr-1 size-4 @max-[290px]:mr-0" aria-hidden="true" />
+      <span className="@max-[290px]:sr-only">Discard</span>
     </>
   );
   const btnClass = "text-muted-foreground hover:text-foreground";

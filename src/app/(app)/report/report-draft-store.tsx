@@ -13,8 +13,10 @@ import {
   type SharedEntry,
   type SingleOnlyState,
 } from "./report-draft-schema";
+import { INITIAL_ENTRY_IDEMPOTENCY_KEY } from "~/lib/issues/idempotency";
 
 export type { SharedEntry, SingleOnlyState };
+export { INITIAL_ENTRY_IDEMPOTENCY_KEY };
 
 export interface Assignee {
   id: string;
@@ -56,6 +58,24 @@ function blankEntry(): SharedEntry {
   return defaultEntry(crypto.randomUUID());
 }
 
+function placeholderEntry(): SharedEntry {
+  return defaultEntry(INITIAL_ENTRY_IDEMPOTENCY_KEY);
+}
+
+/** Replace the deterministic SSR placeholder key with a real unique one
+ *  wherever it appears. The placeholder must never survive into post-hydration
+ *  state, or it could be submitted and share one idempotency token across
+ *  sessions (including a draft briefly persisted with the placeholder before
+ *  the swap, then restored by a second same-browser tab). Applied in every
+ *  hydrate branch so the invariant holds regardless of the restore path. */
+function withRealKeys(list: SharedEntry[]): SharedEntry[] {
+  return list.map((e) =>
+    e.idempotencyKey === INITIAL_ENTRY_IDEMPOTENCY_KEY
+      ? { ...e, idempotencyKey: crypto.randomUUID() }
+      : e
+  );
+}
+
 interface ReportDraftProviderProps {
   machines: MachineOption[];
   assignees: Assignee[];
@@ -67,10 +87,10 @@ export function ReportDraftProvider({
   assignees,
   children,
 }: ReportDraftProviderProps): React.JSX.Element {
-  // SSR-safe: start blank, hydrate from localStorage after mount so the server
-  // and first client render match.
+  // SSR-safe: start blank with a deterministic key, hydrate from localStorage
+  // after mount so the server and first client render match (PP-hqqib).
   const [entries, setEntriesState] = React.useState<SharedEntry[]>(() => [
-    blankEntry(),
+    placeholderEntry(),
   ]);
   const [single, setSingle] = React.useState<SingleOnlyState>(() =>
     emptySingle()
@@ -101,6 +121,10 @@ export function ReportDraftProvider({
       // Corrupt/absent — clear both keys so a poisoned draft can't linger.
       window.localStorage.removeItem(REPORT_DRAFT_KEY);
       window.localStorage.removeItem(LEGACY_DRAFT_KEY);
+      // No stored draft to restore: swap the deterministic SSR placeholder key
+      // for a real unique one now that we're past hydration, so a first-row
+      // submit carries a unique idempotency token (PP-hqqib).
+      setEntriesState(withRealKeys);
       return;
     }
     // Drop a stale machineId that no longer exists in the current list, so a
@@ -109,7 +133,9 @@ export function ReportDraftProvider({
     const restored = draft.entries.map((e) =>
       e.machineId && !validIds.has(e.machineId) ? { ...e, machineId: "" } : e
     );
-    setEntriesState(restored.length > 0 ? restored : [blankEntry()]);
+    setEntriesState(
+      withRealKeys(restored.length > 0 ? restored : [blankEntry()])
+    );
     setSingle(draft.single);
     // Retire the legacy key now that it's folded into the unified draft.
     window.localStorage.removeItem(LEGACY_DRAFT_KEY);

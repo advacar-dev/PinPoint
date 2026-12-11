@@ -139,7 +139,13 @@ async function confirmProductionWrite(tag: string): Promise<boolean> {
 // pooler (which rejects prepared statements — the PP-d8l8 hazard) and harmless
 // on the session pooler. Mirrors scripts/migrate-production.ts and
 // scripts/lib/pg-client.mjs (the canonical PP-d8l8 setting).
-const sql = postgres(connectionString, { max: 1, prepare: false });
+// `max_pipeline: 1`: no pipelining, which Supavisor before 2.10 mishandles
+// (incident 2026-12-11; see src/server/db/index.ts).
+const sql = postgres(connectionString, {
+  max: 1,
+  prepare: false,
+  max_pipeline: 1,
+});
 // db not needed for this script, only sql client
 
 async function main() {

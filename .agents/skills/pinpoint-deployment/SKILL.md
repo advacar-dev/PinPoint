@@ -37,13 +37,23 @@ Full pooler/endpoint reference for PinPoint's Supabase Postgres setup. The one-l
 | `db.<ref>.supabase.co:6543` | Dedicated PgBouncer (paid) | IPv6 (IPv4 with add-on) | no                            | high-perf app traffic                        |
 
 - The shared Supavisor pooler is **already IPv4** on both ports, free, every tier — there is nothing to "enable". The paid **IPv4 add-on** is a separate thing that makes the _direct_ connection IPv4; PinPoint does not need it (the session pooler already gives an IPv4, prepared-statement-capable endpoint).
-- **Transaction pooler (`:6543`) does not support prepared statements** — set `prepare:false` on **every** porsager client that connects there: one-shot scripts (`scripts/lib/pg-client.mjs`) **and the app runtime** (`src/server/db/index.ts`). This is the canonical Drizzle + postgres-js + Supabase serverless setting. `scripts/migrate-production.ts` also sets `prepare:false` as defense-in-depth: it normally runs over the `:5432` session pooler (prepared-statement-capable), but the option keeps it correct if it ever falls back to `:6543`, and it additionally **requires** `POSTGRES_URL_NON_POOLING` in production rather than silently falling back (PP-xhqt).
+- **Transaction pooler (`:6543`) does not support prepared statements** — set `prepare:false` (and `max_pipeline: 1`, see the pipelining hazard below) on **every** porsager client that connects there: one-shot scripts (`scripts/lib/pg-client.mjs`) **and the app runtime** (`src/server/db/index.ts`). This is the canonical Drizzle + postgres-js + Supabase serverless setting. `scripts/migrate-production.ts` also sets `prepare:false` as defense-in-depth: it normally runs over the `:5432` session pooler (prepared-statement-capable), but the option keeps it correct if it ever falls back to `:6543`, and it additionally **requires** `POSTGRES_URL_NON_POOLING` in production rather than silently falling back (PP-xhqt).
 
 ### Write/transaction hazard (resolved, PP-d8l8)
 
 Multi-statement write transactions over the `:6543` transaction pooler with prepared statements caused **silent commit loss** in prod (the driver saw COMMIT succeed; nothing persisted — incident 2026-06-18). Root cause: the runtime client (`src/server/db/index.ts`) used postgres-js's default `prepare:true`. **Fixed by setting `prepare:false` on the runtime client** — one client-level option that covers all write transactions and standalone writes; no read/write split or session-pooler routing needed (the `:5432` session pooler is wrong for Vercel serverless — session mode exhausts connections under Fluid Compute). The app-layer read-back guard in `src/services/issues.ts` (PP-qk7s) remains as a tripwire until prod confirms the fix, then is removed in a follow-up.
 
 **Do not reintroduce `prepare:true` on a `:6543` client.**
+
+### Pipelining hazard (incident 2026-12-11)
+
+Supavisor before 2.10 mishandles pipelined queries in transaction mode: it hands the server connection back at the first `ReadyForQuery` and drops or misroutes the reply to a query sent behind it. The query never settles, so the request hangs until Vercel's 300 s limit; the backend left mid-query later fails an unrelated request with `57014` (`command_tag: PARSE`); and a pipelined reply can reach a different client. Prod's Supavisor behaves like a pre-2.10 release. It hung prod pages for hours after #2733 cut the runtime pool to `max: 5`, because one page's 6–9 concurrent queries then exceeded the pool and postgres-js pipelined them.
+
+- **Set `max_pipeline: 1` on every porsager client that can reach `:6543`** (one query in flight per connection): the runtime client, `scripts/lib/pg-client.mjs` (forced over caller options), and both migration scripts. `src/server/db/pooler-options.test.ts` fails if any of them drops it. **This needs postgres-js v4.** v3 has no safe setting: its `max_pipeline: 0` stops `sql.begin` from getting a connection, so every transaction fails with `UNSAFE_TRANSACTION`, and `max_pipeline: 1` in v3 still pipelines one query.
+- The runtime client also sets `query_timeout: 7` (seconds, waiting plus running), so a silent pooler rejects with `QUERY_TIMEOUT` instead of holding a request for 300 s. It connects as `postgres`, which has no role `statement_timeout` (only the cluster's 2 min).
+- Pipelining is not reproducible against a direct Postgres connection or Supavisor 2.10+. To test, enable `[db.pooler]` in `supabase/config.toml.template` and pin the image with `supabase/.temp/pooler-version` (`2.9.13` reproduces), and send a mix of parameterless and parameterized queries above the pool size, plus `sql.begin` transactions.
+
+**Do not remove `max_pipeline: 1` from a `:6543` client while prod's Supavisor is older than 2.10.**
 
 ## Database Migrations (day-to-day)
 

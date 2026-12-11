@@ -38,20 +38,27 @@ const globalForDb = globalThis as unknown as {
 // about five minutes (incident 2026-12-10). Idle connections now close after
 // 20 s, so a burst frees its slots within seconds.
 //
-// `max` stays at postgres-js's default of 10 because of pipelining. When every
-// connection is busy, postgres-js v3 writes the next query onto a busy
-// connection, and the transaction pooler mishandles that: one query's Parse is
-// stranded on a backend that never gets the rest, Postgres cancels it after
-// statement_timeout (2 min), and a pipelined query can get another query's
-// rows. With `max: 5`, any page running more than 5 queries at once pipelined,
-// so pages hung for 2 minutes and then failed with 57014 (incident
-// 2026-12-11). At 10, pipelining needs more than 10 concurrent queries on one
-// instance; prod logged no 57014 in the 30 days before `max` was lowered.
-// This is the interim fix: it lowers how often pipelining happens, not
-// whether it can. v3 cannot turn pipelining off: `max_pipeline: 0` also stops
-// `sql.begin` from getting its connection, so every transaction fails with
-// UNSAFE_TRANSACTION. The real fix is postgres-js v4 (PR #2708) with
-// `max_pipeline: 1`, which in v4 means one query in flight per connection.
+// `max_pipeline: 1` is REQUIRED on the transaction pooler: one query in flight
+// per connection. postgres-js otherwise writes queries onto a connection that
+// is still waiting on an earlier one (pipelining), and Supavisor before 2.10
+// mishandles that: it hands the server connection back at the first
+// ReadyForQuery and drops or misroutes the pipelined query's reply. The query
+// never settles, so the request hangs until Vercel's 300 s limit; a backend
+// left mid-query later fails an unrelated request with 57014; and locally a
+// pipelined reply reached a different client. Once `max: 5` let a single page
+// cross the pool size, this hung prod pages for hours (incident 2026-12-11).
+// postgres-js v3 had no safe setting: its `max_pipeline: 0` also stopped
+// `sql.begin` from getting a connection, so every transaction failed with
+// UNSAFE_TRANSACTION. In v4, 1 is the minimum and means no pipelining.
+// scripts/lib/pg-client.mjs and the migration scripts set it for the same
+// reason; src/server/db/pooler-options.test.ts fails if any of them drops it.
+//
+// `query_timeout` is the backstop if the pooler goes silent anyway: a query
+// that has not settled after 7 s, waiting for a connection and running
+// together, is canceled and rejects with QUERY_TIMEOUT instead of holding the
+// request for 300 s. This client connects as `postgres`, which has no
+// statement_timeout of its own (only the cluster's 2 min); 7 s sits just under
+// the 8 s Supabase gives its API roles (`authenticated`, `authenticator`).
 const conn =
   globalForDb.conn ??
   postgres(databaseUrl, {
@@ -59,6 +66,8 @@ const conn =
     max: 10,
     idle_timeout: 20,
     max_lifetime: 60 * 30,
+    max_pipeline: 1,
+    query_timeout: 7,
   });
 if (process.env.NODE_ENV !== "production") globalForDb.conn = conn;
 
