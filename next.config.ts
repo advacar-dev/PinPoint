@@ -221,9 +221,20 @@ const nextConfig: NextConfig = {
 // TypeScript ("CssSyntaxError" on a non-CSS file), or a webpack-loader worker
 // gets a PostCSS task ("Cannot read properties of undefined (reading 'map')").
 // Builds use Next's defaults for both, as they did before PP-zg3q.
+//
+// PP-8mmji: the E2E web server (playwright.config.ts) turns Turbopack's
+// persistent dev cache off with PINPOINT_DISABLE_DEV_CACHE=1. On a long-lived
+// runner `.next/dev/cache` outlives every run and grows without bound (5.5 GB
+// on the Bazzite crabbox slot); a run that restored it sometimes entered a
+// loop of empty "Compiled in 1ms" cycles that never built `/login`, so auth
+// setup timed out on hydration, then the next run passed, and so on. A cold
+// compile costs about 4% of a smoke run (150s with the cache off vs 153s warm).
 const devServerExperimental: NextConfig["experimental"] = {
   turbopackMemoryEviction: "full",
   turbopackPluginRuntimeStrategy: "workerThreads",
+  ...(process.env["PINPOINT_DISABLE_DEV_CACHE"] === "1"
+    ? { turbopackFileSystemCacheForDev: false }
+    : {}),
 };
 
 const withMDX = createMDX();
