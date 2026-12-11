@@ -4,7 +4,7 @@
 -- matching, so the invited record was never cleaned up.
 --
 -- INSTRUCTIONS:
--- 1. Test locally first: pnpm run db:seed:from-prod
+-- 1. Test locally first against a local database seeded with a matching case-mismatch row
 -- 2. Run diagnostic query (Step 1) to verify matches
 -- 3. Run cleanup in a transaction (Step 2)
 -- 4. Apply to production via: psql $POSTGRES_URL -f scripts/fix-duplicate-email-accounts.sql

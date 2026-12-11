@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { asDbOrTx, getTestDb, setupTestDb } from "~/test/setup/pglite";
+import {
+  asDbOrTx,
+  countDbQueries,
+  getTestDb,
+  setupTestDb,
+} from "~/test/setup/pglite";
 import { createTestMachine } from "~/test/helpers/factories";
+import {
+  expectTagsMatchCatalog,
+  loadMachineTagSource,
+  tagsOfMachine,
+} from "~/test/helpers/machine-tags";
 import { machines, opdbMachines, pinballmapCatalog } from "~/server/db/schema";
 import type { MachineTag } from "~/lib/tags/types";
 
@@ -11,7 +21,7 @@ vi.mock("~/server/db", async () => {
 
 const { loadMachineViewFromDatabase } =
   await import("~/lib/machines/view/queries");
-const { getTagsForMachine, listTags } = await import("~/lib/tags/tags");
+const { listTags } = await import("~/lib/tags/tags");
 
 /**
  * Type, Display and Player Count tags (spec collections-and-tags 9.1–9.6): taken
@@ -151,7 +161,7 @@ describe("OPDB tags", () => {
         })
       )?.id ?? "";
 
-    const gz = await getTagsForMachine(asDbOrTx(db), await idOf("GZ"));
+    const gz = await tagsOfMachine(asDbOrTx(db), await idOf("GZ"));
     const label = (tag: MachineTag): string =>
       `${tag.kind === "automatic" ? tag.type : "hand"}:${tag.name}`;
     expect(gz.map(label)).toEqual([
@@ -160,20 +170,42 @@ describe("OPDB tags", () => {
       "player-count:4 Players",
     ]);
     for (const initials of ["BLK", "NOP"]) {
-      expect(
-        await getTagsForMachine(asDbOrTx(db), await idOf(initials))
-      ).toEqual([]);
+      expect(await tagsOfMachine(asDbOrTx(db), await idOf(initials))).toEqual(
+        []
+      );
     }
     expect(
-      (await getTagsForMachine(asDbOrTx(db), await idOf("HB"))).map(label)
+      (await tagsOfMachine(asDbOrTx(db), await idOf("HB"))).map(label)
     ).toEqual(["manufacturer:Garage"]);
     expect(
-      (await getTagsForMachine(asDbOrTx(db), await idOf("KS"))).map(label)
+      (await tagsOfMachine(asDbOrTx(db), await idOf("KS"))).map(label)
     ).toEqual([
       "type:Electromechanical",
       "display:Lights",
       "player-count:2 Players",
     ]);
+  });
+
+  it("gives every machine the tags the whole-catalog browse gives it", async () => {
+    await expectTagsMatchCatalog(asDbOrTx(await getTestDb()));
+  });
+
+  it("reads a machine's tags with three queries, however many machines exist", async () => {
+    const db = await getTestDb();
+    const gz = await db.query.machines.findFirst({
+      where: (machine, { eq }) => eq(machine.initials, "GZ"),
+      columns: { id: true },
+    });
+    const source = await loadMachineTagSource(asDbOrTx(db), gz?.id ?? "");
+    const { getTagsForMachine } = await import("~/lib/tags/tags");
+
+    // Its hand-applied tags, every machine's manufacturer, and its OPDB record.
+    const { result, queries } = await countDbQueries(() =>
+      getTagsForMachine(asDbOrTx(db), source)
+    );
+
+    expect(queries).toBe(3);
+    expect(result.length).toBeGreaterThan(0);
   });
 
   it("scopes Machine View to a tag's members", async () => {

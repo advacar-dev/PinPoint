@@ -35,6 +35,7 @@ import { TopScoresCard } from "~/components/machines/TopScoresCard";
 import { InfoHero } from "./info-hero";
 import { InfoRail } from "./info-rail";
 import { listTags } from "~/lib/tags/tags";
+import { getRecentMachineActivity } from "~/lib/timeline/recent-activity";
 import { toTagEditorGroups } from "~/lib/tags/editor";
 import { isRemoved } from "~/lib/machines/presence";
 import { MachineTagEditor } from "~/components/tags/MachineTagEditor";
@@ -60,11 +61,15 @@ export default async function MachineInfoTab({
 }): Promise<React.JSX.Element> {
   const { initials } = await params;
 
-  const { userId, role } = await getViewer();
+  // The viewer and the machine do not depend on each other, so they load
+  // together. Both are request-deduped with the layout's reads.
+  const [{ userId, role }, { machine }] = await Promise.all([
+    getViewer(),
+    getMachineForLayout(initials),
+  ]);
 
   const accessLevel = getAccessLevel(role);
 
-  const { machine } = await getMachineForLayout(initials);
   if (!machine) {
     notFound();
   }
@@ -146,19 +151,64 @@ export default async function MachineInfoTab({
   // whenever the viewer lacked the capability — the same confident wrong answer
   // the old control gave APC's whole fleet (CORE-ARCH-012). It is one
   // location-wide singleton row.
-  const pbmState = await getPinballMapState();
-  const configured = pbmState?.locationId != null;
-  const snapshot = configured ? (pbmState.snapshotJson ?? null) : null;
+  //
+  // The lineup, the same-title group and the abandoned entries each need only
+  // the machine, so they start with the page's other reads below instead of
+  // one after another.
+  const pbmStatePromise = getPinballMapState();
+
+  // The Recent activity section renders after this page returns, so its read
+  // starts here with the rest. The section awaits the same request-deduped
+  // promise, so a failure still surfaces inside that section alone; the empty
+  // catch only keeps it from rejecting unhandled before the section reads it.
+  getRecentMachineActivity(machine.id).catch(() => undefined);
 
   // The same-title group is diagnose-only, because coverage feeds nothing but
   // the Config-issue warning. It has to be read for THAT, though: coverage is
   // what separates Covered (quiet) from Lingering (out of sync), so deriving
   // without it would raise a warning on a machine whose entry a sibling covers
   // — and send the reader to a Manage tab that says everything is fine.
-  const sameTitle: SameTitleMachine[] =
+  const sameTitlePromise: Promise<SameTitleMachine[]> =
     canDiagnose && machine.pinballmapMachineId !== null
-      ? await getSameTitleMachines(machine.pinballmapMachineId)
-      : [];
+      ? getSameTitleMachines(machine.pinballmapMachineId)
+      : Promise.resolve([]);
+
+  // Read for every diagnoser, though it only matters when the location is
+  // configured and the listing is in step: it costs no extra round trip, and
+  // gating it on the lineup read would add one.
+  const abandonedPromise = canDiagnose
+    ? listSurfacingAbandonedForMachine(machine.id)
+    : Promise.resolve([]);
+
+  // Owners tag their own machines; technicians and admins any (spec 11.4,
+  // 11.10). Only `tags.manage` holders create tags while tagging (11.15).
+  const canTag = checkPermission("tags.apply", accessLevel, ownershipContext);
+  const canCreateTags = checkPermission("tags.manage", accessLevel);
+
+  const [
+    pbmState,
+    sameTitle,
+    abandonedListings,
+    topScores,
+    tags,
+    tagGroups,
+    credits,
+    pinTips,
+  ] = await Promise.all([
+    pbmStatePromise,
+    sameTitlePromise,
+    abandonedPromise,
+    machine.iscoredGameId
+      ? getTopScoresForMachine(machine.iscoredGameId, 3)
+      : Promise.resolve([]),
+    getMachineTags(machine),
+    // Only an editor needs every tag.
+    canTag ? listTags() : Promise.resolve(null),
+    getMachineCredits(machine),
+    getMachinePinTips(machine.pinballmapTitle?.opdbId ?? null),
+  ]);
+  const configured = pbmState?.locationId != null;
+  const snapshot = configured ? (pbmState.snapshotJson ?? null) : null;
 
   const baseListingView = derivePbmListingView({
     machineId: machine.id,
@@ -191,28 +241,12 @@ export default async function MachineInfoTab({
       // only job is to send a reader there, so an unfiltered count here fires
       // on entries the alert then hides and points at a page showing nothing
       // wrong.
-      (await listSurfacingAbandonedForMachine(machine.id)).length > 0);
+      abandonedListings.length > 0);
 
   // Manage admits editors to the full page and refresh-capable members to its
   // read-only Pinball Map section (spec 4.9). Keep this in step with the shared
   // tab layout and the route-level deep-link guard.
   const canOpenManage = canAccessMachineManage(accessLevel, ownershipContext);
-
-  // Owners tag their own machines; technicians and admins any (spec 11.4,
-  // 11.10). Only `tags.manage` holders create tags while tagging (11.15).
-  const canTag = checkPermission("tags.apply", accessLevel, ownershipContext);
-  const canCreateTags = checkPermission("tags.manage", accessLevel);
-
-  const [topScores, tags, tagGroups, credits, pinTips] = await Promise.all([
-    machine.iscoredGameId
-      ? getTopScoresForMachine(machine.iscoredGameId, 3)
-      : Promise.resolve([]),
-    getMachineTags(machine.id),
-    // Request-deduped with the read above; only an editor needs every tag.
-    canTag ? listTags() : Promise.resolve(null),
-    getMachineCredits(machine),
-    getMachinePinTips(machine.pinballmapTitle?.opdbId ?? null),
-  ]);
 
   const tagEditor =
     tagGroups === null ? null : (
