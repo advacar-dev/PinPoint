@@ -49,10 +49,13 @@ export function createDatabaseHealthCheck(
         timeoutMs
       );
     });
-    const query = ping().then(
-      (): DatabaseHealthResult => ({ healthy: true }),
-      (): DatabaseHealthResult => ({ healthy: false, reason: "error" })
-    );
+    // `.then(ping)` turns a synchronous throw from `ping` into a rejection too.
+    const query = Promise.resolve()
+      .then(ping)
+      .then(
+        (): DatabaseHealthResult => ({ healthy: true }),
+        (): DatabaseHealthResult => ({ healthy: false, reason: "error" })
+      );
     try {
       return await Promise.race([query, timeout]);
     } finally {

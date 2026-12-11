@@ -31,6 +31,17 @@ describe("createDatabaseHealthCheck", () => {
     expect(result).toEqual({ healthy: false, reason: "error" });
   });
 
+  it("is unhealthy, and clears its timer, when the probe throws synchronously", async () => {
+    const check = createDatabaseHealthCheck({
+      ping: () => {
+        throw new Error("client closed");
+      },
+    });
+
+    await expect(check()).resolves.toEqual({ healthy: false, reason: "error" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("is unhealthy once the probe takes longer than the timeout", async () => {
     const check = createDatabaseHealthCheck({
       ping: () => new Promise(() => undefined),
