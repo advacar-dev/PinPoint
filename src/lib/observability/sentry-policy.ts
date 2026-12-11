@@ -273,7 +273,8 @@ function readPinpointBestEffortContext(event: ErrorEvent): boolean | undefined {
  *
  * Intentionally runs only when an exception or `contexts.pinpoint.bestEffort`
  * is present: hint-less `Sentry.captureMessage` events without pinpoint context
- * are left untagged (and caught by Rule 2's negated filters in the runbook).
+ * are left untagged (and caught by the primary-path alert's negated filters in
+ * `docs/runbooks/sentry-alert-best-effort.md`).
  * Runs even if `reportError` already tagged the event so a direct caller
  * passing partial/lower tags can never downgrade a P0/P1 exception.
  *
