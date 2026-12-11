@@ -141,7 +141,9 @@ export const config = {
      * - manifest.webmanifest (browsers fetch it without cookies, so the
      *   login redirect would hide it from "Add to Home screen")
      * - Assets with extensions (.svg, .png, .jpg, .jpeg, .gif, .webp)
-     * - /api/health (health check endpoint)
+     * - /api/health and /api/health/db (health check endpoints; the uptime
+     *   monitor polls them without cookies, and a session refresh per poll
+     *   would put the Supabase auth service in the health path)
      *
      * Every alternative MUST be anchored — `$` for an exact path, a trailing
      * `/` for a directory. The lookahead runs right after the leading `/`, so
@@ -149,6 +151,6 @@ export const config = {
      * and any path the proxy skips loses the nonce CSP and the session
      * refresh (PP-5aev). Next reads this statically: keep it a literal.
      */
-    "/((?!_next/static/|_next/image$|favicon\\.ico$|manifest\\.webmanifest$|api/health$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static/|_next/image$|favicon\\.ico$|manifest\\.webmanifest$|api/health(?:/db)?$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

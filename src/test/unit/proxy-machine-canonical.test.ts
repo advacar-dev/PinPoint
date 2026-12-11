@@ -43,6 +43,7 @@ describe("request proxy", () => {
       "/logo.svg",
       "/images/machine.webp",
       "/api/health",
+      "/api/health/db",
     ])("skips %s", (path) => {
       expect(matcher.test(path)).toBe(false);
     });
@@ -54,7 +55,8 @@ describe("request proxy", () => {
       "/m/afm",
       "/manifestXwebmanifest",
       "/api/healthz",
-      "/api/health/db",
+      "/api/health/db/x",
+      "/api/health/dbx",
       "/favicon.icoX",
       "/manifest.webmanifest-x",
       "/_next/imageX",
