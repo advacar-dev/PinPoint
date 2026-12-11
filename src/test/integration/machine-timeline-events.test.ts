@@ -1,8 +1,18 @@
 import { describe, it, expect } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { asDbOrTx, getTestDb, setupTestDb } from "~/test/setup/pglite";
+import {
+  asDbOrTx,
+  countDbQueries,
+  getTestDb,
+  setupTestDb,
+} from "~/test/setup/pglite";
 import { createTestMachine, createTestUser } from "~/test/helpers/factories";
-import { machines, timelineEvents, userProfiles } from "~/server/db/schema";
+import {
+  invitedUsers,
+  machines,
+  timelineEvents,
+  userProfiles,
+} from "~/server/db/schema";
 import {
   createMachineTimelineEvent,
   createMachineComment,
@@ -320,6 +330,58 @@ describe("machine-events helpers (PGlite)", () => {
   });
 
   describe("getMachineTimeline", () => {
+    it("reads events and the people on them in one query", async () => {
+      const { db, user, machine } = await seed();
+      const [invited] = await db
+        .insert(invitedUsers)
+        .values({
+          firstName: "Ivy",
+          lastName: "Invited",
+          email: "ivy@example.com",
+        })
+        .returning();
+      if (!invited) throw new Error("invite insert failed");
+      const tx = asDbOrTx(db);
+
+      await createMachineTimelineEvent(
+        machine.id,
+        {
+          sourceType: "lifecycle",
+          tag: "lifecycle",
+          eventData: { kind: "machine_added" },
+        },
+        tx
+      );
+      await createMachineTimelineEvent(
+        machine.id,
+        {
+          sourceType: "lifecycle",
+          tag: "lifecycle",
+          eventData: { kind: "owner_set" },
+          people: [
+            { role: "to_owner", userId: user.id },
+            { role: "from_owner", invitedId: invited.id },
+          ],
+        },
+        tx
+      );
+
+      const { result: rows, queries } = await countDbQueries(() =>
+        getMachineTimeline(tx, { machineId: machine.id })
+      );
+
+      expect(queries).toBe(1);
+      const ownerRow = rows.find((row) => row.eventData?.kind === "owner_set");
+      expect(ownerRow?.people).toEqual({
+        to_owner: { displayName: "Test User", isInvited: false },
+        from_owner: { displayName: "Ivy Invited", isInvited: true },
+      });
+      const addedRow = rows.find(
+        (row) => row.eventData?.kind === "machine_added"
+      );
+      expect(addedRow?.people).toEqual({});
+    });
+
     it("returns rows newest-first, scoped to machineId", async () => {
       const { db, user, machine } = await seed();
       const otherMachine = createTestMachine({ initials: "ZZ" });
