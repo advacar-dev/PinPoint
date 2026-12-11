@@ -93,8 +93,6 @@
     "preflight": "python3 scripts/quiet-run.py --label preflight -- bash scripts/workflow/preflight.sh",
     "preflight:human": "bash scripts/workflow/preflight.sh",
     "preflight:readiness": "bash scripts/workflow/preflight-readiness.sh",
-    "db:backup": "bash scripts/backup-production.sh",
-    "db:seed:from-prod": "bash scripts/seed-from-backup.sh",
     "discord:rollout-notice": "node --conditions=react-server --env-file=.env.local --import tsx scripts/discord-notification-rollout.ts",
     "chores:backups": "node scripts/check-prod-backups.mjs",
     "chores:readonly-role": "node scripts/check-readonly-role.mjs",
