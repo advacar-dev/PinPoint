@@ -319,6 +319,29 @@ describe("sentryBeforeSend", () => {
       },
     },
     {
+      label: "Supavisor EMAXCONN verbatim production message",
+      originalException: Object.assign(
+        new Error("(EMAXCONN) max client connections reached, limit: 200"),
+        { code: "XX000" }
+      ),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "EMAXCONN",
+      },
+    },
+    {
+      label: "postgres-js connect timeout message without a code",
+      originalException: new Error(
+        "write CONNECT_TIMEOUT db.example.test:6543"
+      ),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "CONNECT_TIMEOUT",
+      },
+    },
+    {
       label: "Supavisor EMAXCONN via code",
       originalException: Object.assign(new Error("pooler limit"), {
         code: "EMAXCONN",
@@ -433,6 +456,34 @@ describe("sentryBeforeSend", () => {
       db_error_code: "DB_RESPONSE_INTEGRITY",
     });
   });
+
+  it.each([
+    {
+      label: "EMAXCONN as stored for the 2026-12-10 outage",
+      type: "m",
+      value: "(EMAXCONN) max client connections reached, limit: 200",
+      expectedTags: { alert_tier: "p1", db_error_code: "EMAXCONN" },
+    },
+    {
+      label: "57014 statement timeout as stored for PINPOINT-3K",
+      type: "m",
+      value: "canceling statement due to statement timeout",
+      expectedTags: { alert_tier: "p1", db_error_code: "57014" },
+    },
+  ])(
+    "tags a serialized-only event carrying $label",
+    ({ type, value, expectedTags }) => {
+      const event: ErrorEvent = {
+        type: undefined,
+        exception: { values: [{ type, value }] },
+      };
+
+      expect(sentryBeforeSend(event)?.tags).toEqual({
+        best_effort: "false",
+        ...expectedTags,
+      });
+    }
+  );
 
   it("does not misclassify user text inside Drizzle wrapper messages as P1", () => {
     const uniqueViolation = Object.assign(
