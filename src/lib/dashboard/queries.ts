@@ -17,7 +17,7 @@ import {
   machineNotRemoved,
 } from "~/lib/machines/queries";
 import type { DbTransaction } from "~/server/db";
-import { issues, machines, userProfiles } from "~/server/db/schema";
+import { issues, machines } from "~/server/db/schema";
 
 type DashboardIssueColumns = Pick<
   InferSelectModel<typeof issues>,
@@ -55,7 +55,6 @@ export type DashboardRecentIssue = DashboardIssueColumns & {
 };
 
 export interface DashboardData {
-  userProfile: DashboardPersonRef | undefined;
   assignedIssues: DashboardAssignedIssue[];
   recentIssues: DashboardRecentIssue[];
   newestMachines: (DashboardMachineRef & { createdAt: Date })[];
@@ -73,19 +72,7 @@ export async function loadDashboardData(
   tx: DbTransaction,
   userId?: string
 ): Promise<DashboardData> {
-  // Query 1: User Profile
-  // Fetch user profile to ensure existence or display name (parallelized)
-  const userProfilePromise = userId
-    ? tx.query.userProfiles.findFirst({
-        where: eq(userProfiles.id, userId),
-        columns: {
-          id: true,
-          name: true,
-        },
-      })
-    : Promise.resolve(undefined);
-
-  // Query 2: Issues assigned to current user (with machine relation)
+  // Query 1: Issues assigned to current user (with machine relation)
   // Run this conditionally if userId is present, otherwise return empty array
   const assignedIssuesPromise = userId
     ? tx.query.issues.findMany({
@@ -120,21 +107,7 @@ export async function loadDashboardData(
       })
     : Promise.resolve([]);
 
-  // Query 2b: Count of issues assigned to current user (Fixes capped count bug & optimizes)
-  const assignedIssuesCountPromise = userId
-    ? tx
-        .select({ count: sql<number>`count(*)::int` })
-        .from(issues)
-        .where(
-          and(
-            eq(issues.assignedTo, userId),
-            notInArray(issues.status, [...CLOSED_STATUSES]),
-            issueMachineNotRemoved()
-          )
-        )
-    : Promise.resolve([{ count: 0 }]);
-
-  // Query 3: Recently reported issues (last 10, with machine and all reporter types)
+  // Query 2: Recently reported issues (last 10, with machine and all reporter types)
   const recentIssuesPromise = tx.query.issues.findMany({
     where: issueMachineNotRemoved(),
     orderBy: desc(issues.createdAt),
@@ -174,7 +147,7 @@ export async function loadDashboardData(
     },
   });
 
-  // Query 4: Newest machines (3 most recently added)
+  // Query 3: Newest machines (3 most recently added)
   const newestMachinesPromise = tx.query.machines.findMany({
     where: machineNotRemoved(),
     orderBy: desc(machines.createdAt),
@@ -187,7 +160,7 @@ export async function loadDashboardData(
     },
   });
 
-  // Query 4b: Recently fixed machines
+  // Query 4: Recently fixed machines
   // Machines that had major/unplayable issues but now have none
   // Ordered by when the last major/unplayable issue was closed
   const recentlyFixedMachinesPromise = tx
@@ -227,66 +200,54 @@ export async function loadDashboardData(
     .orderBy(sql`max(${issues.updatedAt}) DESC`)
     .limit(3);
 
-  // Query 5: Total open issues count
-  const totalOpenIssuesPromise = tx
-    .select({ count: sql<number>`count(*)::int` })
-    .from(issues)
-    .where(
-      and(
-        notInArray(issues.status, [...CLOSED_STATUSES]),
-        issueMachineNotRemoved()
-      )
-    );
-
-  // Query 6: Machines needing service (machines with `major` or `unplayable` open issues)
-  // count(distinct) on the issues table; Removed machines drop out through
-  // the correlated presence check rather than a JOIN.
-  const machinesNeedingServicePromise = tx
+  // Query 5: The three stat counts in one pass over the open issues on
+  // non-Removed machines. Each count is a `count(...) filter (where ...)` over
+  // the same row set the three separate queries used to scan:
+  //   - totalOpenIssues: every row
+  //   - machinesNeedingService: distinct machines among major/unplayable rows
+  //   - myIssuesCount: rows assigned to the viewer (0 when signed out)
+  // Removed machines drop out through the correlated presence check rather
+  // than a JOIN.
+  const statCountsPromise = tx
     .select({
-      count: sql<number>`count(distinct ${issues.machineInitials})::int`,
+      totalOpenIssues: sql<number>`count(*)::int`,
+      machinesNeedingService: sql<number>`(count(distinct ${issues.machineInitials}) filter (where ${inArray(issues.severity, ["major", "unplayable"])}))::int`,
+      myIssuesCount: userId
+        ? sql<number>`(count(*) filter (where ${eq(issues.assignedTo, userId)}))::int`
+        : sql<number>`0`,
     })
     .from(issues)
     .where(
       and(
         notInArray(issues.status, [...CLOSED_STATUSES]),
-        inArray(issues.severity, ["major", "unplayable"]),
         issueMachineNotRemoved()
       )
     );
 
   // Execute all queries in parallel
   const [
-    userProfile,
     assignedIssues,
-    assignedIssuesCountResult,
     recentIssues,
     newestMachines,
     recentlyFixedMachines,
-    totalOpenIssuesResult,
-    machinesNeedingServiceResult,
+    statCountsRows,
   ] = await Promise.all([
-    userProfilePromise,
     assignedIssuesPromise,
-    assignedIssuesCountPromise,
     recentIssuesPromise,
     newestMachinesPromise,
     recentlyFixedMachinesPromise,
-    totalOpenIssuesPromise,
-    machinesNeedingServicePromise,
+    statCountsPromise,
   ]);
 
-  const totalOpenIssues = totalOpenIssuesResult[0]?.count ?? 0;
-  const machinesNeedingService = machinesNeedingServiceResult[0]?.count ?? 0;
-  const myIssuesCount = assignedIssuesCountResult[0]?.count ?? 0;
+  const statCounts = statCountsRows[0];
 
   return {
-    userProfile,
     assignedIssues,
     recentIssues,
     newestMachines,
     recentlyFixedMachines,
-    totalOpenIssues,
-    machinesNeedingService,
-    myIssuesCount,
+    totalOpenIssues: statCounts?.totalOpenIssues ?? 0,
+    machinesNeedingService: statCounts?.machinesNeedingService ?? 0,
+    myIssuesCount: statCounts?.myIssuesCount ?? 0,
   };
 }
