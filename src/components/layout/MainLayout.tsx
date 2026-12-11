@@ -1,8 +1,6 @@
 import type React from "react";
 import { db } from "~/server/db";
-import { notifications, issues, machines } from "~/server/db/schema";
-import { eq, desc, inArray } from "drizzle-orm";
-import { type EnrichedNotification } from "~/components/notifications/NotificationList";
+import { loadHeaderNotifications } from "~/lib/notifications/queries";
 import { getHealedViewer } from "~/lib/auth/viewer";
 import { AppHeader } from "./AppHeader";
 import { BottomTabBar } from "./BottomTabBar";
@@ -33,74 +31,9 @@ export async function MainLayout({
   // (getViewer), and heals a missing profile row.
   const { userId, profile: userProfile } = await getHealedViewer();
 
-  let enrichedNotifications: EnrichedNotification[] = [];
-
-  if (userId) {
-    const userNotifications = await db.query.notifications.findMany({
-      where: eq(notifications.userId, userId),
-      orderBy: [desc(notifications.createdAt)],
-      limit: 20,
-    });
-
-    // Enrich notifications with links
-    const issueIds = userNotifications
-      .filter((n) => n.resourceType === "issue")
-      .map((n) => n.resourceId);
-    const machineIds = userNotifications
-      .filter((n) => n.resourceType === "machine")
-      .map((n) => n.resourceId);
-
-    const issuesData =
-      issueIds.length > 0
-        ? await db.query.issues.findMany({
-            where: inArray(issues.id, issueIds),
-            columns: { id: true, machineInitials: true, issueNumber: true },
-          })
-        : [];
-
-    const machinesData =
-      machineIds.length > 0
-        ? await db.query.machines.findMany({
-            where: inArray(machines.id, machineIds),
-            columns: { id: true, initials: true },
-          })
-        : [];
-
-    // CORE-SEC-006: Map to minimal shape before passing to client component
-    enrichedNotifications = userNotifications.map((n) => {
-      let link = "/dashboard";
-      let machineInitials: string | undefined;
-      let issueNumber: number | undefined;
-
-      if (n.resourceType === "issue") {
-        const issue = issuesData.find((i) => i.id === n.resourceId);
-        if (issue) {
-          link = `/m/${issue.machineInitials}/i/${issue.issueNumber}`;
-          machineInitials = issue.machineInitials;
-          issueNumber = issue.issueNumber;
-        }
-      } else {
-        // If not an issue, it must be a machine based on resourceType enum
-        const machine = machinesData.find((m) => m.id === n.resourceId);
-        if (machine) {
-          // A Pinball Map comment lands on the machine's timeline.
-          link =
-            n.type === "pinballmap_comment"
-              ? `/m/${machine.initials}/timeline`
-              : `/m/${machine.initials}`;
-          machineInitials = machine.initials;
-        }
-      }
-      return {
-        id: n.id,
-        type: n.type,
-        createdAt: n.createdAt,
-        link,
-        machineInitials,
-        issueNumber,
-      };
-    });
-  }
+  const enrichedNotifications = userId
+    ? await loadHeaderNotifications(db, userId)
+    : [];
 
   const canMultiple =
     Boolean(userId) &&

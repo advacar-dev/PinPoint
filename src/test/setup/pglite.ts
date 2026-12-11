@@ -15,7 +15,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { citext } from "@electric-sql/pglite/contrib/citext";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { beforeAll, afterEach } from "vitest";
+import { beforeAll, afterEach, vi } from "vitest";
 import type { Db, DbOrTx } from "~/server/db";
 import * as schema from "~/server/db/schema";
 import { runInTransactionContext } from "~/server/db/transaction-context";
@@ -71,6 +71,26 @@ export async function getTestDb(): Promise<PgliteDatabase<typeof schema>> {
   await pgliteInstance.exec(schemaSql);
 
   return testDb;
+}
+
+/**
+ * Run `fn` and return how many queries reached the worker-scoped PGlite
+ * instance while it ran, i.e. its database round trips. For tests that pin a
+ * read's shape (one joined query, not a chain), where the count is the
+ * contract.
+ */
+export async function countDbQueries<T>(
+  fn: () => Promise<T>
+): Promise<{ result: T; queries: number }> {
+  await getTestDb();
+  if (!pgliteInstance) throw new Error("PGlite instance was not created");
+  const spy = vi.spyOn(pgliteInstance, "query");
+  try {
+    const result = await fn();
+    return { result, queries: spy.mock.calls.length };
+  } finally {
+    spy.mockRestore();
+  }
 }
 
 /** The transaction handle a worker-scoped PGlite `db.transaction(tx => …)` yields. */
