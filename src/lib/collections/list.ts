@@ -1,7 +1,10 @@
 import { cache } from "react";
 import { and, asc, count, eq, isNotNull, or } from "drizzle-orm";
 import { db, type DbTransaction } from "~/server/db";
-import { assertRowsOwnership } from "~/server/db/response-integrity";
+import {
+  assertRowsOwnership,
+  ownershipValuesMatch,
+} from "~/server/db/response-integrity";
 import {
   collections,
   collectionMachines,
@@ -167,7 +170,9 @@ export const getMyCollectionOptions = cache(
     assertRowsOwnership(
       "collections.getMyCollectionOptions",
       rows,
-      (row) => row.ownerId === userId || row.collaboratorUserId === userId
+      (row) =>
+        ownershipValuesMatch(row.ownerId, userId) ||
+        ownershipValuesMatch(row.collaboratorUserId, userId)
     );
     return rows.map(({ id, name }) => ({ id, name }));
   }

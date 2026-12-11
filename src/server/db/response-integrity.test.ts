@@ -4,6 +4,7 @@ import {
   DbResponseIntegrityError,
   assertRowOwnership,
   assertRowsOwnership,
+  ownershipValuesMatch,
 } from "~/server/db/response-integrity";
 
 describe("DbResponseIntegrityError", () => {
@@ -118,6 +119,33 @@ describe("assertRowOwnership", () => {
     ).toThrow(DbResponseIntegrityError);
   });
 
+  it("matches canonical UUIDs case-insensitively while keeping non-UUID strings case-sensitive", () => {
+    const lowerUuid = "abcdef12-3456-4789-abcd-ef0123456789";
+    const upperUuid = "ABCDEF12-3456-4789-ABCD-EF0123456789";
+    const otherUuid = "abcdef12-3456-4789-abcd-ef0123456780";
+
+    expect(ownershipValuesMatch(lowerUuid, upperUuid)).toBe(true);
+    expect(ownershipValuesMatch(lowerUuid, otherUuid)).toBe(false);
+    expect(ownershipValuesMatch("editor", "Editor")).toBe(false);
+    expect(ownershipValuesMatch("client-AbC", "client-abc")).toBe(false);
+
+    expect(() =>
+      assertRowOwnership(
+        "collections.isEditorCollaborator",
+        { collectionId: lowerUuid, userId: lowerUuid, role: "editor" },
+        { collectionId: upperUuid, userId: upperUuid, role: "editor" }
+      )
+    ).not.toThrow();
+
+    expect(() =>
+      assertRowOwnership(
+        "mcp.findMcpOAuthClient",
+        { clientId: "client-abc" },
+        { clientId: "client-AbC" }
+      )
+    ).toThrow(DbResponseIntegrityError);
+  });
+
   it("supports predicate expectations", () => {
     expect(() =>
       assertRowOwnership(
@@ -211,6 +239,21 @@ describe("assertRowsOwnership", () => {
     if (!(caught instanceof DbResponseIntegrityError)) return;
     expect(caught.expectedCount).toBe(2);
     expect(caught.actualCount).toBe(0);
+  });
+
+  it("matches canonical UUIDs case-insensitively across multiple rows", () => {
+    const lowerUuid = "abcdef12-3456-4789-abcd-ef0123456789";
+    const upperUuid = "ABCDEF12-3456-4789-ABCD-EF0123456789";
+    expect(() =>
+      assertRowsOwnership(
+        "collections.getEditorCollaborators",
+        [
+          { id: "u1", collectionId: lowerUuid, role: "editor" },
+          { id: "u2", collectionId: lowerUuid, role: "editor" },
+        ],
+        { collectionId: upperUuid, role: "editor" }
+      )
+    ).not.toThrow();
   });
 
   it("supports predicate checks for OR-scoped rows", () => {

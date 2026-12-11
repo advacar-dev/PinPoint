@@ -78,6 +78,34 @@ export class DbResponseIntegrityError extends Error {
 export type RowOwnershipExpectation<TRow extends object> =
   Partial<TRow> | ((row: TRow) => boolean);
 
+const CANONICAL_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Compare an observed row column against an expected key value.
+ *
+ * PostgreSQL matches `uuid` columns case-insensitively and always returns
+ * lowercase canonical UUIDs, so two canonical UUID strings that differ only in
+ * hex case represent the same 128-bit identity. All other values (including
+ * non-UUID text keys such as OAuth `clientId` or enum strings) compare
+ * strictly with `Object.is`.
+ */
+export function ownershipValuesMatch(
+  actual: unknown,
+  expected: unknown
+): boolean {
+  if (Object.is(actual, expected)) return true;
+  if (
+    typeof actual === "string" &&
+    typeof expected === "string" &&
+    CANONICAL_UUID_RE.test(actual) &&
+    CANONICAL_UUID_RE.test(expected)
+  ) {
+    return actual.toLowerCase() === expected.toLowerCase();
+  }
+  return false;
+}
+
 function matchesExpectedKeys<TRow extends object>(
   row: TRow,
   expected: Partial<TRow>
@@ -88,7 +116,7 @@ function matchesExpectedKeys<TRow extends object>(
   for (const key of keys) {
     const expectedValue: unknown = Reflect.get(expected, key);
     const actualValue: unknown = Reflect.get(row, key);
-    if (!Object.is(actualValue, expectedValue)) {
+    if (!ownershipValuesMatch(actualValue, expectedValue)) {
       return false;
     }
   }
