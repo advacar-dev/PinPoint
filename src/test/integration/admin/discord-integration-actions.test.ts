@@ -50,7 +50,7 @@ const {
   const mockFindFirst = vi
     .fn()
     .mockResolvedValue({ botTokenVaultId: "existing-vault-id" });
-  const mockFindFirstProfile = vi.fn().mockResolvedValue({ role: "admin" });
+  const mockFindFirstProfile = vi.fn();
 
   interface Tx {
     query: { discordIntegrationConfig: { findFirst: typeof mockFindFirst } };
@@ -190,7 +190,7 @@ beforeEach(() => {
   );
 
   // Default: admin role found in profiles.
-  mockFindFirstProfile.mockResolvedValue({ role: "admin" });
+  mockFindFirstProfile.mockResolvedValue({ id: ADMIN_USER_ID, role: "admin" });
 
   // Default: no saved vault token (clean integration baseline).
   vi.mocked(getDiscordTokenForAdmin).mockResolvedValue(null);
@@ -231,7 +231,10 @@ describe("saveDiscordConfig", () => {
     });
 
     it("throws Forbidden when user is a member (not admin)", async () => {
-      mockFindFirstProfile.mockResolvedValue({ role: "member" });
+      mockFindFirstProfile.mockResolvedValue({
+        id: ADMIN_USER_ID,
+        role: "member",
+      });
 
       await expect(saveDiscordConfig(makeFormData())).rejects.toThrow(
         "Forbidden"

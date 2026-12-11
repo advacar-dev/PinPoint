@@ -1,5 +1,9 @@
 import { and, asc, eq, ne } from "drizzle-orm";
 import { db, type DbTransaction } from "~/server/db";
+import {
+  assertRowOwnership,
+  assertRowsOwnership,
+} from "~/server/db/response-integrity";
 import { collectionCollaborators, userProfiles } from "~/server/db/schema";
 
 export interface CollaboratorUser {
@@ -20,7 +24,12 @@ export async function isEditorCollaborator(
       eq(collectionCollaborators.userId, userId),
       eq(collectionCollaborators.role, "editor")
     ),
-    columns: { userId: true },
+    columns: { collectionId: true, userId: true, role: true },
+  });
+  assertRowOwnership("collections.isEditorCollaborator", row, {
+    collectionId,
+    userId,
+    role: "editor",
   });
   return row !== undefined;
 }
@@ -30,8 +39,13 @@ export async function getEditorCollaborators(
   tx: DbTransaction = db,
   collectionId: string
 ): Promise<CollaboratorUser[]> {
-  return tx
-    .select({ id: userProfiles.id, name: userProfiles.name })
+  const rows = await tx
+    .select({
+      id: userProfiles.id,
+      name: userProfiles.name,
+      collectionId: collectionCollaborators.collectionId,
+      role: collectionCollaborators.role,
+    })
     .from(collectionCollaborators)
     .innerJoin(
       userProfiles,
@@ -44,6 +58,11 @@ export async function getEditorCollaborators(
       )
     )
     .orderBy(asc(userProfiles.name));
+  assertRowsOwnership("collections.getEditorCollaborators", rows, {
+    collectionId,
+    role: "editor",
+  });
+  return rows.map(({ id, name }) => ({ id, name }));
 }
 
 /**

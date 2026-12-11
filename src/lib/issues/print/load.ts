@@ -12,6 +12,7 @@ import { loadMentionNames } from "~/lib/tiptap/mention-names";
 import { applyMentionNames } from "~/lib/tiptap/types";
 import type { IssueViewResult, IssueViewState } from "~/lib/types";
 import { db } from "~/server/db";
+import { assertRowOwnership } from "~/server/db/response-integrity";
 import { userProfiles } from "~/server/db/schema";
 import { printDescription } from "./description";
 import { parseIssuePrintQuery } from "./query";
@@ -128,10 +129,15 @@ export async function loadIssuePrint({
       ? Promise.resolve(undefined)
       : db.query.userProfiles.findFirst({
           where: eq(userProfiles.id, viewerId),
-          columns: { printIssueDefaults: true },
+          columns: { id: true, printIssueDefaults: true },
         }),
     loadTagTypes(),
   ]);
+  if (viewerId !== null) {
+    assertRowOwnership("issues.loadIssuePrint.printDefaults", profile, {
+      id: viewerId,
+    });
+  }
   const saved =
     profile?.printIssueDefaults == null
       ? null

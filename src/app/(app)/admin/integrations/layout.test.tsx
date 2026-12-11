@@ -28,7 +28,7 @@ describe("AdminIntegrationsLayout", () => {
     findProfileMock.mockReset();
     redirectMock.mockClear();
     getUserMock.mockResolvedValue({ data: { user: { id: "admin-id" } } });
-    findProfileMock.mockResolvedValue({ role: "admin" });
+    findProfileMock.mockResolvedValue({ id: "admin-id", role: "admin" });
   });
 
   it("renders for the manage-integrations capability", async () => {
@@ -42,7 +42,7 @@ describe("AdminIntegrationsLayout", () => {
   });
 
   it("renders Forbidden for a member", async () => {
-    findProfileMock.mockResolvedValue({ role: "member" });
+    findProfileMock.mockResolvedValue({ id: "admin-id", role: "member" });
 
     render(
       await AdminIntegrationsLayout({

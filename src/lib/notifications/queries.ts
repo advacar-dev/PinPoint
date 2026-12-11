@@ -3,6 +3,7 @@ import "server-only";
 import { and, desc, eq } from "drizzle-orm";
 import type { EnrichedNotification } from "~/components/notifications/NotificationList";
 import type { DbOrTx } from "~/server/db";
+import { assertRowsOwnership } from "~/server/db/response-integrity";
 import { issues, machines, notifications } from "~/server/db/schema";
 
 /** How many notifications the header bell lists. */
@@ -27,6 +28,7 @@ export async function loadHeaderNotifications(
   const rows = await db
     .select({
       id: notifications.id,
+      userId: notifications.userId,
       type: notifications.type,
       createdAt: notifications.createdAt,
       resourceType: notifications.resourceType,
@@ -52,6 +54,10 @@ export async function loadHeaderNotifications(
     .where(eq(notifications.userId, userId))
     .orderBy(desc(notifications.createdAt))
     .limit(HEADER_NOTIFICATION_LIMIT);
+
+  assertRowsOwnership("notifications.loadHeaderNotifications", rows, {
+    userId,
+  });
 
   return rows.map((n) => {
     if (n.resourceType === "issue") {

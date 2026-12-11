@@ -8,6 +8,7 @@ import { createClient } from "~/lib/supabase/server";
 import { ensureUserProfile } from "~/lib/auth/profile";
 import { reportAuthError } from "~/lib/observability/report-error";
 import { db } from "~/server/db";
+import { assertRowOwnership } from "~/server/db/response-integrity";
 import { userProfiles } from "~/server/db/schema";
 
 /** The profile fields page and layout renders read for the current viewer. */
@@ -49,13 +50,21 @@ async function readViewerProfile(
   const profile = await db.query.userProfiles.findFirst({
     where: eq(userProfiles.id, userId),
     columns: {
+      id: true,
       name: true,
       role: true,
       mobileReportMode: true,
       desktopReportMode: true,
     },
   });
-  return profile ?? null;
+  assertRowOwnership("viewer.readViewerProfile", profile, { id: userId });
+  if (!profile) return null;
+  return {
+    name: profile.name,
+    role: profile.role,
+    mobileReportMode: profile.mobileReportMode,
+    desktopReportMode: profile.desktopReportMode,
+  };
 }
 
 /**
