@@ -33,4 +33,14 @@ describe("countedGroupHref", () => {
       VALID_MACHINE_PRESENCE_STATUSES.filter((status) => status !== "removed")
     );
   });
+
+  it("keeps an existing query string and fragment", () => {
+    const url = new URL(
+      countedGroupHref("/c/abc?foo=1#top"),
+      "http://localhost"
+    );
+    expect(url.searchParams.get("foo")).toBe("1");
+    expect(url.searchParams.get("presence")).not.toBeNull();
+    expect(url.hash).toBe("#top");
+  });
 });

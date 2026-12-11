@@ -113,8 +113,11 @@ describe("group count matches the list its link opens", () => {
 
     const tag = (await listTags(asDbOrTx(db)))
       .flatMap((group) => (group.kind === "automatic" ? group.tags : []))
-      .at(0);
-    if (!tag) throw new Error("no automatic tag");
+      .find(
+        (candidate) =>
+          candidate.type === "manufacturer" && candidate.slug === "stern"
+      );
+    if (!tag) throw new Error("no Stern manufacturer tag");
     expect(tag.machineCount).toBe(VALID_MACHINE_PRESENCE_STATUSES.length - 1);
     expect(
       await openedListCount(countedGroupHref(tag.href), {

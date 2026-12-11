@@ -20,11 +20,11 @@ export function ownerMachinesHref(ownerId: string): string {
  * machines in every presence state except Removed (collections-and-tags 5.2,
  * 7.9). A group page defaults to On the Floor (machine-views §4.8), which
  * would open fewer machines than the count beside the link, so the Presence
- * filter is explicit. `groupHref` is the page's path with no query string.
+ * filter is explicit. `groupHref` is the page's path; an existing query string is kept.
  */
 export function countedGroupHref(groupHref: string): string {
-  const params = new URLSearchParams({
-    presence: NOT_REMOVED_PRESENCE_STATUSES.join(","),
-  });
-  return `${groupHref}?${params.toString()}`;
+  // A base is needed only to parse a path; it never reaches the result.
+  const url = new URL(groupHref, "http://localhost");
+  url.searchParams.set("presence", NOT_REMOVED_PRESENCE_STATUSES.join(","));
+  return `${url.pathname}${url.search}${url.hash}`;
 }
