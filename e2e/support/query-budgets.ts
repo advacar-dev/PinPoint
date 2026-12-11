@@ -38,8 +38,10 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
   { path: "/", viewer: "anonymous", queries: 0, roundTrips: 0 },
   { path: "/dashboard", viewer: "admin", queries: 7, roundTrips: 2 },
   { path: "/dashboard", viewer: "anonymous", queries: 4, roundTrips: 1 },
-  { path: "/m", viewer: "admin", queries: 14, roundTrips: 6 },
-  { path: "/m", viewer: "anonymous", queries: 8, roundTrips: 4 },
+  { path: "/m", viewer: "admin", queries: 14, roundTrips: 4 },
+  { path: "/m", viewer: "anonymous", queries: 8, roundTrips: 2 },
+  { path: "/m/settings-sheets", viewer: "admin", queries: 15, roundTrips: 4 },
+  { path: "/m/stickers/print", viewer: "admin", queries: 12, roundTrips: 3 },
   { path: "/m/GDZ", viewer: "admin", queries: 16, roundTrips: 4 },
   { path: "/m/GDZ", viewer: "anonymous", queries: 7, roundTrips: 2 },
   { path: "/m/GDZ/i/3", viewer: "admin", queries: 7, roundTrips: 3 },
@@ -62,7 +64,7 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
     path: "/c/tags/location/front-room",
     viewer: "anonymous",
     queries: 10,
-    roundTrips: 6,
+    roundTrips: 5,
   },
   {
     path: "/c/tags/location/front-room/timeline",
@@ -82,5 +84,5 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
     queries: 14,
     roundTrips: 5,
   },
-  { path: "/c/:collectionId", viewer: "admin", queries: 22, roundTrips: 9 },
+  { path: "/c/:collectionId", viewer: "admin", queries: 22, roundTrips: 8 },
 ];
