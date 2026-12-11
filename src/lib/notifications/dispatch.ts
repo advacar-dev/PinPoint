@@ -54,37 +54,40 @@ export interface DeliveryPlan {
 
 interface DiscordCandidate {
   userId: string;
+  actorId?: string | undefined;
   type: NotificationType;
   order: number;
   deliver: () => Promise<DeliveryResult>;
 }
 
-interface RecipientContact {
+interface ProfileContact {
+  name: string;
   email: string | null;
   discordUserId: string | null;
 }
 
 interface ContactBatch {
-  recipientIds: Set<string>;
-  load: () => Promise<Map<string, RecipientContact>>;
+  profileIds: Set<string>;
+  load: () => Promise<Map<string, ProfileContact>>;
 }
 
 /**
- * Post-commit contact lookup shared across every external delivery in one
- * `DeliveryPlan`. Runs at most once, only when `dispatchNotification()` invokes
- * the deferred thunks after the caller's DB transaction has committed — so
- * `planNotification(tx, …)` never pulls `user_profiles.email` or
- * `discord_user_id` over the transactional connection (CORE-SEC-007 /
- * CORE-ARCH-011).
+ * Post-commit profile lookup shared across every external delivery in one
+ * `DeliveryPlan`. Runs at most once per dispatch, only when
+ * `dispatchNotification()` invokes the deferred thunks after the caller's DB
+ * transaction has committed — so `planNotification(tx, …)` never queries
+ * `user_profiles` (neither recipient PII nor actor name) inside the
+ * transaction (CORE-SEC-007 / CORE-ARCH-011). Clears `pending` on rejection so
+ * a transient failure is never permanently memoized if a caller retries.
  */
 function createContactBatch(): ContactBatch {
-  const recipientIds = new Set<string>();
-  let pending: Promise<Map<string, RecipientContact>> | null = null;
+  const profileIds = new Set<string>();
+  let pending: Promise<Map<string, ProfileContact>> | null = null;
   return {
-    recipientIds,
+    profileIds,
     load: () => {
       if (pending) return pending;
-      const ids = [...recipientIds];
+      const ids = [...profileIds];
       if (ids.length === 0) {
         pending = Promise.resolve(new Map());
         return pending;
@@ -92,6 +95,7 @@ function createContactBatch(): ContactBatch {
       pending = db
         .select({
           id: userProfiles.id,
+          name: userProfiles.name,
           email: userProfiles.email,
           discordUserId: userProfiles.discordUserId,
         })
@@ -103,12 +107,17 @@ function createContactBatch(): ContactBatch {
               rows.map((row) => [
                 row.id,
                 {
+                  name: row.name,
                   email: row.email,
                   discordUserId: row.discordUserId,
                 },
               ])
             )
-        );
+        )
+        .catch((error: unknown) => {
+          pending = null;
+          throw error;
+        });
       return pending;
     },
   };
@@ -357,20 +366,12 @@ async function planNotificationCandidate(
   });
   const prefsMap = new Map(preferences.map((p) => [p.userId, p]));
 
-  // 3. Resolve actor display name only if the caller omitted it. Recipient
-  //    emails and Discord IDs are NOT loaded inside the transaction — they are
-  //    fetched in one post-commit batch inside `dispatchNotification` so
-  //    ordinary write transactions never pull PII over the wire.
-  let resolvedActorName = event.actorName;
-  if (!resolvedActorName && actorId) {
-    const actorRow = await tx.query.userProfiles.findFirst({
-      where: eq(userProfiles.id, actorId),
-      columns: { name: true },
-    });
-    resolvedActorName = actorRow?.name;
-  }
-
-  // 4. Fan-out per recipient using the channel registry.
+  // 3. Fan-out per recipient using the channel registry.
+  //    Recipient contacts (email, Discord ID) and omitted actor display names
+  //    are NOT loaded inside the transaction — they are fetched in one
+  //    post-commit batch inside `dispatchNotification` only when an external
+  //    delivery actually runs, keeping PII off write transactions and avoiding
+  //    in-transaction `user_profiles` round trips.
   //    See src/lib/notifications/channels/registry.ts.
   //    Callers that open a DB transaction SHOULD resolve channels before
   //    entering the transaction and pass them in as `preResolvedChannels` to
@@ -390,6 +391,7 @@ async function planNotificationCandidate(
   // email doesn't block others (spec: "Promise.allSettled concurrent dispatch
   // preserved").
   const deferredDeliveries: (() => Promise<DeliveryResult>)[] = [];
+  const unresolvedActorId = !event.actorName ? actorId : undefined;
 
   for (const userId of recipientIds) {
     const prefs = prefsMap.get(userId) ?? buildDefaultPrefs(userId);
@@ -410,7 +412,10 @@ async function planNotificationCandidate(
       ).find((reason) => channel.shouldDeliver(prefs, type, reason));
       if (!recipientReason) continue;
 
-      const baseCtx: Omit<ChannelContext, "email" | "discordUserId"> = {
+      const baseCtx: Omit<
+        ChannelContext,
+        "email" | "discordUserId" | "actorName"
+      > = {
         userId,
         type,
         resourceId,
@@ -439,7 +444,6 @@ async function planNotificationCandidate(
         ...(event.type === "pinballmap_comment"
           ? { pinballmapLocationId: event.pinballmapLocationId }
           : {}),
-        actorName: resolvedActorName,
         recipientReason,
         issueDescription,
         eventId,
@@ -464,17 +468,24 @@ async function planNotificationCandidate(
             ...baseCtx,
             email: contact?.email ?? null,
             discordUserId: contact?.discordUserId ?? null,
+            actorName:
+              event.actorName ??
+              (unresolvedActorId
+                ? contactMap.get(unresolvedActorId)?.name
+                : undefined),
           });
         };
         if (channel.key === "discord" && discordCandidates) {
           discordCandidates.push({
             userId,
+            actorId: unresolvedActorId,
             type,
             order: discordCandidates.length,
             deliver,
           });
         } else {
-          contactBatch.recipientIds.add(userId);
+          contactBatch.profileIds.add(userId);
+          if (unresolvedActorId) contactBatch.profileIds.add(unresolvedActorId);
           deferredDeliveries.push(deliver);
         }
       } else {
@@ -556,7 +567,8 @@ export async function planNotifications(
     (left, right) => left.order - right.order
   );
   for (const candidate of winningDiscord) {
-    contactBatch.recipientIds.add(candidate.userId);
+    contactBatch.profileIds.add(candidate.userId);
+    if (candidate.actorId) contactBatch.profileIds.add(candidate.actorId);
   }
   deliveries.push(...winningDiscord.map((candidate) => candidate.deliver));
   return { deliveries };

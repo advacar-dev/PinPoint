@@ -1311,12 +1311,17 @@ describe("notification delivery (planNotification + dispatchNotification)", () =
         )
       );
       const planSql = planQueries.join("\n");
+      expect(planSql).not.toMatch(/\buser_profiles\b/i);
       expect(planSql).not.toMatch(/\bemail\b/i);
       expect(planSql).not.toMatch(/\bdiscord_user_id\b/i);
       expect(planSql).not.toMatch(/\breporter_email\b/i);
 
-      // Post-commit dispatch fetches the contact once and delivers the email.
-      await dispatchNotification(plan);
+      // Post-commit dispatch fetches recipient contact + actor name in one
+      // batch and delivers the email.
+      const { sql: dispatchQueries } = await captureDbSql(() =>
+        dispatchNotification(plan)
+      );
+      expect(dispatchQueries).toHaveLength(1);
       expect(sendEmail).toHaveBeenCalledWith(
         expect.objectContaining({ to: "recipient-pii@test.com" })
       );
