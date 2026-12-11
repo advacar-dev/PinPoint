@@ -1,14 +1,4 @@
 import { z } from "zod";
-import { ISSUE_STATUS_VALUES } from "~/lib/issues/status-values";
-import { ISSUE_VIEW_PRESET } from "~/lib/issues/view/config";
-import { UUID_PATTERN } from "~/lib/list-view/url-state";
-import { VALID_MACHINE_PRESENCE_STATUSES } from "~/lib/machines/presence";
-import {
-  ISSUE_FREQUENCY_VALUES,
-  ISSUE_PRIORITY_VALUES,
-  ISSUE_SEVERITY_VALUES,
-  type IssueViewState,
-} from "~/lib/types";
 
 /**
  * The fields Group by and Split pages by offer (issues-list 9.7), in the
@@ -34,56 +24,10 @@ export const PRINT_SORT_FIELDS = [...PRINT_GROUP_FIELDS, "id"] as const;
 export type PrintSortField = (typeof PRINT_SORT_FIELDS)[number];
 
 /**
- * The filters a person can add for printing (issues-list 9.4): the Primary
- * and Secondary Filters, in the list's order (4.2, 4.3).
+ * Print options' ordering and Include choices (issues-list 9.6–9.14): what
+ * print defaults save (9.16). Print filters are not among them; they live
+ * in the print page's address beside the list's own query.
  */
-export const PRINT_FILTER_KEYS = [
-  "machine",
-  "status",
-  "severity",
-  "assignee",
-  "priority",
-  "presence",
-  "created",
-  "updated",
-  "frequency",
-  "owner",
-  "tag",
-  "collection",
-  "reporter",
-  "watching",
-] as const;
-export type PrintFilterKey = (typeof PRINT_FILTER_KEYS)[number];
-
-/** Print filters: only the filters a person added are present (§1). */
-export type PrintFilters = Partial<Pick<IssueViewState, PrintFilterKey>>;
-
-/**
- * Issue View state with every filter open, Status and Presence included:
- * what print filters narrow from, so they only ever narrow (issues-list 9.4).
- */
-export function openIssueViewState(): IssueViewState {
-  return {
-    ...ISSUE_VIEW_PRESET,
-    q: "",
-    status: [],
-    severity: [],
-    priority: [],
-    machine: [],
-    assignee: [],
-    presence: [],
-    created: { from: null, to: null },
-    updated: { from: null, to: null },
-    frequency: [],
-    owner: [],
-    tag: [],
-    collection: [],
-    reporter: [],
-    watching: false,
-  };
-}
-
-/** What Print options holds besides the list itself (issues-list 9.6–9.14). */
 export interface PrintSettings {
   /** Null is None. */
   groupBy: PrintGroupField | null;
@@ -98,7 +42,6 @@ export interface PrintSettings {
   splitTag: string | null;
   description: boolean;
   notes: boolean;
-  filters: PrintFilters;
 }
 
 /** Print options' defaults for a person with no print defaults (9.15). */
@@ -112,35 +55,9 @@ export const PRINT_DEFAULTS: PrintSettings = {
   splitTag: null,
   description: false,
   notes: true,
-  filters: {},
 };
 
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const range = z.object({ from: day.nullable(), to: day.nullable() });
-const people = z.array(z.string().min(1).max(64)).max(500);
 const tagKey = z.string().min(1).max(120).nullable();
-
-const printFiltersSchema = z.object({
-  machine: z
-    .array(z.string().regex(/^[A-Z0-9]{2,6}$/))
-    .max(500)
-    .optional(),
-  status: z.array(z.enum(ISSUE_STATUS_VALUES)).optional(),
-  severity: z.array(z.enum(ISSUE_SEVERITY_VALUES)).optional(),
-  assignee: people.optional(),
-  priority: z.array(z.enum(ISSUE_PRIORITY_VALUES)).optional(),
-  presence: z.array(z.enum(VALID_MACHINE_PRESENCE_STATUSES)).optional(),
-  created: range.optional(),
-  updated: range.optional(),
-  frequency: z.array(z.enum(ISSUE_FREQUENCY_VALUES)).optional(),
-  owner: people.optional(),
-  // Whether each still names a tag or one of the person's Collections is the
-  // server's check when the list is printed (collections-and-tags 12.4, 12.5).
-  tag: z.array(z.string().min(1).max(200)).max(500).optional(),
-  collection: z.array(z.string().regex(UUID_PATTERN)).max(500).optional(),
-  reporter: people.optional(),
-  watching: z.boolean().optional(),
-});
 
 export const printSettingsSchema = z.object({
   groupBy: z.enum(PRINT_GROUP_FIELDS).nullable(),
@@ -152,30 +69,36 @@ export const printSettingsSchema = z.object({
   splitTag: tagKey,
   description: z.boolean(),
   notes: z.boolean(),
-  filters: printFiltersSchema,
 });
 
-/** Drops keys zod adds as `undefined`, so a filter is present only when set. */
-function definedFilters(
-  filters: z.output<typeof printFiltersSchema>
-): PrintFilters {
-  const result: PrintFilters = {};
-  for (const key of PRINT_FILTER_KEYS) {
-    if (filters[key] !== undefined)
-      Object.assign(result, { [key]: filters[key] });
-  }
-  return result;
+/**
+ * The settings alone, in one key order, so the same choices compare equal
+ * however they were made and a save stores nothing else (9.16, 9.17, 9.32).
+ */
+export function canonical(settings: PrintSettings): PrintSettings {
+  return {
+    groupBy: settings.groupBy,
+    groupTag: settings.groupTag,
+    sortBy: settings.sortBy,
+    sortTag: settings.sortTag,
+    reverse: settings.reverse,
+    splitBy: settings.splitBy,
+    splitTag: settings.splitTag,
+    description: settings.description,
+    notes: settings.notes,
+  };
 }
 
 /**
  * Print settings from untrusted JSON: a stored print default or the print
  * page's URL. Null when the value does not hold valid settings, as a
- * stored value from before an options change may not (9.15).
+ * stored value from before an options change may not (9.15). Anything else
+ * it holds is dropped, such as the print filters a print default saved
+ * before print filters stopped being saved (9.16).
  */
 export function parsePrintSettings(value: unknown): PrintSettings | null {
   const parsed = printSettingsSchema.safeParse(value);
-  if (!parsed.success) return null;
-  return { ...parsed.data, filters: definedFilters(parsed.data.filters) };
+  return parsed.success ? canonical(parsed.data) : null;
 }
 
 /** The URL parameter that carries Print options' settings. */
@@ -193,37 +116,7 @@ export function printSettingsFromParam(
   }
 }
 
-/** Whether two settings print the same, for "Saved as my defaults" (9.17). */
+/** Whether two settings print the same, for "Saved as default" (9.17). */
 export function samePrintSettings(a: PrintSettings, b: PrintSettings): boolean {
   return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
-}
-
-/**
- * Whether a print filter's value narrows nothing: no values chosen, a date
- * range with neither end, or Watching off. Such a filter prints the same as
- * no filter (issues-list 9.4).
- */
-function narrowsNothing(
-  value: NonNullable<PrintFilters[PrintFilterKey]>
-): boolean {
-  if (typeof value === "boolean") return !value;
-  if (Array.isArray(value)) return value.length === 0;
-  return value.from === null && value.to === null;
-}
-
-/**
- * A stable form of the settings: only the filters that narrow something, in
- * the list's order with their values sorted, so the same effective choices
- * compare equal however they were made (9.17, 9.32).
- */
-export function canonical(settings: PrintSettings): PrintSettings {
-  const filters: PrintFilters = {};
-  for (const key of PRINT_FILTER_KEYS) {
-    const value = settings.filters[key];
-    if (value === undefined || narrowsNothing(value)) continue;
-    Object.assign(filters, {
-      [key]: Array.isArray(value) ? [...value].sort() : value,
-    });
-  }
-  return { ...settings, filters };
 }

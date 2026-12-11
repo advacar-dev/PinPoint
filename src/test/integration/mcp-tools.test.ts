@@ -931,6 +931,149 @@ describe("MCP tool handlers (PP-u4ab.2)", () => {
         ).toBe(true);
       });
     });
+
+    describe("include pinballmap (PP-u4ab.28)", () => {
+      interface IncludeRow {
+        initials: string;
+        pinballmap?: McpMachinePinballmap | null;
+      }
+
+      async function listRoster(
+        admin: string,
+        include?: "pinballmap"[]
+      ): Promise<IncludeRow[]> {
+        const outcome = await runListMachines(
+          { search: "Roster", limit: 100, ...(include && { include }) },
+          ctx("admin", admin)
+        );
+        return (outcome.result as { machines: IncludeRow[] }).machines;
+      }
+
+      it("returns every machine's pinballmap block exactly as get_machine reports it", async () => {
+        const admin = await makeUser("admin");
+        await seedElviraCatalog();
+        // Premium is on the lineup; Party Monsters is not.
+        await seedLineup([{ id: 52_000, machineId: ELVIRA_PREMIUM_ID }]);
+        const listed = await seedMachine({
+          name: "Roster Elvira A",
+          pbm: {
+            pinballmapMachineId: ELVIRA_PREMIUM_ID,
+            pinballmapIntent: "on",
+            manufacturer: "Stern",
+            year: 2019,
+          },
+        });
+        // Same title, setting Off: covered by the cabinet above — the
+        // derivation needs every same-title cabinet, not just the page's.
+        const covered = await seedMachine({
+          name: "Roster Elvira B",
+          pbm: {
+            pinballmapMachineId: ELVIRA_PREMIUM_ID,
+            pinballmapIntent: "off",
+          },
+        });
+        const missing = await seedMachine({
+          name: "Roster Party Monsters",
+          pbm: { pinballmapMachineId: 70_020, pinballmapIntent: "on" },
+        });
+        const stale = await seedMachine({
+          name: "Roster Stale Link",
+          pbm: { pinballmapMachineId: 999_222 },
+        });
+        const excluded = await seedMachine({
+          name: "Roster Homebrew",
+          pbm: {
+            pinballmapExcluded: true,
+            pinballmapExcludedReason: "Homebrew, not a catalog title",
+          },
+        });
+        const neither = await seedMachine({ name: "Roster Unlinked" });
+
+        const rows = await listRoster(admin, ["pinballmap"]);
+        const byInitials = new Map(rows.map((r) => [r.initials, r.pinballmap]));
+        expect(rows).toHaveLength(6);
+
+        // The one-derivation guarantee: list and detail never describe the
+        // same machine differently.
+        for (const m of [listed, covered, missing, stale, excluded, neither]) {
+          const detail = await runGetMachine(
+            { machine: m.initials },
+            ctx("admin", admin)
+          );
+          const { pinballmap } = detail.result as {
+            pinballmap: McpMachinePinballmap | null;
+          };
+          expect(byInitials.get(m.initials)).toEqual(pinballmap);
+        }
+
+        expect(byInitials.get(listed.initials)).toMatchObject({
+          status: "linked",
+          title: "Elvira's House of Horrors (Premium)",
+          manufacturer: "Stern",
+          year: 2019,
+          intent: "on",
+          lineup: { state: "on", onLineup: true, outOfSync: false },
+        });
+        expect(byInitials.get(covered.initials)).toMatchObject({
+          intent: "off",
+          lineup: { outOfSync: false, coveredBy: [listed.initials] },
+        });
+        expect(byInitials.get(missing.initials)).toMatchObject({
+          lineup: { state: "missing", onLineup: false, outOfSync: true },
+        });
+        expect(byInitials.get(stale.initials)).toMatchObject({
+          status: "linked",
+          catalogLookup: "missing",
+          title: null,
+        });
+        expect(byInitials.get(excluded.initials)).toEqual({
+          status: "excluded",
+          reason: "Homebrew, not a catalog title",
+        });
+        // Present-and-null, never omitted.
+        expect(
+          rows.find((r) => r.initials === neither.initials)
+        ).toHaveProperty("pinballmap", null);
+      });
+
+      it("reports an unpopulated mirror rather than calling every link stale", async () => {
+        const admin = await makeUser("admin");
+        await seedMachine({
+          name: "Roster Elvira",
+          pbm: { pinballmapMachineId: ELVIRA_PREMIUM_ID },
+        });
+
+        const [row] = await listRoster(admin, ["pinballmap"]);
+        expect(row?.pinballmap).toMatchObject({
+          status: "linked",
+          catalogLookup: "mirror_unpopulated",
+          title: null,
+          // No tracked location: unknown, never "not on it".
+          lineup: { state: "not_configured", onLineup: null },
+        });
+      });
+
+      it("leaves the default response without a pinballmap field", async () => {
+        const admin = await makeUser("admin");
+        await seedMachine({
+          name: "Roster Default",
+          pbm: { pinballmapMachineId: 70_020 },
+        });
+
+        const [row] = await listRoster(admin);
+        expect(row).toBeDefined();
+        expect(row).not.toHaveProperty("pinballmap");
+      });
+
+      it("rejects an include value it does not know", () => {
+        expect(
+          listMachinesSchema.safeParse({ include: ["issues"] }).success
+        ).toBe(false);
+        expect(
+          listMachinesSchema.safeParse({ include: ["pinballmap"] }).success
+        ).toBe(true);
+      });
+    });
   });
 
   describe("get_machine", () => {

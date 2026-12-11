@@ -55,6 +55,7 @@ describe("loadUserRows", () => {
       machineCount: 1,
       joinedAt: null,
       lastSignInAt: null,
+      isOrganizationAccount: false,
     });
   });
 

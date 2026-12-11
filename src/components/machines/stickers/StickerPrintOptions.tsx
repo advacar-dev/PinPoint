@@ -313,6 +313,7 @@ export function StickerPrintOptions({
     added: addedMachines,
     spares: choices.spares,
     showOwner: choices.showOwner,
+    organizationName: data.organizationName,
     noOwnerFrom,
     noOwnerAdded,
   });
@@ -409,6 +410,7 @@ export function StickerPrintOptions({
       }}
       spares={choices.spares}
       showOwner={choices.showOwner}
+      organizationName={data.organizationName}
       onOptions={(patch) => commit(patch, false)}
       phone={phone}
     />

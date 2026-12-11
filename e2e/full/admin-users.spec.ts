@@ -1,6 +1,7 @@
 import { test, expect } from "../support/fixtures.js";
 import { STORAGE_STATE } from "../support/auth-state.js";
 import { createTestUser, deleteTestUser } from "../support/supabase-admin.js";
+import { openListSearch } from "../support/actions.js";
 
 /*
  * The admin Users page journey (users-list §4.3, §5.1): find a person by
@@ -41,13 +42,18 @@ test.describe("Admin User Management", () => {
       page.getByRole("heading", { name: "Users", exact: true })
     ).toBeVisible();
 
-    await page
-      .getByRole("searchbox", { name: "Search users" })
-      .fill(targetName);
-    const table = page.getByRole("table", { name: "Users" });
-    const targetRow = table.getByRole("row").filter({ hasText: targetName });
+    // Phones show search as an icon until it is opened.
+    await (await openListSearch(page, "Search users")).fill(targetName);
+    // Desktop shows a table row, phones a list item; the hidden layout is
+    // out of the accessibility tree, so only the visible one matches. Main
+    // excludes the toast, which is a list item naming the person too.
+    const main = page.getByRole("main");
+    const targetRow = main
+      .getByRole("row")
+      .or(main.getByRole("listitem"))
+      .filter({ hasText: targetName });
     await expect(targetRow).toHaveCount(1);
-    await expect(targetRow.getByRole("cell").nth(1)).toHaveText("Guest");
+    await expect(targetRow).toContainText("Guest");
 
     await targetRow
       .getByRole("button", { name: `${targetName} actions` })
@@ -59,6 +65,7 @@ test.describe("Admin User Management", () => {
     await dialog.getByRole("button", { name: "Make admin" }).click();
 
     await expect(page.getByText(`${targetName} is now Admin`)).toBeVisible();
-    await expect(targetRow.getByRole("cell").nth(1)).toHaveText("Admin");
+    await expect(targetRow).toContainText("Admin");
+    await expect(targetRow).not.toContainText("Guest");
   });
 });

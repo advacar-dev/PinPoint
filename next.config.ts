@@ -2,6 +2,8 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 import createMDX from "@next/mdx";
 import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+// Relative, not `~/`: next.config.ts loads before the tsconfig path aliases.
+import { NOT_REMOVED_PRESENCE_STATUSES } from "./src/lib/machines/presence";
 
 // Central registry of production-required env vars (CORE-SEC-009). Fails the
 // Vercel build (rather than deploy and 500 / silently degrade at runtime) when
@@ -70,6 +72,8 @@ assertVercelDeploymentEnv();
 // Bazzite-hosted dev server from another tailnet machine). Dev-server-only —
 // `next build`/Vercel ignore `allowedDevOrigins`. Set per-machine in the
 // gitignored `.env.development.local`; empty/unset in normal local dev.
+const ownerMachinesPresence = NOT_REMOVED_PRESENCE_STATUSES.join(",");
+
 const devAllowedOrigins = process.env["DEV_ALLOWED_ORIGINS"]
   ?.split(",")
   .map((origin) => origin.trim())
@@ -159,15 +163,17 @@ const nextConfig: NextConfig = {
       // machines are Machines filtered by Owner, and their issues are Issues
       // filtered by Machine owner. The Timeline tab had no successor, so it
       // opens Machines. These run before the proxy, so anonymous visitors
-      // follow them too.
+      // follow them too. The Machines destinations carry the Presence of
+      // `ownerMachinesHref` (every state except Removed, spec 6.4), built from
+      // the same constant.
       {
         source: "/c/owner/:userId",
-        destination: "/m?owner=:userId",
+        destination: `/m?owner=:userId&presence=${ownerMachinesPresence}`,
         permanent: true,
       },
       {
         source: "/c/owner/:userId/timeline",
-        destination: "/m?owner=:userId",
+        destination: `/m?owner=:userId&presence=${ownerMachinesPresence}`,
         permanent: true,
       },
       {

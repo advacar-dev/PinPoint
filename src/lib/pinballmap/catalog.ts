@@ -292,6 +292,22 @@ export async function getCatalogLastRefreshedAt(): Promise<Date | null> {
   return row?.refreshedAt ?? null;
 }
 
+/**
+ * Catalog entries for a set of PBM machine ids, keyed by id — one query, never a
+ * lookup per id (the MCP `list_machines` Pinball Map include, PP-u4ab). An id
+ * the mirror lacks is absent from the map.
+ */
+export async function getCatalogEntries(
+  machineIds: readonly number[]
+): Promise<Map<number, PinballmapCatalogEntry>> {
+  if (machineIds.length === 0) return new Map();
+  const rows = await db
+    .select()
+    .from(pinballmapCatalog)
+    .where(inArray(pinballmapCatalog.pinballmapMachineId, [...machineIds]));
+  return new Map(rows.map((r) => [r.pinballmapMachineId, r]));
+}
+
 /** Look up a single catalog entry by its PBM machine id (for edit preselect). */
 export async function getCatalogEntry(
   machineId: number

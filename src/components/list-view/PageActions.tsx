@@ -366,8 +366,23 @@ function ActionsSheet({
       </ActionTooltip>
       <DrawerContent
         className="bg-card data-[vaul-drawer-direction=bottom]:max-h-[92dvh] data-[vaul-drawer-direction=bottom]:rounded-t-2xl"
-        // The sheet hands focus back to ⋯: a return, not an arrival.
-        onCloseAutoFocus={() => markFocusReturn(opener.current)}
+        // The sheet hands focus back to ⋯: a return, not an arrival. It does
+        // so only after its exit animation, so an entry that opened a dialog
+        // has moved focus there by then. Taking it back would pull focus out
+        // of the dialog and close any picker the person has open in it.
+        onCloseAutoFocus={(event) => {
+          const active = document.activeElement;
+          const sheet = event.currentTarget;
+          if (
+            active instanceof Element &&
+            active !== document.body &&
+            !(sheet instanceof Node && sheet.contains(active))
+          ) {
+            event.preventDefault();
+            return;
+          }
+          markFocusReturn(opener.current);
+        }}
       >
         <div className="flex shrink-0 items-center gap-1 border-b border-border p-1 pl-4">
           <DrawerTitle className="flex-1 text-lg font-bold">

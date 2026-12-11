@@ -65,7 +65,7 @@ function machine(
   name: string,
   ownerName: string | null = null
 ): StickerMachine {
-  return { initials, name, ownerName };
+  return { initials, name, ownerName, ownedByOrganization: false };
 }
 
 const CC = machine("CC", "Cactus Canyon");
@@ -88,6 +88,7 @@ function stickerData(
     added: [],
     spares: true,
     showOwner: true,
+    organizationName: "APC",
     saved: null,
     noOwnerFrom: [],
     noOwnerAdded: [],
@@ -301,6 +302,42 @@ describe("StickerPrintOptions", () => {
 
     expect(printed.querySelectorAll(".sticker__owner")).toHaveLength(0);
     expect(lastAddress(replaceState).searchParams.get("ownerLine")).toBe("off");
+  });
+
+  it("2.7: a machine the Organization account owns prints as part of its collection", () => {
+    const sgate: StickerMachine = {
+      ...machine("SGATE", "Stargate", "APC"),
+      ownedByOrganization: true,
+    };
+    const { desk, printed } = renderStickers({
+      spares: false,
+      fromMachines: [sgate, GZ],
+      machines: [sgate, GZ],
+    });
+    expect(
+      within(desk.getByRole("list", { name: "From filters" })).getByRole(
+        "checkbox",
+        { name: "Part of the APC collection, on the Stargate sticker" }
+      )
+    ).toBeChecked();
+    expect(printedOwnerLines(printed)).toEqual([
+      "Part of the APC collection",
+      "On loan from Sarah K.",
+    ]);
+  });
+
+  it("2.7: with no Organization account, a machine without an owner prints no owner line", () => {
+    const { desk, printed } = renderStickers({
+      spares: false,
+      organizationName: null,
+    });
+    const fromList = within(desk.getByRole("list", { name: "From filters" }));
+    expect(fromList.getByText("No owner")).toBeInTheDocument();
+    expect(printedOwnerLines(printed)).toEqual([
+      null,
+      "On loan from Sarah K.",
+      "On loan from Chris M.",
+    ]);
   });
 
   it("2.7: each row shows its owner line as printed, and unchecking it leaves only that entry's sticker without one", async () => {

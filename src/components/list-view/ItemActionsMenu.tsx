@@ -37,6 +37,11 @@ export type ItemMenuEntry = {
    */
   checked?: boolean | undefined;
   /**
+   * With `checked`, the entry is an on/off setting of its own rather than one
+   * of a set of choices, such as a person being the Organization account.
+   */
+  toggle?: boolean | undefined;
+  /**
    * The entry moves focus itself, into an editor or a dialog, so the menu
    * leaves focus there rather than returning it to its button.
    */
@@ -220,7 +225,10 @@ function MenuEntry({
       {...common}
       {...(entry.checked === undefined
         ? {}
-        : { role: "menuitemradio", "aria-checked": entry.checked })}
+        : {
+            role: entry.toggle === true ? "menuitemcheckbox" : "menuitemradio",
+            "aria-checked": entry.checked,
+          })}
       onSelect={() => {
         onChoose(entry);
         entry.onSelect();

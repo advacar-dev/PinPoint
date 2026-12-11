@@ -76,7 +76,7 @@
 ## 5. My Collections
 
 - **5.1** A signed-in person has a My Collections page listing Collections they own and Collections they are an Editor of, as separate groups ordered by name.
-- **5.2** Each listed Collection shows its machine count, leaving out Removed machines. Collections shared with the person also show the owner's name and their Editor access.
+- **5.2** Each listed Collection shows its machine count, leaving out Removed machines, and opens with Presence set to every state except Removed, so the count and the opened list show the same machines. Collections shared with the person also show the owner's name and their Editor access.
 - **5.3** When the person owns at least one machine, My Collections also links to their machines (§6.4).
 - **5.4** My Collections offers Collection creation and opens the new Collection once it is created.
 - **5.5** My Collections requires sign-in.
@@ -101,7 +101,7 @@
 - **7.6** Tag membership is computed from data PinPoint already stores. Showing a tag, a tag page, or the tag browse never calls an external service.
 - **7.7** Each tag type has a public page listing its tags. A tag's page identifies it as a tag with its breadcrumb (4.8), which links to the tag browse and, when the tag has a tag type, to that tag type's page. The tag browse links each tag type's section to that page.
 - **7.8** A tag type whose membership PinPoint derives from machine data, rather than people assigning it, is marked automatic on its page and in the tag browse.
-- **7.9** Machine counts shown for tags in the tag browse and on tag type pages leave out Removed machines.
+- **7.9** Machine counts shown for tags in the tag browse and on tag type pages leave out Removed machines, and the tag beside each count opens with Presence set to every state except Removed, so the count and the opened list show the same machines.
 - **7.10** A hand-applied tag type is marked single choice or multiple choice on its page and in the tag browse, and wherever its tags are applied to a machine.
 
 ---
@@ -181,6 +181,7 @@
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
 | §1, 7.10, 11.1, 11.7 | The app marks single-choice tag types "One per machine" and marks multiple-choice tag types nowhere. | PP-jb9v.22 |
+| 5.2, 7.9 | A Collection row on My Collections and a tag beside a count open their page On the Floor only, so the count can exceed the opened list. | PP-sb7fg |
 
 ---
 
@@ -188,6 +189,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-10 | 5.2, 7.9: a Collection or tag link beside a machine count opens its page with every presence except Removed, so the count matches the list (it used to open On the Floor only). |
 | 2026-12-10 | 6.4: a person's machines link opens the Machines list with every presence except Removed, so the count beside it matches the list (it used to open On the Floor only). |
 | 2026-12-05 | 12.2: the Tag filter's tag type headings open and close their groups and show how many of their tags are selected; groups start closed unless one of their tags is selected, and a search shows matches in every group. |
 | 2026-12-05 | 4.12: a description's last shown line that ends its paragraph, list item, or heading takes "Show more" without the "…". |
