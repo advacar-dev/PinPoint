@@ -31,33 +31,35 @@ const globalForDb = globalThis as unknown as {
 // serverless setting; scripts/lib/pg-client.mjs sets it for the same reason.
 // See AGENTS.md §7 (canonical endpoint table).
 //
-// `max` and `idle_timeout` bound what one serverless instance holds on the
-// pooler. postgres-js's defaults (10 connections, never closed when idle) let a
-// burst of ~20 Vercel instances hold 166 connections until Vercel retired the
-// instances; Supavisor allows 200 clients, so signed-in pages failed with
-// EMAXCONN for about five minutes (incident 2026-12-10). Idle connections now
-// close after 20 s, so a burst frees its slots within seconds.
+// `idle_timeout` and `max` bound what one serverless instance holds on the
+// pooler. postgres-js never closes idle connections by default, so a burst of
+// ~20 Vercel instances held 166 connections until Vercel retired the instances;
+// Supavisor allows 200 clients, so signed-in pages failed with EMAXCONN for
+// about five minutes (incident 2026-12-10). Idle connections now close after
+// 20 s, so a burst frees its slots within seconds.
 //
-// `max_pipeline: 0` turns off postgres-js pipelining: a query is never written
-// to a connection that still has one in flight; it waits in the client's queue.
-// The transaction pooler mishandles pipelined queries: one query's Parse is
+// `max` stays at postgres-js's default of 10 because of pipelining. When every
+// connection is busy, postgres-js v3 writes the next query onto a busy
+// connection, and the transaction pooler mishandles that: one query's Parse is
 // stranded on a backend that never gets the rest, Postgres cancels it after
 // statement_timeout (2 min), and a pipelined query can get another query's
 // rows. With `max: 5`, any page running more than 5 queries at once pipelined,
-// so pages hung for 2 minutes and then failed with 57014 (incident 2026-12-11).
-// The value is version-specific: in postgres-js v3, 0 means no pipelining (1
-// still pipelines one query); in v4 the equivalent is `max_pipeline: 1`.
-// v3 reads `max_pipeline` at runtime but its `Options` type omits it, so the
-// options are a separate object rather than an inline literal, which would
-// fail TypeScript's excess-property check.
-const clientOptions = {
-  prepare: false,
-  max: 5,
-  idle_timeout: 20,
-  max_lifetime: 60 * 30,
-  max_pipeline: 0,
-};
-const conn = globalForDb.conn ?? postgres(databaseUrl, clientOptions);
+// so pages hung for 2 minutes and then failed with 57014 (incident
+// 2026-12-11). At 10, pipelining needs more than 10 concurrent queries on one
+// instance; prod logged no 57014 in the 30 days before `max` was lowered.
+// This is the interim fix: it lowers how often pipelining happens, not
+// whether it can. v3 cannot turn pipelining off: `max_pipeline: 0` also stops
+// `sql.begin` from getting its connection, so every transaction fails with
+// UNSAFE_TRANSACTION. The real fix is postgres-js v4 (PR #2708) with
+// `max_pipeline: 1`, which in v4 means one query in flight per connection.
+const conn =
+  globalForDb.conn ??
+  postgres(databaseUrl, {
+    prepare: false,
+    max: 10,
+    idle_timeout: 20,
+    max_lifetime: 60 * 30,
+  });
 if (process.env.NODE_ENV !== "production") globalForDb.conn = conn;
 
 const baseDb = drizzle(conn, { schema });
