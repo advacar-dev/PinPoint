@@ -44,9 +44,9 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
   { path: "/m/GDZ/maintenance", viewer: "admin", queries: 6, roundTrips: 4 },
   { path: "/m/GDZ/timeline", viewer: "admin", queries: 6, roundTrips: 3 },
   { path: "/m/GDZ/timeline", viewer: "anonymous", queries: 4, roundTrips: 3 },
-  { path: "/issues", viewer: "admin", queries: 17, roundTrips: 6 },
-  { path: "/issues", viewer: "anonymous", queries: 11, roundTrips: 4 },
-  { path: "/issues/print", viewer: "admin", queries: 16, roundTrips: 6 },
+  { path: "/issues", viewer: "admin", queries: 16, roundTrips: 5 },
+  { path: "/issues", viewer: "anonymous", queries: 10, roundTrips: 3 },
+  { path: "/issues/print", viewer: "admin", queries: 12, roundTrips: 4 },
   { path: "/c/tags", viewer: "admin", queries: 7, roundTrips: 3 },
   { path: "/c/tags", viewer: "anonymous", queries: 5, roundTrips: 2 },
   {
@@ -70,8 +70,8 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
   {
     path: "/c/tags/location/front-room/issues",
     viewer: "admin",
-    queries: 21,
-    roundTrips: 6,
+    queries: 20,
+    roundTrips: 5,
   },
   {
     path: "/c/tags/manufacturer/williams",
