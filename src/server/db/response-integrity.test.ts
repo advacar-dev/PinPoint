@@ -94,14 +94,26 @@ describe("assertRowOwnership", () => {
     expect(caught.code).toBe("DB_RESPONSE_INTEGRITY");
     expect(caught.operation).toBe("settings.getSettingsAccount");
     expect(caught.reason).toBe("row_ownership_mismatch");
-    expect(caught.expectedCount).toBe(1);
-    expect(caught.actualCount).toBe(0);
+    expect(caught.expectedCount).toBeUndefined();
+    expect(caught.actualCount).toBeUndefined();
 
     const serialized = `${caught.message} ${JSON.stringify(caught)}`;
     expect(serialized).not.toContain(victimId);
     expect(serialized).not.toContain(leakedId);
     expect(serialized).not.toContain(leakedEmail);
     expect(serialized).not.toContain("999999");
+  });
+
+  it("reports a single-row mismatch without counts, so it never reads as a missing row", () => {
+    expect(() =>
+      assertRowOwnership(
+        "viewer.readViewerProfile",
+        { id: "user-b" },
+        { id: "user-a" }
+      )
+    ).toThrow(
+      "Database response integrity check failed in viewer.readViewerProfile (row_ownership_mismatch)"
+    );
   });
 
   it("fails closed when the ownership property is missing on the row", () => {

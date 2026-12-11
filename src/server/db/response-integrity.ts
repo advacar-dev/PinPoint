@@ -55,8 +55,11 @@ function formatIntegrityMessage(details: DbResponseIntegrityDetails): string {
 
 /**
  * Thrown when a database response violates its expected ownership or structural
- * contract. Duck-typed by Sentry tagging (`name === "DbResponseIntegrityError"`
- * / `code === "DB_RESPONSE_INTEGRITY"`) for immediate P0 alerting.
+ * contract. `sentryBeforeSend` in `~/lib/observability/sentry-policy` matches it
+ * by `name` / `code` and tags the event `alert_tier: "p0"`; the alert rule that
+ * pages on that tag is in `docs/runbooks/sentry-alert-best-effort.md`.
+ * The structural reasons (`column_*`, `command_mismatch`,
+ * `unexpected_row_count`) are thrown by the RowDescription guard (PP-th3mj.6).
  */
 export class DbResponseIntegrityError extends Error {
   readonly code = DB_RESPONSE_INTEGRITY_CODE;
@@ -144,11 +147,11 @@ export function assertRowOwnership<TRow extends object>(
 ): void {
   if (row === null || row === undefined) return;
   if (!rowMatches(row, expected)) {
+    // No counts: "expected 1, actual 0" would read as a missing row, when a
+    // row did come back and belongs to someone else.
     throw new DbResponseIntegrityError({
       operation,
       reason: "row_ownership_mismatch",
-      expectedCount: 1,
-      actualCount: 0,
     });
   }
 }
