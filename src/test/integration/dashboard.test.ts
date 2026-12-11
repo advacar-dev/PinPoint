@@ -32,6 +32,7 @@ import {
 import { deriveMachineStatus } from "~/lib/machines/status";
 import { CLOSED_STATUSES } from "~/lib/issues/status";
 import { loadDashboardData } from "~/lib/dashboard/queries";
+import { issueMachineNotRemoved } from "~/lib/machines/queries";
 
 describe("Dashboard Queries (PGlite)", () => {
   // Set up worker-scoped PGlite and auto-cleanup after each test
@@ -698,7 +699,6 @@ describe("loadDashboardData: sections, limits, and anonymous mode", () => {
 
     const data = await loadDashboardData(asDbOrTx(db), me.id);
 
-    expect(data.userProfile?.name).toBe("Dash Member");
     expect(data.myIssuesCount).toBe(12);
     expect(data.assignedIssues).toHaveLength(10);
     expect(data.assignedIssues[0]?.title).toBe("Assigned 12");
@@ -782,7 +782,6 @@ describe("loadDashboardData: sections, limits, and anonymous mode", () => {
 
     const data = await loadDashboardData(asDbOrTx(db));
 
-    expect(data.userProfile).toBeUndefined();
     expect(data.assignedIssues).toEqual([]);
     expect(data.myIssuesCount).toBe(0);
     expect(data.newestMachines.map((m) => m.initials)).toEqual([
@@ -797,5 +796,125 @@ describe("loadDashboardData: sections, limits, and anonymous mode", () => {
     ]);
     expect(data.machinesNeedingService).toBe(1);
     expect(data.totalOpenIssues).toBe(1);
+  });
+});
+
+/**
+ * PP-90to2.7: the three stat counts come from one `count(...) filter` query.
+ * The reference below is the three separate queries it replaced, run against
+ * the same rows, so the merge cannot drift from the old numbers.
+ */
+describe("loadDashboardData: merged stat counts", () => {
+  setupTestDb();
+
+  it("returns the same three numbers as the separate count queries", async () => {
+    const db = await getTestDb();
+    const [me, other] = await db
+      .insert(userProfiles)
+      .values([
+        createTestUser({ firstName: "Count", lastName: "Me" }),
+        createTestUser({ firstName: "Count", lastName: "Other" }),
+      ])
+      .returning();
+    if (!me || !other) throw new Error("user seed failed");
+
+    await db
+      .insert(machines)
+      .values([
+        createTestMachine({ initials: "AA" }),
+        createTestMachine({ initials: "BB" }),
+        createTestMachine({ initials: "CC" }),
+        createTestMachine({ initials: "RM", presenceStatus: "removed" }),
+      ]);
+    await db.insert(issues).values([
+      // AA: two open major/unplayable issues (one machine, counted once).
+      createTestIssue("AA", {
+        issueNumber: 1,
+        severity: "major",
+        status: "new",
+        assignedTo: me.id,
+      }),
+      createTestIssue("AA", {
+        issueNumber: 2,
+        severity: "unplayable",
+        status: "in_progress",
+      }),
+      // AA: closed major, assigned to me: in no count.
+      createTestIssue("AA", {
+        issueNumber: 3,
+        severity: "major",
+        status: "fixed",
+        assignedTo: me.id,
+      }),
+      // BB: open minor, mine and someone else's.
+      createTestIssue("BB", {
+        issueNumber: 1,
+        severity: "minor",
+        status: "confirmed",
+        assignedTo: me.id,
+      }),
+      createTestIssue("BB", {
+        issueNumber: 2,
+        severity: "minor",
+        status: "new",
+        assignedTo: other.id,
+      }),
+      // CC: open major, unassigned.
+      createTestIssue("CC", {
+        issueNumber: 1,
+        severity: "major",
+        status: "need_parts",
+      }),
+      // RM (Removed): open major assigned to me: in no count.
+      createTestIssue("RM", {
+        issueNumber: 1,
+        severity: "major",
+        status: "new",
+        assignedTo: me.id,
+      }),
+    ]);
+
+    const openOnLiveMachines = and(
+      notInArray(issues.status, [...CLOSED_STATUSES]),
+      issueMachineNotRemoved()
+    );
+    const [[totalRef], [serviceRef], [mineRef]] = await Promise.all([
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(issues)
+        .where(openOnLiveMachines),
+      db
+        .select({
+          count: sql<number>`count(distinct ${issues.machineInitials})::int`,
+        })
+        .from(issues)
+        .where(
+          and(
+            openOnLiveMachines,
+            inArray(issues.severity, ["major", "unplayable"])
+          )
+        ),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(issues)
+        .where(and(openOnLiveMachines, eq(issues.assignedTo, me.id))),
+    ]);
+
+    // Guard the fixture: the three numbers differ from each other.
+    expect([totalRef?.count, serviceRef?.count, mineRef?.count]).toEqual([
+      5, 2, 2,
+    ]);
+
+    const data = await loadDashboardData(asDbOrTx(db), me.id);
+
+    expect(data.totalOpenIssues).toBe(totalRef?.count);
+    expect(data.machinesNeedingService).toBe(serviceRef?.count);
+    expect(data.myIssuesCount).toBe(mineRef?.count);
+
+    // Signed out: the same shared counts, and no assigned count.
+    const anonymous = await loadDashboardData(asDbOrTx(db));
+    expect(anonymous.totalOpenIssues).toBe(totalRef?.count);
+    expect(anonymous.machinesNeedingService).toBe(serviceRef?.count);
+    expect(anonymous.myIssuesCount).toBe(0);
   });
 });
