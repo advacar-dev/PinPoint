@@ -181,7 +181,6 @@
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
 | §1, 7.10, 11.1, 11.7 | The app marks single-choice tag types "One per machine" and marks multiple-choice tag types nowhere. | PP-jb9v.22 |
-| 5.2, 7.9 | A Collection row on My Collections and a tag beside a count open their page On the Floor only, so the count can exceed the opened list. | PP-sb7fg |
 
 ---
 
