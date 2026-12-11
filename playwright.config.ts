@@ -165,6 +165,9 @@ export default defineConfig({
         : (process.env["MOCK_BLOB_STORAGE"] ?? ""),
       UNSUBSCRIBE_SIGNING_SECRET:
         process.env["UNSUBSCRIBE_SIGNING_SECRET"] ?? "",
+      // The test-only query recorder (PP-7whay.1) behind the per-page query
+      // budgets smoke spec (PP-7whay.5); inert unless a request sends a trace.
+      PINPOINT_QUERY_RECORDER: "1",
       // `next start` runs with NODE_ENV=production. VERCEL_ENV=development
       // tells isProductionRuntime() (~/lib/runtime-env) this is not the
       // production deployment, so test-only behavior (fail-open rate limits,
