@@ -27,8 +27,9 @@
 
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { isLocalDatabaseUrl } from "../../../../scripts/assert-local-db.mjs";
 import {
   describeTarget,
   isCloudDatabaseUrl,
@@ -266,7 +267,8 @@ describe("seed scripts — local-only demo seeds refuse remote targets", () => {
 
 describe("local-only guards — PINPOINT_DEV_DB_HOSTS dev-stack allowlist", () => {
   // A Supabase stack on another machine (docs/runbooks/remote-supabase.md).
-  // `.invalid` never resolves, so passing the guard fails fast on DNS.
+  // `.invalid` never resolves, so a guard regression that let an unlisted host
+  // through would fail fast on DNS instead of dialling anything.
   const DEV_STACK_URL = "postgres://postgres:pw@devbox.invalid:1/postgres";
 
   for (const script of [
@@ -280,16 +282,34 @@ describe("local-only guards — PINPOINT_DEV_DB_HOSTS dev-stack allowlist", () =
       expect(status).not.toBe(0);
       expect(stderr).toMatch(/Refusing|refuses non-local/);
     });
-
-    it(`${script} lets a listed dev-stack host through to the connection attempt`, () => {
-      const { stderr } = runScript(script, {
-        POSTGRES_URL: DEV_STACK_URL,
-        PINPOINT_DEV_DB_HOSTS: "other, DEVBOX.invalid",
-      });
-      expect(stderr).not.toMatch(/Refusing|refuses non-local/);
-      expect(stderr).toContain("ENOTFOUND");
-    });
   }
+
+  // The "lets a listed host through" half is asserted on the predicate the
+  // scripts call, not on a spawned run (PP-5ykn5). A spawned run can only show
+  // the guard passed by waiting for a real DNS failure (ENOTFOUND), and how
+  // long that takes depends on the runner's resolver and node start-up, not on
+  // the guard: it overran Vitest's 5s limit once in CI. The refusal cases above
+  // still spawn the real scripts, so the call sites are proven to fire.
+  describe("isLocalDatabaseUrl with PINPOINT_DEV_DB_HOSTS", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("lets a listed dev-stack host through, matching case-insensitively", () => {
+      vi.stubEnv("PINPOINT_DEV_DB_HOSTS", "other, DEVBOX.invalid");
+      expect(isLocalDatabaseUrl(DEV_STACK_URL)).toBe(true);
+    });
+
+    it("refuses the same host when it is not listed", () => {
+      vi.stubEnv("PINPOINT_DEV_DB_HOSTS", "other");
+      expect(isLocalDatabaseUrl(DEV_STACK_URL)).toBe(false);
+    });
+
+    it("refuses the same host when the allowlist is unset", () => {
+      vi.stubEnv("PINPOINT_DEV_DB_HOSTS", "");
+      expect(isLocalDatabaseUrl(DEV_STACK_URL)).toBe(false);
+    });
+  });
 
   it("still refuses a direct Supabase database host even when it is listed", () => {
     const { status, stderr } = runScript("supabase/seed-collections.mjs", {
