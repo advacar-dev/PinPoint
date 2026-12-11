@@ -13,7 +13,7 @@ import {
   timelineEvents,
 } from "~/server/db/schema";
 import { emitIssueOpened } from "~/lib/timeline/issue-timeline-helpers";
-import { getUnifiedUsers } from "~/lib/users/queries";
+import { getPersonOptions, getUnifiedUsers } from "~/lib/users/queries";
 import { compareUnifiedUsers } from "~/lib/users/comparators";
 import { getMachineOwner } from "~/lib/machines/queries";
 import { createTestMachine } from "~/test/helpers/factories";
@@ -773,6 +773,45 @@ describe("Invited Users Integration", () => {
     expect(prefs?.inAppNotifyOnNewComment).toBe(false);
     expect(prefs?.emailNotifyOnNewIssue).toBe(true);
     expect(prefs?.inAppNotifyOnNewIssue).toBe(false);
+  });
+
+  // The issue-list filters offer everyone by id and name, with nothing else.
+  describe("getPersonOptions", () => {
+    it("lists active and invited people as the same ids and names getUnifiedUsers does, and nothing more", async () => {
+      const db = await getTestDb();
+
+      const userId = "00000000-0000-0000-0000-000000000091";
+      await db
+        .insert(authUsers)
+        .values({ id: userId, email: "person-option@example.com" });
+      await db.insert(userProfiles).values({
+        id: userId,
+        email: "person-option@example.com",
+        firstName: "Option",
+        lastName: "Active",
+        role: "member",
+      });
+      await db.insert(invitedUsers).values({
+        firstName: "Option",
+        lastName: "Invited",
+        email: "person-option-invited@example.com",
+        role: "member",
+      });
+
+      const options = await getPersonOptions();
+      const unified = await getUnifiedUsers();
+
+      expect(options.map((o) => o.id).sort()).toEqual(
+        unified.map((u) => u.id).sort()
+      );
+      for (const option of options) {
+        expect(Object.keys(option).sort()).toEqual(["id", "name"]);
+        expect(option.name).toBe(unified.find((u) => u.id === option.id)?.name);
+      }
+      expect(options.map((o) => o.name)).toEqual(
+        expect.arrayContaining(["Option Active", "Option Invited"])
+      );
+    });
   });
 
   // CORE-SEC-007 (admin half): admins MUST be able to see real email addresses.

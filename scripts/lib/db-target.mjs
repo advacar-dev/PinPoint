@@ -27,7 +27,7 @@
 /**
  * PinPoint's production Supabase project ref. There is exactly one project in
  * the org, holding live member data with PITR disabled — the recovery floor is
- * the previous nightly backup. Also hardcoded in scripts/backup-production.sh.
+ * the previous nightly backup.
  */
 export const PRODUCTION_PROJECT_REF = "udhesuizjsgxfeotqybn";
 
