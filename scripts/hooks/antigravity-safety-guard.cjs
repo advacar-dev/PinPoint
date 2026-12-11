@@ -28,9 +28,12 @@ const DENIED_MCP_TOOLS = new Set([
   "enable_pr_auto_merge",
 ]);
 
-// Prod-mutating Supabase MCP tools (CORE-SEC-010). Read-only tools (`list_*`,
+// Prod-mutating Supabase MCP tools (CORE-SEC-010). Per CORE-SEC-010, the 11
+// non-`create_branch` tools match any MCP server name so a server rename never
+// leaves a write tool unprompted; `create_branch` is scoped to Supabase/UUID
+// servers so GitHub's `create_branch` stays allowed. Read-only tools (`list_*`,
 // `get_*`, `search_docs`, `generate_typescript_types`) stay `allow`.
-const SUPABASE_WRITE_MCP_TOOLS = new Set([
+const SUPABASE_ANY_SERVER_WRITE_MCP_TOOLS = new Set([
   "execute_sql",
   "apply_migration",
   "deploy_edge_function",
@@ -42,16 +45,16 @@ const SUPABASE_WRITE_MCP_TOOLS = new Set([
   "merge_branch",
   "rebase_branch",
   "reset_branch",
-  "create_branch",
 ]);
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EAGER_MCP_DENY_RE =
   /^mcp_.+(?:__|_)(merge_pull_request|enable_pr_auto_merge)$/;
-const EAGER_MCP_SUPABASE_WRITE_RE = new RegExp(
-  `^mcp_(.+?)(?:__|_)(${[...SUPABASE_WRITE_MCP_TOOLS].join("|")})$`
+const EAGER_MCP_ANY_SERVER_WRITE_RE = new RegExp(
+  `^mcp_(.+?)(?:__|_)(${[...SUPABASE_ANY_SERVER_WRITE_MCP_TOOLS].join("|")})$`
 );
+const EAGER_MCP_CREATE_BRANCH_RE = /^mcp_(.+?)(?:__|_)create_branch$/;
 
 const GH_API_PULLS_MERGE_RE = /pulls\/[^/\s]+\/merge(?:\b|$|[?#])/i;
 
@@ -597,7 +600,7 @@ function evaluateCallMcpTool(args) {
   }
 
   const toolName = args.ToolName ?? args.toolName;
-  const serverName = args.ServerName ?? args.serverName ?? "";
+  const serverName = args.ServerName ?? args.serverName;
 
   if (typeof toolName !== "string" || toolName.trim().length === 0) {
     return {
@@ -606,11 +609,11 @@ function evaluateCallMcpTool(args) {
         "PinPoint safety guard failed closed: missing `call_mcp_tool` `ToolName`.",
     };
   }
-  if (typeof serverName !== "string") {
+  if (typeof serverName !== "string" || serverName.trim().length === 0) {
     return {
       decision: "deny",
       reason:
-        "PinPoint safety guard failed closed: invalid `call_mcp_tool` `ServerName`.",
+        "PinPoint safety guard failed closed: missing or invalid `call_mcp_tool` `ServerName`.",
     };
   }
 
@@ -621,7 +624,10 @@ function evaluateCallMcpTool(args) {
     };
   }
 
-  if (isSupabaseServer(serverName) && SUPABASE_WRITE_MCP_TOOLS.has(toolName)) {
+  if (
+    SUPABASE_ANY_SERVER_WRITE_MCP_TOOLS.has(toolName) ||
+    (toolName === "create_branch" && isSupabaseServer(serverName))
+  ) {
     return {
       decision: "force_ask",
       reason: `Supabase MCP write tool \`${toolName}\` on \`${serverName}\` targets live production data (CORE-SEC-010, PITR off) and requires confirmation.`,
@@ -640,13 +646,22 @@ function evaluateEagerMcpTool(fullToolName) {
     };
   }
 
-  const supabaseMatch = fullToolName.match(EAGER_MCP_SUPABASE_WRITE_RE);
-  if (supabaseMatch) {
-    const [, serverPart, toolName] = supabaseMatch;
+  const anyServerWriteMatch = fullToolName.match(EAGER_MCP_ANY_SERVER_WRITE_RE);
+  if (anyServerWriteMatch) {
+    const [, , toolName] = anyServerWriteMatch;
+    return {
+      decision: "force_ask",
+      reason: `Supabase MCP write tool \`${toolName}\` (\`${fullToolName}\`) targets live production data (CORE-SEC-010, PITR off) and requires confirmation.`,
+    };
+  }
+
+  const createBranchMatch = fullToolName.match(EAGER_MCP_CREATE_BRANCH_RE);
+  if (createBranchMatch) {
+    const [, serverPart] = createBranchMatch;
     if (isSupabaseServer(serverPart)) {
       return {
         decision: "force_ask",
-        reason: `Supabase MCP write tool \`${toolName}\` (\`${fullToolName}\`) targets live production data (CORE-SEC-010, PITR off) and requires confirmation.`,
+        reason: `Supabase MCP write tool \`create_branch\` (\`${fullToolName}\`) targets live production data (CORE-SEC-010, PITR off) and requires confirmation.`,
       };
     }
   }

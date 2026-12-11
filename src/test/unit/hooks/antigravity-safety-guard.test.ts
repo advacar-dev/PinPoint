@@ -467,6 +467,15 @@ describe("Guard Group 3: Prod-Supabase confirmation gates (CORE-SEC-010)", () =>
     }
   );
 
+  it("force-asks confirmation for non-create_branch Supabase write tools even on a renamed MCP server (CORE-SEC-010)", () => {
+    expect(runCallMcpTool("renamed_db_connector", "execute_sql").decision).toBe(
+      "force_ask"
+    );
+    expect(runEagerMcpTool("mcp_renamed_db_apply_migration").decision).toBe(
+      "force_ask"
+    );
+  });
+
   it("allows non-Supabase MCP create_branch (e.g., github)", () => {
     expect(runCallMcpTool("github", "create_branch")).toEqual({
       decision: "allow",
@@ -663,6 +672,24 @@ describe("Fail-closed posture", () => {
         toolCall: {
           name: "call_mcp_tool",
           args: { ServerName: "supabase_mcp" },
+        },
+      }),
+    ],
+    [
+      "call_mcp_tool missing ServerName",
+      JSON.stringify({
+        toolCall: {
+          name: "call_mcp_tool",
+          args: { ToolName: "execute_sql" },
+        },
+      }),
+    ],
+    [
+      "call_mcp_tool empty ServerName",
+      JSON.stringify({
+        toolCall: {
+          name: "call_mcp_tool",
+          args: { ServerName: "   ", ToolName: "list_tables" },
         },
       }),
     ],
