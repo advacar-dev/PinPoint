@@ -1,7 +1,7 @@
 /**
  * Mailpit email testing utilities for E2E tests
  *
- * Supabase now ships Mailpit under the legacy "inbucket" section name.
+ * Supabase ships Mailpit under the `[local_smtp]` config section.
  * We prefer MAILPIT_* env vars but keep INBUCKET_* as a compatibility alias.
  */
 
