@@ -18,6 +18,7 @@ function person(overrides: Partial<UserViewRow> & { id: string }): UserViewRow {
     machineCount: 0,
     lastSignInAt: null,
     joinedAt: new Date("2025-01-01T00:00:00Z"),
+    isOrganizationAccount: false,
     ...overrides,
   };
 }

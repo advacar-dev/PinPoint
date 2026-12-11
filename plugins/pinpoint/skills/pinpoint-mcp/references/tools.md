@@ -28,6 +28,7 @@ No parameters. Returns the user id, access level (`admin`), client id and auth m
 - `search`: text matched against name or initials, ignoring case.
 - `presence`: one presence value or a list of them. Without it, every presence except `removed` is included; list `removed` to see Removed machines. Under `pinballmap: out_of_sync` every presence is included.
 - `pinballmap`: `unlinked`, `linked`, `excluded` or `out_of_sync`.
+- `include`: `["pinballmap"]` adds a `pinballmap` field to every machine: the same block `get_machine` returns, `null` when the machine is neither linked nor excluded. Use it with `limit: 100` to read the whole roster's Pinball Map state in a few calls.
 - `limit` (1–100, default 50), `offset`.
 
 Returns `count` (this page), `total` (all matches) and `hasMore`. Owners appear as names only.

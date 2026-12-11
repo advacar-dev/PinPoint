@@ -17,6 +17,8 @@ import {
 } from "~/lib/issues/print/settings";
 import type { PrintIssue } from "~/lib/issues/print/sheets";
 import { ISSUE_VIEW_PRESET } from "~/lib/issues/view/config";
+import { parseIssueViewState } from "~/lib/issues/view/state";
+import type { IssueViewState } from "~/lib/types";
 import { IssuePrintOptions } from "./IssuePrintOptions";
 
 // The phone filter sheets are vaul drawers, which read matchMedia; jsdom has
@@ -48,15 +50,6 @@ vi.mock("~/app/(print)/issues/print/actions", () => ({
 }));
 
 const ALEX = "11111111-1111-4111-8111-111111111111";
-const OPEN_STATUS_LABELS = [
-  "New",
-  "Confirmed",
-  "In Progress",
-  "Need Parts",
-  "Need Help",
-  "Pending Owner",
-];
-const CLOSED_STATUS_LABELS = ["Fixed", "Won't Fix", "Duplicate"];
 
 function issue(overrides: Partial<PrintIssue> = {}): PrintIssue {
   return {
@@ -84,9 +77,10 @@ function issue(overrides: Partial<PrintIssue> = {}): PrintIssue {
 function printData(overrides: Partial<IssuePrintData> = {}): IssuePrintData {
   return {
     list: { name: "Issues", kind: null, path: "/issues" },
-    // The Page Preset: an Open list of machines on the floor.
-    listState: ISSUE_VIEW_PRESET,
     listQuery: "",
+    filtersQuery: null,
+    // The Page Preset: an Open list of machines on the floor.
+    filters: ISSUE_VIEW_PRESET,
     options: {
       machineOptions: [{ initials: "AFM", name: "Attack from Mars" }],
       people: [{ id: ALEX, name: "Alex" }],
@@ -104,8 +98,9 @@ function printData(overrides: Partial<IssuePrintData> = {}): IssuePrintData {
   };
 }
 
-function withFilters(filters: PrintSettings["filters"]): PrintSettings {
-  return { ...PRINT_DEFAULTS, filters };
+/** The list's Page Preset with more filters set, as Print options opens. */
+function listFilters(patch: Partial<IssueViewState>): IssueViewState {
+  return { ...ISSUE_VIEW_PRESET, ...patch };
 }
 
 /**
@@ -133,12 +128,25 @@ function renderPrint(overrides: Partial<IssuePrintData> = {}): {
 function printParam(href: unknown): {
   url: URL;
   settings: PrintSettings;
+  filters: IssueViewState | null;
 } {
   if (typeof href !== "string") throw new Error("expected an href");
   const url = new URL(href, "http://localhost");
   const settings = printSettingsFromParam(url.searchParams.get("print"));
   if (settings === null) throw new Error("expected print settings");
-  return { url, settings };
+  const query = url.searchParams.get("filters");
+  return {
+    url,
+    settings,
+    filters:
+      query === null ? null : parseIssueViewState(new URLSearchParams(query)),
+  };
+}
+
+/** The print filters the latest reload asked for. */
+function reloadedFilters(): IssueViewState | null {
+  const [href] = navigation.replace.mock.calls.at(-1) ?? [];
+  return printParam(href).filters;
 }
 
 describe("IssuePrintOptions", () => {
@@ -165,13 +173,13 @@ describe("IssuePrintOptions", () => {
           })
       );
       const { user, desk } = renderPrint({
-        settings: withFilters({ severity: [] }),
+        filters: listFilters({ severity: ["minor"] }),
       });
       const preview = desk.getByRole("region", { name: "Print preview" });
       const printButton = desk.getByRole("button", { name: "Print" });
       expect(preview).toHaveAttribute("aria-busy", "false");
 
-      await user.click(desk.getByRole("button", { name: "Severity: Any" }));
+      await user.click(desk.getByRole("button", { name: "Severity: Minor" }));
       await user.click(screen.getByRole("checkbox", { name: "Major" }));
       await user.keyboard("{Escape}");
 
@@ -203,85 +211,90 @@ describe("IssuePrintOptions", () => {
     });
   });
 
-  describe("print filters (issues-list 9.4, 9.5)", () => {
-    it("9.4: a filter added at Any keeps the issues without reloading; choosing a value reloads them", async () => {
+  describe("print filters (issues-list 9.3–9.5)", () => {
+    it("9.3: opens with the list's own search and filters as editable print filters", () => {
+      const { desk } = renderPrint({
+        filters: listFilters({ q: "ramp", severity: ["major"] }),
+      });
+
+      expect(
+        desk.getByRole("searchbox", { name: "Search issues" })
+      ).toHaveValue("ramp");
+      for (const name of [
+        "Status: Open",
+        "Severity: Major",
+        "Machine presence: On the Floor",
+      ]) {
+        expect(desk.getByRole("button", { name })).toBeInTheDocument();
+      }
+      // No read-only copy of the list's filters remains.
+      expect(desk.queryByText("From the list")).not.toBeInTheDocument();
+    });
+
+    it("9.4: a filter added at Any shows without reloading; choosing a value reloads with the print filters in the address", async () => {
       const replaceState = vi.spyOn(window.history, "replaceState");
       const { user, desk } = renderPrint({ listQuery: "sort=created" });
 
       await user.click(desk.getByRole("button", { name: "Add filter" }));
-      await user.click(screen.getByRole("button", { name: "Severity" }));
+      await user.click(screen.getByRole("button", { name: "Priority" }));
 
       expect(navigation.replace).not.toHaveBeenCalled();
-      expect(replaceState).toHaveBeenCalledTimes(1);
+      expect(replaceState).not.toHaveBeenCalled();
+      expect(
+        desk.getByRole("button", { name: "Priority: Any" })
+      ).toBeInTheDocument();
 
       // Adding a filter opens its control (9.5).
       await user.click(
         within(
-          screen.getByRole("dialog", { name: "Filter by severity" })
-        ).getByRole("checkbox", { name: "Major" })
+          screen.getByRole("dialog", { name: "Filter by priority" })
+        ).getByRole("checkbox", { name: "High" })
       );
 
       expect(navigation.replace).toHaveBeenCalledTimes(1);
       const [href, options] = navigation.replace.mock.calls[0] ?? [];
-      const { url, settings } = printParam(href);
+      const { url } = printParam(href);
       expect(url.pathname).toBe("/issues/print");
-      // The list's own query rides along under the print settings.
+      // The list's own query rides along for Cancel (9.2).
       expect(url.searchParams.get("sort")).toBe("created");
-      expect(settings.filters).toEqual({ severity: ["major"] });
+      expect(url.searchParams.get("filters")).toBe("priority=high");
       expect(options).toEqual({ scroll: false });
     });
 
-    it("9.4: Watching is added on and reads Watching: On", async () => {
+    it("9.5: a print filter can widen beyond the list's own choice", async () => {
       const { user, desk } = renderPrint();
 
-      await user.click(desk.getByRole("button", { name: "Add filter" }));
-      await user.click(screen.getByRole("button", { name: "Watching" }));
+      await user.click(desk.getByRole("button", { name: "Status: Open" }));
+      await user.click(screen.getByRole("checkbox", { name: "Fixed" }));
 
-      expect(
-        desk.getByRole("button", { name: "Watching: On" })
-      ).toBeInTheDocument();
-      // Unlike a filter added at Any, Watching narrows at once.
-      expect(navigation.replace).toHaveBeenCalledTimes(1);
+      expect(reloadedFilters()?.status).toContain("fixed");
     });
 
-    it.each([
-      {
-        list: "an Open list offers only open statuses",
-        status: ISSUE_VIEW_PRESET.status,
-        offered: OPEN_STATUS_LABELS,
-        withheld: CLOSED_STATUS_LABELS,
-      },
-      {
-        list: "a list of every status offers every status",
-        status: [],
-        offered: [...OPEN_STATUS_LABELS, ...CLOSED_STATUS_LABELS],
-        withheld: [],
-      },
-    ])(
-      "9.4: a Status print filter on $list",
-      async ({ status, offered, withheld }) => {
-        const { user, desk } = renderPrint({
-          listState: { ...ISSUE_VIEW_PRESET, status: [...status] },
-          settings: withFilters({ status: [] }),
-        });
+    it("9.5: removing a filter drops it from the print, Status and Presence included", async () => {
+      const { user, desk } = renderPrint();
 
-        await user.click(desk.getByRole("button", { name: "Status: Any" }));
-        const picker = screen.getByRole("dialog", {
-          name: "Filter by status",
-        });
+      await user.click(
+        desk.getByRole("button", { name: "Remove Machine presence filter" })
+      );
 
-        for (const label of offered) {
-          expect(
-            within(picker).getByRole("checkbox", { name: label })
-          ).toBeInTheDocument();
-        }
-        for (const label of withheld) {
-          expect(
-            within(picker).queryByRole("checkbox", { name: label })
-          ).not.toBeInTheDocument();
-        }
-      }
-    );
+      expect(reloadedFilters()?.presence).toEqual([]);
+      expect(
+        desk.queryByRole("button", { name: "Machine presence: On the Floor" })
+      ).not.toBeInTheDocument();
+    });
+
+    it("9.5: removing the search drops it from the print", async () => {
+      const { user, desk } = renderPrint({
+        filters: listFilters({ q: "ramp" }),
+      });
+
+      await user.click(desk.getByRole("button", { name: "Remove search" }));
+
+      expect(reloadedFilters()?.q).toBe("");
+      expect(
+        desk.queryByRole("searchbox", { name: "Search issues" })
+      ).not.toBeInTheDocument();
+    });
 
     it("9.5: Escape closes Add filter and returns focus to it", async () => {
       const { user, desk } = renderPrint();
@@ -301,21 +314,23 @@ describe("IssuePrintOptions", () => {
   });
 
   describe("sheet header (issues-list 9.22)", () => {
-    it("9.22: names a field both the list and a print filter set once, with the print filter's value", () => {
+    it("9.22: names the print filters", () => {
       const { desk } = renderPrint({
-        settings: withFilters({ status: ["new"] }),
+        filters: listFilters({ status: ["new"], severity: ["major"] }),
       });
       const preview = within(
         desk.getByRole("region", { name: "Print preview" })
       );
 
-      const statusParts = preview.getAllByText("Status:");
-      expect(statusParts).toHaveLength(1);
-      expect(statusParts[0]?.parentElement).toHaveTextContent("Status: New");
-      // The list's other filters still name the list's own value.
-      expect(
-        preview.getByText("Machine presence:").parentElement
-      ).toHaveTextContent("Machine presence: On the Floor");
+      for (const [name, value] of [
+        ["Status:", "New"],
+        ["Severity:", "Major"],
+        ["Machine presence:", "On the Floor"],
+      ] as const) {
+        expect(preview.getByText(name).parentElement).toHaveTextContent(
+          `${name} ${value}`
+        );
+      }
     });
   });
 
@@ -335,27 +350,37 @@ describe("IssuePrintOptions", () => {
       await user.click(save);
 
       expect(saveAction).toHaveBeenCalledWith(
-        expect.objectContaining({ groupBy: "status", filters: {} })
+        expect.objectContaining({ groupBy: "status" })
       );
+      // Print filters are never saved (9.16).
+      expect(saveAction.mock.calls[0]?.[0]).not.toHaveProperty("filters");
       expect(
         await desk.findByRole("button", { name: "Saved as default" })
       ).toHaveAttribute("aria-disabled", "true");
     });
 
-    it("9.32: a print filter set back to Any leaves Reset unavailable", async () => {
-      const { user, desk } = renderPrint({
-        settings: withFilters({ severity: [] }),
-      });
+    it("9.32: a print filter change leaves Reset unavailable, and Reset leaves the print filters alone", async () => {
+      const replaceState = vi.spyOn(window.history, "replaceState");
+      const { user, desk } = renderPrint();
       const reset = desk.getByRole("button", { name: "Reset to default" });
       expect(reset).toHaveAttribute("aria-disabled", "true");
 
-      await user.click(desk.getByRole("button", { name: "Severity: Any" }));
-      const major = screen.getByRole("checkbox", { name: "Major" });
-      await user.click(major);
-      expect(reset).toHaveAttribute("aria-disabled", "false");
-
-      await user.click(major);
+      await user.click(desk.getByRole("button", { name: "Status: Open" }));
+      await user.click(screen.getByRole("checkbox", { name: "Fixed" }));
+      await user.keyboard("{Escape}");
       expect(reset).toHaveAttribute("aria-disabled", "true");
+
+      await user.selectOptions(desk.getByLabelText("Group by"), "status");
+      expect(reset).toHaveAttribute("aria-disabled", "false");
+      await user.click(reset);
+
+      expect(desk.getByLabelText("Group by")).toHaveValue("machine");
+      expect(reset).toHaveAttribute("aria-disabled", "true");
+      const { filters, settings } = printParam(
+        replaceState.mock.calls.at(-1)?.[2]
+      );
+      expect(settings).toEqual(PRINT_DEFAULTS);
+      expect(filters?.status).toContain("fixed");
     });
 
     it("9.17: for someone signed out, Save is unavailable and says signing in enables it", async () => {
@@ -467,10 +492,10 @@ describe("IssuePrintOptions", () => {
 
     it("9.5: a print filter opens its control in a bottom sheet", async () => {
       const { user, phone } = renderPrint({
-        settings: withFilters({ severity: [] }),
+        filters: listFilters({ severity: ["minor"] }),
       });
 
-      await user.click(phone.getByRole("button", { name: "Severity: Any" }));
+      await user.click(phone.getByRole("button", { name: "Severity: Minor" }));
 
       const sheet = await screen.findByRole("dialog", { name: "Severity" });
       expect(

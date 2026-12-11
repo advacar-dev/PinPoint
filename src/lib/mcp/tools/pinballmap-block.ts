@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getCatalogEntry, isCatalogEmpty } from "~/lib/pinballmap/catalog";
+import { getCatalogEntries, isCatalogEmpty } from "~/lib/pinballmap/catalog";
 import {
   deriveInsiderConnectedView,
   withInsiderConnected,
@@ -16,7 +16,7 @@ import {
   type PbmPushAction,
   type PbmSiblingInput,
 } from "~/lib/pinballmap/listing-state";
-import { getSameTitleMachines } from "~/lib/pinballmap/same-title";
+import { getSameTitleMachinesByTitle } from "~/lib/pinballmap/same-title";
 import { getPinballMapState } from "~/lib/pinballmap/state";
 import type { LocationSnapshot } from "~/lib/pinballmap/types";
 import type { MachinePresenceStatus } from "~/lib/machines/presence";
@@ -266,71 +266,123 @@ export interface McpMachinePinballmapExcluded {
 }
 
 /**
+ * The stored machine columns a {@link McpMachinePinballmap} block is built from.
+ * A `Pick`, so a list query can select exactly these and nothing more.
+ */
+export type PinballmapBlockMachine = Pick<
+  MachinePbmColumns,
+  | "pinballmapMachineId"
+  | "pinballmapExcluded"
+  | "pinballmapExcludedReason"
+  | "pinballmapIntent"
+  | "manufacturer"
+  | "year"
+  | "opdbId"
+  | "ipdbId"
+> &
+  LineupSubject & { pinballmapIcIntent: PbmIcIntent | null };
+
+/**
  * Build the {@link McpMachinePinballmap} block for a machine's stored PBM
  * columns, resolving the linked title/family from the local catalog mirror.
  * Returns `null` when the machine is neither linked nor excluded.
  *
  * A linked machine whose title doesn't resolve is reported with a
  * `catalogLookup` that says WHY, so "this link is stale" is never asserted on
- * the strength of an empty mirror. The emptiness probe runs only on a miss.
+ * the strength of an empty mirror.
  *
  * Reads the `pinballmap_catalog` mirror and the stored location snapshot only —
  * never pinballmap.com (CORE-PBM-001).
  */
 export async function buildMachinePinballmap(
-  machine: MachinePbmColumns &
-    LineupSubject & { pinballmapIcIntent: PbmIcIntent | null }
+  machine: PinballmapBlockMachine
 ): Promise<McpMachinePinballmap | null> {
-  if (machine.pinballmapMachineId !== null) {
-    const pinballmapMachineId = machine.pinballmapMachineId;
-    const [entry, source, siblings] = await Promise.all([
-      getCatalogEntry(pinballmapMachineId),
-      loadLineupSource(),
-      // Coverage is what separates Covered (quiet) from Lingering (out of sync),
-      // so the same-title cabinets are needed to call either one.
-      getSameTitleMachines(pinballmapMachineId),
-    ]);
-    // Only on a miss, so a resolved link stays one query. `get_machine` has a
-    // real non-PBM answer to give (name, presence, owner, open issues), so it
-    // reports the ambiguity rather than throwing the way the search tool does —
-    // an unpopulated mirror must not take out an otherwise fine call.
-    const catalogLookup = entry
-      ? "found"
-      : (await isCatalogEmpty())
-        ? "mirror_unpopulated"
-        : "missing";
-    const { view, ic } = deriveLineupWithInsiderConnected(
-      machine,
-      source,
-      siblings,
-      entry?.icEligible ?? false
-    );
-    return {
-      status: "linked",
-      pinballmapMachineId,
-      catalogLookup,
-      title: entry?.name ?? null,
-      machineGroupId: entry?.machineGroupId ?? null,
-      group: entry?.groupName ?? null,
-      manufacturer: machine.manufacturer,
-      year: machine.year,
-      opdbId: machine.opdbId,
-      ipdbId: machine.ipdbId,
-      intent: machine.pinballmapIntent,
-      insiderConnected: {
-        eligible: entry ? entry.icEligible : null,
-        intent: machine.pinballmapIcIntent,
-        target: ic?.target ?? null,
-        pinballMap: ic?.pinballMap ?? null,
-        differs: ic?.differs ?? false,
-      },
-      lineup: toMcpLineup(view, source),
-    };
-  }
+  const blocks = await buildMachinesPinballmap([machine]);
+  return blocks.get(machine.id) ?? null;
+}
 
-  if (machine.pinballmapExcluded) {
-    return { status: "excluded", reason: machine.pinballmapExcludedReason };
-  }
+/**
+ * {@link buildMachinePinballmap} for a page of machines, keyed by machine id:
+ * `get_machine` and `list_machines` (`include: ["pinballmap"]`) share this one
+ * derivation, so the two never describe the same machine differently.
+ *
+ * Set-based: one catalog read, one same-title read and one lineup read for the
+ * whole page, whatever its size, plus the catalog emptiness probe only when
+ * some link misses. A per-row lookup here is what turned a roster audit into
+ * ~116 `get_machine` calls on 2026-12-10 and helped exhaust the database pool.
+ */
+export async function buildMachinesPinballmap(
+  machines: readonly PinballmapBlockMachine[]
+): Promise<Map<string, McpMachinePinballmap | null>> {
+  const titleIds = [
+    ...new Set(
+      machines.flatMap((m) =>
+        m.pinballmapMachineId === null ? [] : [m.pinballmapMachineId]
+      )
+    ),
+  ];
+  const [entries, source, siblingsByTitle] = await Promise.all([
+    getCatalogEntries(titleIds),
+    // Only a linked machine has a lineup to derive; skip the singleton read
+    // for a page with none.
+    titleIds.length > 0 ? loadLineupSource() : null,
+    // Coverage is what separates Covered (quiet) from Lingering (out of sync),
+    // so the same-title cabinets are needed to call either one.
+    getSameTitleMachinesByTitle(titleIds),
+  ]);
+  // Only on a miss, so a fully resolved page costs nothing extra. `get_machine`
+  // and `list_machines` have a real non-PBM answer to give (name, presence,
+  // owner, open issues), so they report the ambiguity rather than throwing the
+  // way the search tool does — an unpopulated mirror must not take out an
+  // otherwise fine call.
+  const anyMiss = titleIds.some((id) => !entries.has(id));
+  const mirrorEmpty = anyMiss ? await isCatalogEmpty() : false;
 
-  return null;
+  const blocks = new Map<string, McpMachinePinballmap | null>();
+  for (const machine of machines) {
+    if (machine.pinballmapMachineId !== null && source !== null) {
+      const pinballmapMachineId = machine.pinballmapMachineId;
+      const entry = entries.get(pinballmapMachineId) ?? null;
+      const catalogLookup = entry
+        ? "found"
+        : mirrorEmpty
+          ? "mirror_unpopulated"
+          : "missing";
+      const { view, ic } = deriveLineupWithInsiderConnected(
+        machine,
+        source,
+        siblingsByTitle.get(pinballmapMachineId) ?? [],
+        entry?.icEligible ?? false
+      );
+      blocks.set(machine.id, {
+        status: "linked",
+        pinballmapMachineId,
+        catalogLookup,
+        title: entry?.name ?? null,
+        machineGroupId: entry?.machineGroupId ?? null,
+        group: entry?.groupName ?? null,
+        manufacturer: machine.manufacturer,
+        year: machine.year,
+        opdbId: machine.opdbId,
+        ipdbId: machine.ipdbId,
+        intent: machine.pinballmapIntent,
+        insiderConnected: {
+          eligible: entry ? entry.icEligible : null,
+          intent: machine.pinballmapIcIntent,
+          target: ic?.target ?? null,
+          pinballMap: ic?.pinballMap ?? null,
+          differs: ic?.differs ?? false,
+        },
+        lineup: toMcpLineup(view, source),
+      });
+    } else if (machine.pinballmapExcluded) {
+      blocks.set(machine.id, {
+        status: "excluded",
+        reason: machine.pinballmapExcludedReason,
+      });
+    } else {
+      blocks.set(machine.id, null);
+    }
+  }
+  return blocks;
 }

@@ -139,9 +139,7 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence | Resolution |
-| :-- | :-- | :-- |
-| 9.3, 9.4, 9.16, 9.22, 9.32 | Print options shows the list's filters read-only and adds print filters that only narrow them; print defaults save and reset print filters; the header names a filter set by both once. | PP-zfr7z.1 |
+_None — the current implementation matches this spec._
 
 ---
 

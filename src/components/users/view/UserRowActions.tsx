@@ -5,9 +5,11 @@ import { toast } from "sonner";
 import {
   removeInvitedUser,
   resendInvite,
+  setOrganizationAccount,
   updateUserRole,
   type RemoveInvitedUserResult,
   type ResendInviteResult,
+  type SetOrganizationAccountResult,
   type UpdateUserRoleResult,
 } from "~/app/(app)/admin/users/actions";
 import {
@@ -56,7 +58,18 @@ const REMOVE_ERRORS: Record<ErrorCode<RemoveInvitedUserResult>, string> = {
   SERVER: "The invitation could not be removed. Try again.",
 };
 
-type Pending = "role" | "resend" | "remove" | null;
+const ORGANIZATION_ERRORS: Record<
+  ErrorCode<SetOrganizationAccountResult>,
+  string
+> = {
+  UNAUTHORIZED: "Sign in again to change the Organization account.",
+  FORBIDDEN: "Only admins can change the Organization account.",
+  VALIDATION: "This person could not be identified. Refresh the page.",
+  NOT_FOUND: "This person no longer exists. Refresh the page.",
+  SERVER: "The Organization account could not be changed. Try again.",
+};
+
+type Pending = "role" | "resend" | "remove" | "organization" | null;
 
 /** A choice that asks first: making someone an admin, or removing an invite. */
 interface ConfirmRequest {
@@ -209,6 +222,24 @@ export function UserRowActions({
     });
   }
 
+  function toggleOrganization(): void {
+    const marking = !row.isOrganizationAccount;
+    setPending("organization");
+    startTransition(async () => {
+      const result = await setOrganizationAccount(row.id, row.status, marking);
+      setPending(null);
+      if (result.ok) {
+        toast.success(
+          marking
+            ? `${row.name} is now the Organization account`
+            : `${row.name} is no longer the Organization account`
+        );
+      } else {
+        toast.error(ORGANIZATION_ERRORS[result.code]);
+      }
+    });
+  }
+
   function copyEmail(): void {
     void navigator.clipboard.writeText(row.email).then(
       () => toast.success("Email copied"),
@@ -258,6 +289,17 @@ export function UserRowActions({
       note: isViewer ? "You can't demote yourself" : undefined,
       entries: roleEntries,
     },
+    [
+      {
+        key: "organization",
+        label: "Organization account",
+        checked: row.isOrganizationAccount,
+        toggle: true,
+        busy: pending === "organization",
+        disabled: pending !== null && pending !== "organization",
+        onSelect: toggleOrganization,
+      },
+    ],
     ...(invited
       ? [
           [

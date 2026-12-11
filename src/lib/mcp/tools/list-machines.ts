@@ -21,6 +21,7 @@ import { db } from "~/server/db";
 import { machines, pinballmapCatalog } from "~/server/db/schema";
 
 import {
+  buildMachinesPinballmap,
   deriveLineupWithInsiderConnected,
   loadLineupSource,
   type LineupSibling,
@@ -178,6 +179,15 @@ async function loadOutOfSync(): Promise<OutOfSyncLineup> {
   return { source, views };
 }
 
+/**
+ * Optional per-row detail a caller can ask for. `pinballmap` adds the same
+ * block `get_machine` returns, so a roster audit against Pinball Map is one
+ * paged call rather than one `get_machine` per machine — the per-machine loop
+ * a 2026-12-10 audit ran (~116 calls in a minute) helped exhaust the database
+ * pool and took signed-in pages down for five minutes.
+ */
+const LIST_MACHINES_INCLUDES = ["pinballmap"] as const;
+
 /** Exported for the schema-level tests; the tool registers this same object. */
 export const listMachinesSchema = z.object({
   search: z
@@ -198,6 +208,12 @@ export const listMachinesSchema = z.object({
     .optional()
     .describe(
       "Filter by PinballMap state: 'unlinked' (no catalog match and not excluded), 'linked' (matched to catalog), 'excluded' (marked not on PinballMap), or 'out_of_sync' (linked, and the last-synced lineup disagrees with the lineup setting: 'missing' = setting On but not on the lineup, 'lingering' = setting Off but still on it, or pushAction 'update' = only the Insider Connected setting differs). 'out_of_sync' fails if no lineup has been synced, and never covers unlinked machines — use 'unlinked' for those."
+    ),
+  include: z
+    .array(z.enum(LIST_MACHINES_INCLUDES))
+    .optional()
+    .describe(
+      "Extra detail per machine. ['pinballmap'] adds each machine's pinballmap block, the same shape get_machine returns: null when neither linked nor excluded; { status: 'excluded', reason }; or { status: 'linked', pinballmapMachineId, catalogLookup, title, machineGroupId, group, manufacturer, year, opdbId, ipdbId, intent (the lineup setting), insiderConnected, lineup (what the last-synced lineup shows) }. Use it with limit 100 to audit the roster against Pinball Map instead of calling get_machine per machine."
     ),
   limit: z
     .number()
@@ -276,6 +292,17 @@ export async function runListMachines(
         presenceStatus: true,
         ownerId: true,
         invitedOwnerId: true,
+        // The pinballmap block's inputs. Selected on every call so the page
+        // stays one query; they reach the response only under `include`.
+        pinballmapMachineId: true,
+        pinballmapExcluded: true,
+        pinballmapExcludedReason: true,
+        pinballmapIntent: true,
+        pinballmapIcIntent: true,
+        manufacturer: true,
+        year: true,
+        opdbId: true,
+        ipdbId: true,
       },
       // `initials` breaks ties on `name`, and it is unique (it is the FK target
       // for issues.machineInitials), so this is a TOTAL order. Sorting on name
@@ -293,9 +320,11 @@ export async function runListMachines(
   ]);
   const total = totalRows[0]?.value ?? 0;
 
-  const [ownerNames, openCounts] = await Promise.all([
+  const includePinballmap = args.include?.includes("pinballmap") ?? false;
+  const [ownerNames, openCounts, pinballmapBlocks] = await Promise.all([
     getOwnerNamesByMachine(rows),
     getOpenIssueCounts(rows.map((r) => r.initials)),
+    includePinballmap ? buildMachinesPinballmap(rows) : null,
   ]);
 
   const machineList = rows.map((r) => {
@@ -305,6 +334,11 @@ export async function runListMachines(
       presence: r.presenceStatus,
       owner: ownerNames.get(r.id) ?? null,
       openIssues: openCounts.get(r.initials) ?? 0,
+      // Present-and-null when asked for, never omitted: null means neither
+      // linked nor excluded, which is a different fact from either.
+      ...(pinballmapBlocks && {
+        pinballmap: pinballmapBlocks.get(r.id) ?? null,
+      }),
     };
     const view = outOfSync?.views.get(r.id);
     return view
@@ -343,7 +377,7 @@ export const listMachinesTool = defineTool({
   name: "list_machines",
   title: "List machines",
   description:
-    "List machines with initials, name, availability (presence), owner name, and open-issue count. Supports search by name/initials, presence filtering (Removed machines are left out unless presence names 'removed'), and PinballMap filtering ('unlinked' | 'linked' | 'excluded' | 'out_of_sync'). Under 'out_of_sync' each machine carries lineup.state and lineup.pushAction, and the result carries lineupSnapshot (when the lineup was last synced). Returns paginated results with total count and hasMore.",
+    "List machines with initials, name, availability (presence), owner name, and open-issue count. Supports search by name/initials, presence filtering (Removed machines are left out unless presence names 'removed'), and PinballMap filtering ('unlinked' | 'linked' | 'excluded' | 'out_of_sync'). Under 'out_of_sync' each machine carries lineup.state and lineup.pushAction, and the result carries lineupSnapshot (when the lineup was last synced). Pass include: ['pinballmap'] to add each machine's full Pinball Map block (linked title, manufacturer, year, lineup setting, exclusion and reason, what the last-synced lineup shows); to audit many machines against Pinball Map, page through with it at limit 100 rather than calling get_machine once per machine. Returns paginated results with total count and hasMore.",
   inputSchema: listMachinesSchema,
   annotations: READ_ONLY_TOOL_ANNOTATIONS,
   run: runListMachines,

@@ -1,9 +1,10 @@
 /**
  * Print issues (issues-list §9) against PGlite: the issues a print holds
- * (the list's own filters across every page, within its scope, narrowed by
- * the print filters), Machine tag and Machine collection print filters
- * resolved on the server (collections-and-tags 12.4, 12.5), which settings
- * Print options opens with, and saving them as print defaults.
+ * (the print filters across every page, within the Surface's scope), print
+ * filters opening as the list's own and replacing them once changed,
+ * Machine tag and Machine collection print filters validated as the list
+ * validates them (collections-and-tags 12.4, 12.5), which settings Print
+ * options opens with, and saving them as print defaults.
  */
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +25,7 @@ import {
   userProfiles,
 } from "~/server/db/schema";
 import type { PrintSettings } from "~/lib/issues/print/settings";
+import type { IssueViewState } from "~/lib/types";
 
 // --- boundary mocks -------------------------------------------------------
 vi.mock("~/lib/supabase/server", () => import("~/test/helpers/mock-auth"));
@@ -35,6 +37,7 @@ vi.mock("~/server/db", async () => {
 const { loadIssuePrint } = await import("~/lib/issues/print/load");
 const { PRINT_DEFAULTS, PRINT_SETTINGS_PARAM } =
   await import("~/lib/issues/print/settings");
+const { PRINT_FILTERS_PARAM } = await import("~/lib/issues/print/query");
 const { savePrintIssueDefaultsAction } =
   await import("~/app/(print)/issues/print/actions");
 
@@ -45,17 +48,26 @@ const THEIRS = "44444444-4444-4444-8444-444444444444";
 
 const LIST = { name: "Issues", kind: null, path: "/issues" } as const;
 
-function withFilters(filters: PrintSettings["filters"]): PrintSettings {
-  return { ...PRINT_DEFAULTS, filters };
-}
-
 async function printed(
   query: string,
-  options: { settings?: PrintSettings; scope?: string[] } = {}
-): Promise<{ ids: string[]; settings: PrintSettings; saved: unknown }> {
+  options: {
+    settings?: PrintSettings;
+    /** The print filters' own query, once changed on the print page. */
+    filters?: string;
+    scope?: string[];
+  } = {}
+): Promise<{
+  ids: string[];
+  settings: PrintSettings;
+  saved: unknown;
+  filters: IssueViewState;
+}> {
   const searchParams = new URLSearchParams(query);
   if (options.settings !== undefined) {
     searchParams.set(PRINT_SETTINGS_PARAM, JSON.stringify(options.settings));
+  }
+  if (options.filters !== undefined) {
+    searchParams.set(PRINT_FILTERS_PARAM, options.filters);
   }
   const data = await loadIssuePrint({
     searchParams: Object.fromEntries(searchParams),
@@ -66,6 +78,7 @@ async function printed(
     ids: data.issues.map((issue) => issue.id).sort(),
     settings: data.settings,
     saved: data.saved,
+    filters: data.filters,
   };
 }
 
@@ -136,67 +149,74 @@ describe("loadIssuePrint — PGlite integration", () => {
     ]);
   });
 
-  it("prints every issue the list matches, across all its pages (9.2)", async () => {
+  it("prints every issue the list matches, across all its pages (9.1)", async () => {
     const { ids } = await printed("");
     // 27 + BB-01 + CC-01; the list's default Status leaves out BB-02.
     expect(ids).toHaveLength(29);
     expect(ids).not.toContain("BB-02");
   });
 
-  it("keeps the list's own filters and its tab's scope (9.2, 9.3)", async () => {
-    expect((await printed("severity=major")).ids).toEqual([
-      "AA-01",
-      "BB-01",
-      "CC-01",
-    ]);
+  it("opens with the list's own search and filters as the print filters (9.3)", async () => {
+    const result = await printed("severity=major&sort=created&page=2");
+    expect(result.ids).toEqual(["AA-01", "BB-01", "CC-01"]);
+    expect(result.filters.severity).toEqual(["major"]);
     expect(
       (await printed("severity=major", { scope: ["AA", "BB"] })).ids
     ).toEqual(["AA-01", "BB-01"]);
   });
 
-  it("narrows by print filters and never widens the list (9.4)", async () => {
+  it("prints by changed print filters in place of the list's, widening it too (9.5)", async () => {
+    // The list shows major issues that are open; the print filters bring
+    // back every severity and the fixed issue.
+    const widened = await printed("severity=major", { filters: "status=all" });
+    expect(widened.ids).toHaveLength(30);
+    expect(widened.ids).toContain("BB-02");
+    expect(widened.filters.severity).toEqual([]);
+
     expect(
-      (await printed("", { settings: withFilters({ machine: ["BB"] }) })).ids
-    ).toEqual(["BB-01"]);
-    // The list leaves out fixed issues; a print filter cannot bring them back.
-    expect(
-      (await printed("", { settings: withFilters({ status: ["fixed"] }) })).ids
-    ).toEqual([]);
-    // Added but empty, a print filter narrows nothing.
-    expect(
-      (await printed("", { settings: withFilters({ severity: [] }) })).ids
-    ).toHaveLength(29);
+      (await printed("severity=major", { filters: "machine=BB&status=all" }))
+        .ids
+    ).toEqual(["BB-01", "BB-02"]);
   });
 
-  it("narrows by a Machine tag print filter and drops tags that do not exist", async () => {
-    const tagged = await printed("severity=major", {
-      settings: withFilters({ tag: ["front-room"] }),
-    });
-    expect(tagged.ids).toEqual(["AA-01"]);
+  it("covers every issue in the Surface's scope with every print filter removed (9.1)", async () => {
+    const none = "status=all&presence=all";
+    expect(
+      (await printed("severity=major", { filters: none })).ids
+    ).toHaveLength(30);
+    // The scope is not a filter: it still applies.
+    expect(
+      (await printed("", { filters: none, scope: ["BB", "CC"] })).ids
+    ).toEqual(["BB-01", "BB-02", "CC-01"]);
+  });
 
-    const missing = await printed("severity=major", {
-      settings: withFilters({ tag: ["no-such-tag"] }),
+  it("prints by a Machine tag print filter and drops a tag that does not exist", async () => {
+    expect(
+      (await printed("", { filters: "severity=major&tag=front-room" })).ids
+    ).toEqual(["AA-01"]);
+
+    const missing = await printed("", {
+      filters: "severity=major&tag=no-such-tag",
     });
-    expect(missing.settings.filters.tag).toEqual([]);
+    expect(missing.filters.tag).toEqual([]);
     expect(missing.ids).toEqual(["AA-01", "BB-01", "CC-01"]);
   });
 
-  it("narrows by the viewer's own Collection and drops one they cannot open", async () => {
-    const mine = await printed("", {
-      settings: withFilters({ collection: [MINE] }),
-    });
-    expect(mine.ids).toEqual(["BB-01"]);
+  it("prints by the viewer's own Collection and drops one they cannot open", async () => {
+    expect((await printed("", { filters: `collection=${MINE}` })).ids).toEqual([
+      "BB-01",
+    ]);
 
-    const theirs = await printed("severity=major", {
-      settings: withFilters({ collection: [THEIRS] }),
+    const theirs = await printed("", {
+      filters: `severity=major&collection=${THEIRS}`,
     });
-    expect(theirs.settings.filters.collection).toEqual([]);
+    expect(theirs.filters.collection).toEqual([]);
     expect(theirs.ids).toEqual(["AA-01", "BB-01", "CC-01"]);
   });
 
-  it("ANDs a list's Machine tag with a print filter's Machine collection", async () => {
-    const { ids } = await printed("tag=front-room", {
-      settings: withFilters({ collection: [MINE] }),
+  it("ANDs a Machine tag print filter with a Machine collection one", async () => {
+    const { ids } = await printed("", {
+      filters: `tag=front-room&collection=${MINE}`,
     });
     expect(ids).toEqual([]);
   });
@@ -237,6 +257,14 @@ describe("loadIssuePrint — PGlite integration", () => {
       );
     });
 
+    it("ignores the print filters stored defaults still hold (9.16)", async () => {
+      await storeDefaults({ ...saved, filters: { machine: ["BB"] } });
+      const result = await printed("");
+      expect(result.saved).toEqual(saved);
+      expect(result.settings).toEqual(saved);
+      expect(result.ids).toHaveLength(29);
+    });
+
     it("ignores stored defaults that are no longer valid", async () => {
       await storeDefaults({ groupBy: "colour" });
       const result = await printed("");
@@ -274,14 +302,12 @@ describe("savePrintIssueDefaultsAction — PGlite integration", () => {
     return row?.value ?? null;
   }
 
-  it("saves the settings as the person's own print defaults (9.16)", async () => {
+  it("saves the ordering and Include choices as the person's print defaults, never print filters (9.16)", async () => {
     signInAs(VIEWER);
-    const settings: PrintSettings = {
-      ...PRINT_DEFAULTS,
-      groupBy: "status",
-      filters: { severity: ["major"], tag: ["front-room"] },
-    };
-    const result = await savePrintIssueDefaultsAction(settings);
+    const settings: PrintSettings = { ...PRINT_DEFAULTS, groupBy: "status" };
+    // A caller that sends print filters anyway.
+    const withFilters = { ...settings, filters: { severity: ["major"] } };
+    const result = await savePrintIssueDefaultsAction(withFilters);
     expect(result.ok).toBe(true);
     expect(await storedDefaults()).toEqual(settings);
   });
@@ -295,8 +321,12 @@ describe("savePrintIssueDefaultsAction — PGlite integration", () => {
 
   it("refuses settings that are not valid", async () => {
     signInAs(VIEWER);
-    // Machine initials are capitals and digits.
-    const invalid = withFilters({ machine: ["not initials"] });
+    // A tag type key is at most 120 characters.
+    const invalid: PrintSettings = {
+      ...PRINT_DEFAULTS,
+      groupBy: "tag",
+      groupTag: "x".repeat(121),
+    };
     const result = await savePrintIssueDefaultsAction(invalid);
     expect(result.ok).toBe(false);
     expect(await storedDefaults()).toBeNull();

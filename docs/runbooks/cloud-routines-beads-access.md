@@ -237,10 +237,11 @@ reclaimed, and every step after it (bead notes, `nightly-report`, `bd dolt
 push`) is lost. Three nightly runs went this way in September 2026: one on
 `git reset --hard` (2026-09-04), two on a syntax check of a since-retired merge
 script (2026-09-11, 2026-09-12 — the old merge-guard hook read `bash -n` as
-running the script, PP-mslx). The nightly prompt now carries the `ask`/`deny` list from
-`.claude/settings.json` as a do-not-run list, and keeps `scripts/workflow/`, `.claude/hooks/`
-and the settings files out of its work scope. Keep that list in step with the
-settings file when adding an `ask` rule.
+running the script, PP-mslx). Since 2026-12-10 that routine is the weekly
+Backlog Triage, which only reads code and writes beads; its prompt still carries
+a short do-not-run list drawn from the `ask`/`deny` rules in
+`.claude/settings.json`. Keep that list in step with the settings file when
+adding an `ask` rule.
 
 ## Guardrails
 
@@ -273,12 +274,12 @@ down here. Recovering one otherwise means opening `claude.ai/code/routines` in a
 logged-in browser and clicking each row, since the ID appears only in the
 address bar, never in the list DOM.
 
-| Routine                           | Trigger ID                      | Cron            | Opens                              |
-| --------------------------------- | ------------------------------- | --------------- | ---------------------------------- |
-| Nightly Bead Session              | `trig_011UapxF7gznEG6nuXDpxctf` | `30 7 * * *`    | a PR per worked bead               |
-| Biweekly Spec Conformance Audit   | `trig_01YHuiRgrSEe8krSgmjnZNrZ` | `0 10 1,15 * *` | beads only, never a PR             |
-| Weekly Review Agent               | `trig_01Dp3rMq8LevE4P9gQ1mFSj4` | `0 10 * * 6`    | the changelog PR, plus beads       |
-| Flaky test tracker (**disabled**) | `trig_015aQdBtdaWhpSJRPcBPRMyC` | `0 9 * * 6`     | superseded by Weekly Review Part C |
+| Routine                           | Trigger ID                      | Cron                                 | Opens                              |
+| --------------------------------- | ------------------------------- | ------------------------------------ | ---------------------------------- |
+| Backlog Triage (weekly)           | `trig_011UapxF7gznEG6nuXDpxctf` | `CRON_TZ=America/Chicago 30 2 * * 1` | beads only, never a PR             |
+| Biweekly Spec Conformance Audit   | `trig_01YHuiRgrSEe8krSgmjnZNrZ` | `0 10 1,15 * *`                      | beads only, never a PR             |
+| Weekly Review Agent               | `trig_01Dp3rMq8LevE4P9gQ1mFSj4` | `0 10 * * 6`                         | the changelog PR, plus beads       |
+| Flaky test tracker (**disabled**) | `trig_015aQdBtdaWhpSJRPcBPRMyC` | `0 9 * * 6`                          | superseded by Weekly Review Part C |
 
 Every routine that opens a GitHub PR or issue labels it `ownerless` at creation
 — see AGENTS.md §5 "The `ownerless` label". The Spec Conformance Audit is
