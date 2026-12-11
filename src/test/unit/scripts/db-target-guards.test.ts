@@ -9,6 +9,14 @@
 //      never actually invoked is the exact failure mode these catch, and only a
 //      real run proves the call site exists AND fires before any connection.
 //
+// Nothing here may dial a real Supabase host (PP-d6y73). Every URL handed to a
+// spawned script uses the SPAWN_* variants below: the same host and project-ref
+// shapes the guards match on, with ".invalid" appended so DNS can never resolve
+// them (RFC 6761). A guard regression then fails on ENOTFOUND instead of
+// opening a connection to prod's Supavisor pooler, which logged ~63 failed
+// tenant lookups a day from this suite before the fix. The pure-predicate and
+// describeTarget cases keep the real shapes: they never connect.
+//
 // The "passes the guard" cases point at localhost:1 with connect_timeout=1 —
 // so the assertion is "it got far enough to try to connect", with no live
 // database required. Where the socket is refused (macOS, CI) that is
@@ -52,6 +60,16 @@ const GUARD_ONLY_TIMEOUT_MS = 2_000;
 // What a connection attempt to LOCAL_URL reports, refused or dropped.
 const CONNECT_FAILURE = /ECONNREFUSED|CONNECT_TIMEOUT/;
 const LOCAL_API_URL = "http://localhost:54321";
+
+// Unresolvable twins of the real endpoints, for every spawned script.
+const UNROUTABLE_SUFFIX = ".invalid";
+const SPAWN_PROD_POOLER_URL = `postgres://postgres.${PRODUCTION_PROJECT_REF}:pw@aws-0-us-east-2.pooler.supabase.com${UNROUTABLE_SUFFIX}:6543/postgres`;
+const SPAWN_PROD_DIRECT_HOST = `db.${PRODUCTION_PROJECT_REF}.supabase.co${UNROUTABLE_SUFFIX}`;
+const SPAWN_PROD_DIRECT_URL = `postgres://postgres:pw@${SPAWN_PROD_DIRECT_HOST}:5432/postgres`;
+const SPAWN_PROD_API_URL = `https://${PRODUCTION_PROJECT_REF}.supabase.co${UNROUTABLE_SUFFIX}`;
+const SPAWN_PREVIEW_POOLER_HOST = `aws-0-us-east-2.pooler.supabase.com${UNROUTABLE_SUFFIX}`;
+const SPAWN_PREVIEW_POOLER_URL = `postgres://postgres.abcdefghijklmnopqrst:pw@${SPAWN_PREVIEW_POOLER_HOST}:6543/postgres`;
+const SPAWN_PREVIEW_API_URL = `https://abcdefghijklmnopqrst.supabase.co${UNROUTABLE_SUFFIX}`;
 
 interface RunResult {
   status: number;
@@ -97,6 +115,37 @@ function runTsxScript(
     stderr: result.stderr ?? "",
   };
 }
+
+describe("spawn targets — never a resolvable host (PP-d6y73)", () => {
+  const spawnTargets = {
+    SPAWN_PROD_POOLER_URL,
+    SPAWN_PROD_DIRECT_URL,
+    SPAWN_PROD_API_URL,
+    SPAWN_PREVIEW_POOLER_URL,
+    SPAWN_PREVIEW_API_URL,
+  };
+
+  it.each(Object.entries(spawnTargets))("%s ends in .invalid", (_name, url) => {
+    expect(new URL(url).hostname.endsWith(UNROUTABLE_SUFFIX)).toBe(true);
+  });
+
+  it("the unroutable twins still classify like the real endpoints", () => {
+    // The guards must see these exactly as they see the real hosts, or the
+    // spawned runs below would prove nothing about them.
+    for (const prod of [
+      SPAWN_PROD_POOLER_URL,
+      SPAWN_PROD_DIRECT_URL,
+      SPAWN_PROD_API_URL,
+    ]) {
+      expect(isCloudDatabaseUrl(prod)).toBe(true);
+      expect(isPinPointProductionTarget(prod)).toBe(true);
+    }
+    for (const preview of [SPAWN_PREVIEW_POOLER_URL, SPAWN_PREVIEW_API_URL]) {
+      expect(isCloudDatabaseUrl(preview)).toBe(true);
+      expect(isPinPointProductionTarget(preview)).toBe(false);
+    }
+  });
+});
 
 describe("db-target — isCloudDatabaseUrl (coarse host match)", () => {
   it("is true for the production pooler", () => {
@@ -192,7 +241,7 @@ describe("seed scripts — local-only demo seeds refuse remote targets", () => {
   ]) {
     it(`${script} refuses a production URL`, () => {
       const { status, stderr } = runScript(script, {
-        POSTGRES_URL: PROD_POOLER_URL,
+        POSTGRES_URL: SPAWN_PROD_POOLER_URL,
       });
       expect(status).toBe(2);
       expect(stderr).toContain("Refusing to run destructive DB script");
@@ -200,7 +249,7 @@ describe("seed scripts — local-only demo seeds refuse remote targets", () => {
 
     it(`${script} refuses a preview-branch URL too (loopback allowlist)`, () => {
       const { status } = runScript(script, {
-        POSTGRES_URL: PREVIEW_POOLER_URL,
+        POSTGRES_URL: SPAWN_PREVIEW_POOLER_URL,
       });
       expect(status).toBe(2);
     });
@@ -244,8 +293,8 @@ describe("local-only guards — PINPOINT_DEV_DB_HOSTS dev-stack allowlist", () =
 
   it("still refuses a direct Supabase database host even when it is listed", () => {
     const { status, stderr } = runScript("supabase/seed-collections.mjs", {
-      POSTGRES_URL: PROD_DIRECT_URL,
-      PINPOINT_DEV_DB_HOSTS: `db.${PRODUCTION_PROJECT_REF}.supabase.co`,
+      POSTGRES_URL: SPAWN_PROD_DIRECT_URL,
+      PINPOINT_DEV_DB_HOSTS: SPAWN_PROD_DIRECT_HOST,
     });
     expect(status).toBe(2);
     expect(stderr).toContain("Refusing to run destructive DB script");
@@ -253,8 +302,8 @@ describe("local-only guards — PINPOINT_DEV_DB_HOSTS dev-stack allowlist", () =
 
   it("still refuses a managed cloud host even when it is listed", () => {
     const { status, stderr } = runScript("supabase/seed-collections.mjs", {
-      POSTGRES_URL: PREVIEW_POOLER_URL,
-      PINPOINT_DEV_DB_HOSTS: "aws-0-us-east-2.pooler.supabase.com",
+      POSTGRES_URL: SPAWN_PREVIEW_POOLER_URL,
+      PINPOINT_DEV_DB_HOSTS: SPAWN_PREVIEW_POOLER_HOST,
     });
     expect(status).toBe(2);
     expect(stderr).toContain("Refusing to run destructive DB script");
@@ -270,7 +319,7 @@ describe("seed scripts — remote-capable seeds refuse production only", () => {
   ]) {
     it(`${script} refuses the production project`, () => {
       const { status, stderr } = runScript(script, {
-        POSTGRES_URL: PROD_POOLER_URL,
+        POSTGRES_URL: SPAWN_PROD_POOLER_URL,
         // seed-discord no-ops without a token; set one so the guard is what
         // decides the exit, not the early "nothing to do" return.
         DISCORD_BOT_TOKEN: "fake-token-for-test",
@@ -284,7 +333,7 @@ describe("seed scripts — remote-capable seeds refuse production only", () => {
       const { stderr } = runScript(
         script,
         {
-          POSTGRES_URL: PREVIEW_POOLER_URL,
+          POSTGRES_URL: SPAWN_PREVIEW_POOLER_URL,
           DISCORD_BOT_TOKEN: "fake-token-for-test",
         },
         [],
@@ -313,7 +362,7 @@ describe("reset-preview-db.mjs — destructive, so guarded unconditionally", () 
     // PROD_PROJECT_REF — which the preview workflows do and a hand-run does
     // not. This script DROPs schemas and DELETEs auth.users.
     const { status, stderr } = runScript(script, {
-      POSTGRES_URL: PROD_POOLER_URL,
+      POSTGRES_URL: SPAWN_PROD_POOLER_URL,
     });
     expect(status).toBe(2);
     expect(stderr).toContain("PinPoint PRODUCTION");
@@ -321,7 +370,7 @@ describe("reset-preview-db.mjs — destructive, so guarded unconditionally", () 
 
   it("still honours the caller-declared PROD_PROJECT_REF", () => {
     const { status, stderr } = runScript(script, {
-      POSTGRES_URL: PREVIEW_POOLER_URL,
+      POSTGRES_URL: SPAWN_PREVIEW_POOLER_URL,
       PROD_PROJECT_REF: "abcdefghijklmnopqrst",
     });
     expect(status).toBe(1);
@@ -331,7 +380,7 @@ describe("reset-preview-db.mjs — destructive, so guarded unconditionally", () 
   it("allows an ordinary preview branch", () => {
     const { stderr } = runScript(
       script,
-      { POSTGRES_URL: PREVIEW_POOLER_URL },
+      { POSTGRES_URL: SPAWN_PREVIEW_POOLER_URL },
       [],
       GUARD_ONLY_TIMEOUT_MS
     );
@@ -351,7 +400,7 @@ describe("seed-users.mjs — guards BOTH write endpoints", () => {
     // admin@test.com et al. be created in production auth.
     const { status, stderr } = runScript("supabase/seed-users.mjs", {
       ...baseEnv,
-      NEXT_PUBLIC_SUPABASE_URL: PROD_API_URL,
+      NEXT_PUBLIC_SUPABASE_URL: SPAWN_PROD_API_URL,
       POSTGRES_URL: LOCAL_URL,
     });
     expect(status).toBe(2);
@@ -363,7 +412,7 @@ describe("seed-users.mjs — guards BOTH write endpoints", () => {
     const { status, stderr } = runScript("supabase/seed-users.mjs", {
       ...baseEnv,
       NEXT_PUBLIC_SUPABASE_URL: LOCAL_API_URL,
-      POSTGRES_URL: PROD_POOLER_URL,
+      POSTGRES_URL: SPAWN_PROD_POOLER_URL,
     });
     expect(status).toBe(2);
     expect(stderr).toContain("POSTGRES_URL");
@@ -375,8 +424,8 @@ describe("seed-users.mjs — guards BOTH write endpoints", () => {
       "supabase/seed-users.mjs",
       {
         ...baseEnv,
-        NEXT_PUBLIC_SUPABASE_URL: PREVIEW_API_URL,
-        POSTGRES_URL: PREVIEW_POOLER_URL,
+        NEXT_PUBLIC_SUPABASE_URL: SPAWN_PREVIEW_API_URL,
+        POSTGRES_URL: SPAWN_PREVIEW_POOLER_URL,
       },
       [],
       GUARD_ONLY_TIMEOUT_MS
@@ -410,7 +459,7 @@ describe("mark-migration-applied.ts — production confirmation gate", () => {
   it("refuses a remote target with no opt-in token", () => {
     const { status, stderr } = runTsxScript(
       script,
-      { POSTGRES_URL: PROD_POOLER_URL },
+      { POSTGRES_URL: SPAWN_PROD_POOLER_URL },
       ["0001"]
     );
     expect(status).toBe(1);
@@ -424,9 +473,11 @@ describe("mark-migration-applied.ts — production confirmation gate", () => {
   });
 
   it("names the migration it was asked about", () => {
-    const { stderr } = runTsxScript(script, { POSTGRES_URL: PROD_POOLER_URL }, [
-      "0042",
-    ]);
+    const { stderr } = runTsxScript(
+      script,
+      { POSTGRES_URL: SPAWN_PROD_POOLER_URL },
+      ["0042"]
+    );
     expect(stderr).toContain("0042");
   });
 
@@ -437,7 +488,7 @@ describe("mark-migration-applied.ts — production confirmation gate", () => {
     const { status, stderr } = runTsxScript(
       script,
       {
-        POSTGRES_URL: PROD_POOLER_URL,
+        POSTGRES_URL: SPAWN_PROD_POOLER_URL,
         MARK_MIGRATION_FORCE_PRODUCTION: "1",
       },
       ["0001"]
@@ -455,7 +506,7 @@ describe("mark-migration-applied.ts — production confirmation gate", () => {
     const { status, stderr } = runTsxScript(
       script,
       {
-        POSTGRES_URL: PROD_POOLER_URL,
+        POSTGRES_URL: SPAWN_PROD_POOLER_URL,
         MARK_MIGRATION_FORCE_PRODUCTION: "0",
       },
       ["0001"]
