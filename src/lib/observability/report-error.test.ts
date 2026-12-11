@@ -31,12 +31,13 @@ beforeEach(() => {
 });
 
 describe("reportError", () => {
-  it("forwards the error to Sentry with a pinpoint context", () => {
+  it("forwards the error to Sentry with indexed tags and a pinpoint context", () => {
     const error = new Error("boom");
     reportError(error, { action: "createMachineAction", machineId: "abc" });
 
     expect(captureExceptionMock).toHaveBeenCalledTimes(1);
     expect(captureExceptionMock).toHaveBeenCalledWith(error, {
+      tags: { best_effort: "false", alert_tier: "p2" },
       contexts: {
         pinpoint: { action: "createMachineAction", machineId: "abc" },
       },
@@ -62,19 +63,85 @@ describe("reportError", () => {
   it("works with non-Error inputs (still captures)", () => {
     reportError("string error", { action: "weird" });
     expect(captureExceptionMock).toHaveBeenCalledWith("string error", {
+      tags: { best_effort: "false", alert_tier: "p2" },
       contexts: { pinpoint: { action: "weird" } },
     });
   });
 
-  it("preserves a bestEffort flag in both pipelines", () => {
+  it("preserves a bestEffort flag in both pipelines and indexed tags", () => {
     const error = new Error("notification failed");
     reportError(error, { action: "notify", bestEffort: true });
 
     expect(captureExceptionMock).toHaveBeenCalledWith(error, {
+      tags: { best_effort: "true", alert_tier: "best_effort" },
       contexts: { pinpoint: { action: "notify", bestEffort: true } },
     });
     const [payload] = logErrorMock.mock.calls[0] ?? [];
     expect(payload).toMatchObject({ action: "notify", bestEffort: true });
+  });
+
+  it("tags P0 data-integrity errors and never downgrades them to best_effort", () => {
+    const integrityError = Object.assign(new Error("RowDescription mismatch"), {
+      name: "DbResponseIntegrityError",
+      code: "DB_RESPONSE_INTEGRITY",
+    });
+    reportError(integrityError, {
+      action: "viewer.read",
+      bestEffort: true,
+    });
+
+    expect(captureExceptionMock).toHaveBeenCalledWith(integrityError, {
+      tags: {
+        best_effort: "true",
+        alert_tier: "p0",
+        db_error_code: "DB_RESPONSE_INTEGRITY",
+      },
+      contexts: {
+        pinpoint: { action: "viewer.read", bestEffort: true },
+      },
+    });
+
+    captureExceptionMock.mockReset();
+    const commitLossError = Object.assign(
+      new Error("createIssue: committed row missing"),
+      { name: "IssueCommitVerificationError" }
+    );
+    reportError(commitLossError, {
+      action: "createIssueAction",
+      bestEffort: true,
+    });
+
+    expect(captureExceptionMock).toHaveBeenCalledWith(commitLossError, {
+      tags: { best_effort: "true", alert_tier: "p0" },
+      contexts: {
+        pinpoint: { action: "createIssueAction", bestEffort: true },
+      },
+    });
+  });
+
+  it("tags wrapped DB/pooler errors across postgres-js and pg shapes as P1", () => {
+    const cancelCause = Object.assign(
+      new Error("canceling statement due to user request"),
+      { code: "57014" }
+    );
+    const timeoutCause = Object.assign(
+      new Error("QUERY_TIMEOUT: The query did not finish within 7 seconds"),
+      { code: "QUERY_TIMEOUT", cause: cancelCause }
+    );
+    const drizzleWrapper = new Error("Failed query: select 1", {
+      cause: timeoutCause,
+    });
+
+    reportError(drizzleWrapper, { action: "listMachines" });
+
+    expect(captureExceptionMock).toHaveBeenCalledWith(drizzleWrapper, {
+      tags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "QUERY_TIMEOUT",
+      },
+      contexts: { pinpoint: { action: "listMachines" } },
+    });
   });
 });
 
@@ -96,6 +163,7 @@ describe("reportAuthError", () => {
 
     expect(captureExceptionMock).toHaveBeenCalledTimes(1);
     expect(captureExceptionMock).toHaveBeenCalledWith(error, {
+      tags: { best_effort: "true", alert_tier: "best_effort" },
       contexts: {
         pinpoint: { action: "my-page.auth.getUser", bestEffort: true },
       },

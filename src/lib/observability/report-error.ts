@@ -16,6 +16,7 @@ import * as Sentry from "@sentry/nextjs";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 
 import { log } from "~/lib/logger";
+import { buildSentryErrorTags } from "~/lib/observability/sentry-policy";
 import { err, type Result } from "~/lib/result";
 
 export interface ReportContext {
@@ -39,7 +40,11 @@ export interface ReportContext {
  * tolerating, etc.).
  */
 export function reportError(error: unknown, context: ReportContext = {}): void {
-  Sentry.captureException(error, { contexts: { pinpoint: context } });
+  const tags = buildSentryErrorTags(error, context);
+  Sentry.captureException(error, {
+    tags: { ...tags },
+    contexts: { pinpoint: context },
+  });
   // Spread context first so a stray `context.err` cannot shadow the actual error.
   log.error({ ...context, err: error }, context.action ?? "Caught error");
 }

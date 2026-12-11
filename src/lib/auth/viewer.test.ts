@@ -34,6 +34,7 @@ describe("getViewer auth errors", () => {
 
     expect(captureExceptionMock).toHaveBeenCalledTimes(1);
     expect(captureExceptionMock).toHaveBeenCalledWith(error, {
+      tags: { best_effort: "true", alert_tier: "best_effort" },
       contexts: {
         pinpoint: { action: "viewer.auth.getUser", bestEffort: true },
       },

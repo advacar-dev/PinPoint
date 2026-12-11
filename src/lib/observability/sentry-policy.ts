@@ -1,11 +1,354 @@
 import type * as Sentry from "@sentry/nextjs";
-import type { Breadcrumb, ErrorEvent, Log, Metric } from "@sentry/nextjs";
+import type {
+  Breadcrumb,
+  ErrorEvent,
+  EventHint,
+  Log,
+  Metric,
+} from "@sentry/nextjs";
 
 import { maskEmailsInText } from "~/lib/logging/mask";
 import { isVercelPreview } from "~/lib/runtime-env";
 
 const SUPABASE_AUTH_COLD_START_MESSAGE = "Tenant or user not found";
 const MAX_SANITIZE_DEPTH = 64;
+const MAX_CAUSE_DEPTH = 10;
+
+const EMAXCONN_MESSAGE_PATTERN =
+  /^(?:FATAL:\s*)?(?:Max client connections reached|MaxClients?InSessionMode:|max clients reached\b|no more connections allowed \(max_client_conn\)|EMAXCONN\b)/iu;
+const QUERY_TIMEOUT_MESSAGE_PATTERN =
+  /^(?:QUERY_TIMEOUT:|Query read timeout\b)/iu;
+const CONNECT_TIMEOUT_MESSAGE_PATTERN =
+  /^(?:CONNECT_TIMEOUT:|timeout exceeded when trying to connect\b)/iu;
+const SERIALIZED_QUERY_CANCELED_PATTERN =
+  /^(?:57014:|canceling statement due to (?:user request|statement timeout))/iu;
+const DRIZZLE_WRAPPER_MESSAGE_PREFIX = "Failed query:";
+
+/**
+ * Indexed DB/pooler error codes surfaced as the Sentry `db_error_code` tag.
+ * Covers both `postgres-js` (explicit `.code`) and `node-postgres` (`pg`,
+ * message-matched timeouts) plus fail-closed response integrity failures.
+ */
+export type DbAlertErrorCode =
+  | "DB_RESPONSE_INTEGRITY"
+  | "EMAXCONN"
+  | "QUERY_TIMEOUT"
+  | "CONNECT_TIMEOUT"
+  | "57014";
+
+/**
+ * Indexed alert routing tier surfaced as the Sentry `alert_tier` tag:
+ * - `p0`: data integrity breach or commit-loss tripwire (instant page; never downgraded)
+ * - `p1`: DB/pooler degradation or platform kill (<5 min page; never downgraded)
+ * - `p2`: normal primary-path error
+ * - `best_effort`: tolerated post-commit / non-critical failure
+ */
+export type AlertTier = "p0" | "p1" | "p2" | "best_effort";
+
+export interface SentryErrorTags {
+  readonly best_effort: "true" | "false";
+  readonly alert_tier: AlertTier;
+  readonly db_error_code?: DbAlertErrorCode;
+}
+
+const ALERT_TIER_PRIORITY: Record<AlertTier, number> = {
+  p0: 4,
+  p1: 3,
+  p2: 2,
+  best_effort: 1,
+};
+
+const DB_ERROR_CODE_PRIORITY: Record<DbAlertErrorCode, number> = {
+  DB_RESPONSE_INTEGRITY: 5,
+  EMAXCONN: 4,
+  QUERY_TIMEOUT: 3,
+  CONNECT_TIMEOUT: 2,
+  "57014": 1,
+};
+
+interface ClassifiedErrorSignal {
+  readonly alertTier?: "p0" | "p1";
+  readonly dbErrorCode?: DbAlertErrorCode;
+}
+
+function isAlertTier(value: unknown): value is AlertTier {
+  return (
+    value === "p0" ||
+    value === "p1" ||
+    value === "p2" ||
+    value === "best_effort"
+  );
+}
+
+function isDbAlertErrorCode(value: unknown): value is DbAlertErrorCode {
+  return (
+    value === "DB_RESPONSE_INTEGRITY" ||
+    value === "EMAXCONN" ||
+    value === "QUERY_TIMEOUT" ||
+    value === "CONNECT_TIMEOUT" ||
+    value === "57014"
+  );
+}
+
+function pickHigherTier(a: AlertTier, b: AlertTier): AlertTier {
+  return ALERT_TIER_PRIORITY[a] >= ALERT_TIER_PRIORITY[b] ? a : b;
+}
+
+function pickHigherDbErrorCode(
+  a: DbAlertErrorCode | undefined,
+  b: DbAlertErrorCode | undefined
+): DbAlertErrorCode | undefined {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return DB_ERROR_CODE_PRIORITY[a] >= DB_ERROR_CODE_PRIORITY[b] ? a : b;
+}
+
+function mergeSignals(
+  current: ClassifiedErrorSignal,
+  candidate: ClassifiedErrorSignal
+): ClassifiedErrorSignal {
+  if (current.alertTier === undefined) return candidate;
+  if (candidate.alertTier === undefined) return current;
+
+  const currentPriority = ALERT_TIER_PRIORITY[current.alertTier];
+  const candidatePriority = ALERT_TIER_PRIORITY[candidate.alertTier];
+  if (currentPriority > candidatePriority) return current;
+  if (candidatePriority > currentPriority) return candidate;
+
+  const dbErrorCode = pickHigherDbErrorCode(
+    current.dbErrorCode,
+    candidate.dbErrorCode
+  );
+  return {
+    alertTier: current.alertTier,
+    ...(dbErrorCode !== undefined && { dbErrorCode }),
+  };
+}
+
+function readStringProperty(value: object, key: string): string | undefined {
+  try {
+    const prop: unknown = Reflect.get(value, key);
+    return typeof prop === "string" ? prop : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function classifySingleLink(
+  name: string | undefined,
+  code: string | undefined,
+  message: string | undefined,
+  matchSerializedQueryCanceled: boolean
+): ClassifiedErrorSignal {
+  if (name === "DbResponseIntegrityError" || code === "DB_RESPONSE_INTEGRITY") {
+    return { alertTier: "p0", dbErrorCode: "DB_RESPONSE_INTEGRITY" };
+  }
+  if (name === "IssueCommitVerificationError") {
+    return { alertTier: "p0" };
+  }
+
+  // DrizzleQueryError embeds the SQL and bound parameters in `Failed query: …`.
+  // Skip message matching on that wrapper so user-supplied text never triggers
+  // a false P1 alert; the underlying driver error is classified on `.cause`.
+  const matchableMessage =
+    message !== undefined && !message.startsWith(DRIZZLE_WRAPPER_MESSAGE_PREFIX)
+      ? message
+      : undefined;
+
+  if (
+    code === "EMAXCONN" ||
+    (matchableMessage !== undefined &&
+      EMAXCONN_MESSAGE_PATTERN.test(matchableMessage))
+  ) {
+    return { alertTier: "p1", dbErrorCode: "EMAXCONN" };
+  }
+  if (
+    code === "QUERY_TIMEOUT" ||
+    (matchableMessage !== undefined &&
+      QUERY_TIMEOUT_MESSAGE_PATTERN.test(matchableMessage))
+  ) {
+    return { alertTier: "p1", dbErrorCode: "QUERY_TIMEOUT" };
+  }
+  if (
+    code === "CONNECT_TIMEOUT" ||
+    (matchableMessage !== undefined &&
+      CONNECT_TIMEOUT_MESSAGE_PATTERN.test(matchableMessage))
+  ) {
+    return { alertTier: "p1", dbErrorCode: "CONNECT_TIMEOUT" };
+  }
+  if (
+    code === "57014" ||
+    (matchSerializedQueryCanceled &&
+      matchableMessage !== undefined &&
+      SERIALIZED_QUERY_CANCELED_PATTERN.test(matchableMessage))
+  ) {
+    return { alertTier: "p1", dbErrorCode: "57014" };
+  }
+  return {};
+}
+
+function classifyErrorSignal(error: unknown): ClassifiedErrorSignal {
+  let result: ClassifiedErrorSignal = {};
+  let current: unknown = error;
+  const seen = new Set<object>();
+
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH; depth += 1) {
+    if (typeof current !== "object" || current === null) break;
+    if (seen.has(current)) break;
+    seen.add(current);
+
+    const name = readStringProperty(current, "name");
+    const code = readStringProperty(current, "code");
+    const message = readStringProperty(current, "message");
+    result = mergeSignals(
+      result,
+      classifySingleLink(name, code, message, false)
+    );
+
+    let next: unknown;
+    try {
+      next = Reflect.get(current, "cause");
+    } catch {
+      break;
+    }
+    current = next;
+  }
+
+  return result;
+}
+
+function classifySerializedEventSignal(
+  event: ErrorEvent
+): ClassifiedErrorSignal {
+  let result: ClassifiedErrorSignal = {};
+  const values = event.exception?.values;
+  if (Array.isArray(values)) {
+    for (const exception of values) {
+      result = mergeSignals(
+        result,
+        classifySingleLink(exception.type, undefined, exception.value, true)
+      );
+    }
+  }
+  return result;
+}
+
+/**
+ * Build indexed Sentry alert tags (`best_effort`, `alert_tier`, and optional
+ * `db_error_code`) from an error and its reporting context. P0/P1 errors are
+ * never downgraded to `best_effort`.
+ */
+export function buildSentryErrorTags(
+  error: unknown,
+  options: { bestEffort?: boolean | undefined } = {}
+): SentryErrorTags {
+  const isBestEffort = options.bestEffort === true;
+  const signal = classifyErrorSignal(error);
+  const alertTier: AlertTier =
+    signal.alertTier ?? (isBestEffort ? "best_effort" : "p2");
+
+  return {
+    best_effort: isBestEffort ? "true" : "false",
+    alert_tier: alertTier,
+    ...(signal.dbErrorCode !== undefined && {
+      db_error_code: signal.dbErrorCode,
+    }),
+  };
+}
+
+function readPinpointBestEffortContext(event: ErrorEvent): boolean | undefined {
+  try {
+    const pinpoint: unknown = event.contexts?.["pinpoint"];
+    if (typeof pinpoint !== "object" || pinpoint === null) return undefined;
+    const raw: unknown = Reflect.get(pinpoint, "bestEffort");
+    return typeof raw === "boolean" ? raw : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Enrich an outgoing Sentry error event with indexed alert tags (`best_effort`,
+ * `alert_tier`, and optional `db_error_code`).
+ *
+ * Intentionally runs only when an exception or `contexts.pinpoint.bestEffort`
+ * is present: hint-less `Sentry.captureMessage` events without pinpoint context
+ * are left untagged (and caught by the primary-path alert's negated filters in
+ * `docs/runbooks/sentry-alert-best-effort.md`).
+ * Runs even if `reportError` already tagged the event so a direct caller
+ * passing partial/lower tags can never downgrade a P0/P1 exception.
+ *
+ * On a frozen/non-writable `event`, returns a shallow clone carrying the
+ * enriched `tags` so P0/P1 alerts still route accurately; `sanitizeChannelPayload`
+ * still runs afterward as the fail-closed PII boundary.
+ */
+function enrichSentryEventTags(
+  event: ErrorEvent,
+  hint?: EventHint
+): ErrorEvent {
+  const existingTags = event.tags;
+  const existingBestEffortTag = existingTags?.["best_effort"];
+  const contextBestEffort = readPinpointBestEffortContext(event);
+  const isBestEffort =
+    existingBestEffortTag === "true" || contextBestEffort === true;
+
+  const originalSignal =
+    hint?.originalException !== undefined
+      ? classifyErrorSignal(hint.originalException)
+      : {};
+  const eventSignal = classifySerializedEventSignal(event);
+  const signal = mergeSignals(originalSignal, eventSignal);
+
+  const shouldEnrich =
+    signal.alertTier !== undefined ||
+    signal.dbErrorCode !== undefined ||
+    hint?.originalException !== undefined ||
+    contextBestEffort !== undefined;
+
+  if (!shouldEnrich) return event;
+
+  const existingTierRaw = existingTags?.["alert_tier"];
+  const existingTier = isAlertTier(existingTierRaw)
+    ? existingTierRaw
+    : undefined;
+  const computedTier: AlertTier =
+    signal.alertTier ?? (isBestEffort ? "best_effort" : "p2");
+  const alertTier =
+    existingTier !== undefined
+      ? pickHigherTier(existingTier, computedTier)
+      : computedTier;
+
+  const existingDbCodeRaw = existingTags?.["db_error_code"];
+  const existingDbCode = isDbAlertErrorCode(existingDbCodeRaw)
+    ? existingDbCodeRaw
+    : undefined;
+  const signalMatchesWinningTier =
+    signal.alertTier === undefined || signal.alertTier === alertTier;
+  const dbErrorCode = signalMatchesWinningTier
+    ? pickHigherDbErrorCode(existingDbCode, signal.dbErrorCode)
+    : existingDbCode;
+
+  const bestEffortTag: "true" | "false" =
+    existingBestEffortTag === "true" || existingBestEffortTag === "false"
+      ? existingBestEffortTag
+      : isBestEffort
+        ? "true"
+        : "false";
+
+  const nextTags = {
+    ...existingTags,
+    best_effort: bestEffortTag,
+    alert_tier: alertTier,
+    ...(dbErrorCode !== undefined && { db_error_code: dbErrorCode }),
+  };
+
+  try {
+    event.tags = nextTags;
+    return event;
+  } catch {
+    return { ...event, tags: nextTags };
+  }
+}
 
 type SentryInitOptions = Parameters<typeof Sentry.init>[0];
 type SentrySpan = Parameters<
@@ -197,7 +540,10 @@ function sanitizeChannelPayload(value: object): boolean {
  * `beforeSendFeedback` channel, so the deliberately entered contact email is
  * not rewritten here.
  */
-export function sentryBeforeSend(event: ErrorEvent): ErrorEvent | null {
+export function sentryBeforeSend(
+  event: ErrorEvent,
+  hint?: EventHint
+): ErrorEvent | null {
   if (isVercelPreview()) {
     const inMessage =
       event.message?.includes(SUPABASE_AUTH_COLD_START_MESSAGE) ?? false;
@@ -209,7 +555,9 @@ export function sentryBeforeSend(event: ErrorEvent): ErrorEvent | null {
     if (inMessage || inException) return null;
   }
 
-  return sanitizeChannelPayload(event) ? event : null;
+  const enriched = enrichSentryEventTags(event, hint);
+
+  return sanitizeChannelPayload(enriched) ? enriched : null;
 }
 
 export function sentryBeforeBreadcrumb(
