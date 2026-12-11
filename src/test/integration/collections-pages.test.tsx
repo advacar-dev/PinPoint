@@ -28,6 +28,7 @@ import {
 } from "~/server/db/schema";
 import { seedMachine, seedUser } from "~/test/helpers/seed";
 import { signInAs, signOut } from "~/test/helpers/mock-auth";
+import { countedGroupHref } from "~/lib/machines/links";
 import { plainTextToDoc } from "~/lib/tiptap/types";
 import { MachineGroupShell } from "~/components/collections/MachineGroupShell";
 
@@ -178,11 +179,17 @@ describe("Collections pages & layout (PGlite)", () => {
     expect(myMachinesLink).toHaveTextContent("1 machine");
 
     const ownedLink = screen.getByRole("link", { name: /Zed List/ });
-    expect(ownedLink).toHaveAttribute("href", `/c/${ownedCol.id}`);
+    expect(ownedLink).toHaveAttribute(
+      "href",
+      countedGroupHref(`/c/${ownedCol.id}`)
+    );
     expect(ownedLink).toHaveTextContent("1 machine");
 
     const sharedLink = screen.getByRole("link", { name: /League Bank/ });
-    expect(sharedLink).toHaveAttribute("href", `/c/${sharedCol.id}`);
+    expect(sharedLink).toHaveAttribute(
+      "href",
+      countedGroupHref(`/c/${sharedCol.id}`)
+    );
     expect(sharedLink).toHaveTextContent("Shared by Sharer Two");
     expect(sharedLink).toHaveTextContent("Editor");
     expect(sharedLink).toHaveTextContent("1 machine");

@@ -11,7 +11,7 @@ import {
   getSharedWithMe,
 } from "~/lib/collections/list";
 import { getPickerMachines } from "~/app/(app)/c/[id]/_data";
-import { ownerMachinesHref } from "~/lib/machines/links";
+import { countedGroupHref, ownerMachinesHref } from "~/lib/machines/links";
 import { PageContainer } from "~/components/layout/PageContainer";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { CollectionsPageActions } from "~/components/collections/CollectionsPageActions";
@@ -84,7 +84,7 @@ export default async function MyCollectionsPage(): Promise<React.JSX.Element> {
                   {owned.map((collection) => (
                     <li key={collection.id}>
                       <Link
-                        href={`/c/${collection.id}`}
+                        href={countedGroupHref(`/c/${collection.id}`)}
                         className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-surface-variant"
                       >
                         <span className="font-medium text-foreground">
@@ -112,7 +112,7 @@ export default async function MyCollectionsPage(): Promise<React.JSX.Element> {
                   {shared.map((collection) => (
                     <li key={collection.id}>
                       <Link
-                        href={`/c/${collection.id}`}
+                        href={countedGroupHref(`/c/${collection.id}`)}
                         className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-surface-variant"
                       >
                         <span className="min-w-0">

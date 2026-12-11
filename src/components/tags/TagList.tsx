@@ -1,5 +1,6 @@
 import type React from "react";
 import Link from "next/link";
+import { countedGroupHref } from "~/lib/machines/links";
 
 interface TagListProps {
   tags: { href: string; name: string; machineCount: number }[];
@@ -15,7 +16,7 @@ export function TagList({ tags }: TagListProps): React.JSX.Element {
       {tags.map((tag) => (
         <li key={tag.href}>
           <Link
-            href={tag.href}
+            href={countedGroupHref(tag.href)}
             className="flex items-center justify-between gap-4 px-4 py-3 hover:bg-surface-variant"
           >
             <span
