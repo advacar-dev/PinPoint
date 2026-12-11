@@ -33,8 +33,8 @@ export interface QueryBudget {
 export const QUERY_BUDGETS: readonly QueryBudget[] = [
   { path: "/", viewer: "admin", queries: 2, roundTrips: 2 },
   { path: "/", viewer: "anonymous", queries: 0, roundTrips: 0 },
-  { path: "/dashboard", viewer: "admin", queries: 10, roundTrips: 2 },
-  { path: "/dashboard", viewer: "anonymous", queries: 5, roundTrips: 1 },
+  { path: "/dashboard", viewer: "admin", queries: 7, roundTrips: 2 },
+  { path: "/dashboard", viewer: "anonymous", queries: 4, roundTrips: 1 },
   { path: "/m", viewer: "admin", queries: 14, roundTrips: 6 },
   { path: "/m", viewer: "anonymous", queries: 8, roundTrips: 4 },
   { path: "/m/GDZ", viewer: "admin", queries: 16, roundTrips: 9 },
