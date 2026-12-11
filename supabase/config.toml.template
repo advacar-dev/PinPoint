@@ -59,8 +59,8 @@ enabled = false
 port = 54323
 api_url = "http://localhost"
 
-[inbucket]
-# Email testing server for local auth flows
+[local_smtp]
+# Email testing server (Mailpit) for local auth flows
 enabled = true
 port = 54324
 smtp_port = 54325
@@ -101,7 +101,7 @@ sign_in_sign_ups = 30
 token_verifications = 3600  # Effectively unlimited for local dev (storageState shares tokens across tests)
 
 [auth.email]
-enable_signup = true
+enabled = true
 double_confirm_changes = true
 # Disable confirmations for local development
 enable_confirmations = false
@@ -111,7 +111,7 @@ otp_length = 6
 otp_expiry = 1800
 
 [auth.sms]
-enable_signup = false
+enabled = false
 enable_confirmations = false
 
 [auth.mfa]
