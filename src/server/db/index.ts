@@ -37,14 +37,27 @@ const globalForDb = globalThis as unknown as {
 // instances; Supavisor allows 200 clients, so signed-in pages failed with
 // EMAXCONN for about five minutes (incident 2026-12-10). Idle connections now
 // close after 20 s, so a burst frees its slots within seconds.
-const conn =
-  globalForDb.conn ??
-  postgres(databaseUrl, {
-    prepare: false,
-    max: 5,
-    idle_timeout: 20,
-    max_lifetime: 60 * 30,
-  });
+//
+// `max_pipeline: 0` turns off postgres-js pipelining: a query is never written
+// to a connection that still has one in flight; it waits in the client's queue.
+// The transaction pooler mishandles pipelined queries: one query's Parse is
+// stranded on a backend that never gets the rest, Postgres cancels it after
+// statement_timeout (2 min), and a pipelined query can get another query's
+// rows. With `max: 5`, any page running more than 5 queries at once pipelined,
+// so pages hung for 2 minutes and then failed with 57014 (incident 2026-12-11).
+// The value is version-specific: in postgres-js v3, 0 means no pipelining (1
+// still pipelines one query); in v4 the equivalent is `max_pipeline: 1`.
+// v3 reads `max_pipeline` at runtime but its `Options` type omits it, so the
+// options are a separate object rather than an inline literal, which would
+// fail TypeScript's excess-property check.
+const clientOptions = {
+  prepare: false,
+  max: 5,
+  idle_timeout: 20,
+  max_lifetime: 60 * 30,
+  max_pipeline: 0,
+};
+const conn = globalForDb.conn ?? postgres(databaseUrl, clientOptions);
 if (process.env.NODE_ENV !== "production") globalForDb.conn = conn;
 
 const baseDb = drizzle(conn, { schema });
