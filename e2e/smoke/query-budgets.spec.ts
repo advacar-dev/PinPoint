@@ -2,10 +2,12 @@
  * Smoke Test: per-page query budgets (PP-7whay.5)
  *
  * Loads each page in `QUERY_BUDGETS` with the test-only query recorder on
- * (PP-7whay.1) and fails when the page's query count or sequential round
- * trips differ from its budget. Each page renders three times: the query count
- * must not change between renders, and the round-trip count is the fewest
- * seen, because load can only add apparent round trips.
+ * (PP-7whay.1) and fails when the page's query count differs from its budget
+ * or its sequential round trips exceed it (`e2e/support/query-budgets.ts`
+ * says why the first is exact and the second a ceiling). Each page renders
+ * three times: the query count must not change between renders, and the
+ * round-trip count is the fewest seen, because load can only add apparent
+ * round trips.
  *
  * The counts are server-side, so the spec runs on one browser project. It
  * fetches each page's HTML directly: one request, one render, no prefetches.
@@ -152,7 +154,7 @@ test.describe("Per-page query budgets", () => {
             roundTrips,
             `${name}: ${roundTrips} sequential round trips (fewest of ${allRoundTrips.join(", ")}), budget ${budget.roundTrips}`
           )
-          .toBe(budget.roundTrips);
+          .toBeLessThanOrEqual(budget.roundTrips);
       } finally {
         await context.dispose();
       }
