@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asDbOrTx, getTestDb, setupTestDb } from "~/test/setup/pglite";
 import { createTestMachine } from "~/test/helpers/factories";
+import {
+  expectTagsMatchCatalog,
+  tagsOfMachine,
+} from "~/test/helpers/machine-tags";
 import { machines, machineTags, tags, tagTypes } from "~/server/db/schema";
 import type { MachineTag, TagGroup } from "~/lib/tags/types";
 
@@ -11,7 +15,7 @@ vi.mock("~/server/db", async () => {
 
 const { loadMachineViewFromDatabase } =
   await import("~/lib/machines/view/queries");
-const { getTagPickerMachines, getTagsForMachine, listTags, resolveTag } =
+const { getTagPickerMachines, listTags, resolveTag } =
   await import("~/lib/tags/tags");
 
 const GZ = createTestMachine({
@@ -153,12 +157,16 @@ describe("hand-applied tag reads", () => {
 
   it("lists a machine's hand-applied tags after its automatic ones (spec 11.14)", async () => {
     const tx = asDbOrTx(await getTestDb());
-    expect((await getTagsForMachine(tx, GZ.id)).map(tagLabel)).toEqual([
+    expect((await tagsOfMachine(tx, GZ.id)).map(tagLabel)).toEqual([
       "manufacturer:Stern",
       "hand:Topper",
       "hand:Front room",
       "hand:Kid-friendly",
     ]);
+  });
+
+  it("gives every machine the tags the whole-catalog browse gives it", async () => {
+    await expectTagsMatchCatalog(asDbOrTx(await getTestDb()));
   });
 
   it("resolves a hand-applied tag by slug under any type segment", async () => {

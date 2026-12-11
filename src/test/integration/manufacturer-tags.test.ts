@@ -1,8 +1,26 @@
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { asDbOrTx, getTestDb, setupTestDb } from "~/test/setup/pglite";
-import { createTestMachine, createTestUser } from "~/test/helpers/factories";
-import { machines, pinballmapCatalog, userProfiles } from "~/server/db/schema";
+import {
+  asDbOrTx,
+  countDbQueries,
+  getTestDb,
+  setupTestDb,
+} from "~/test/setup/pglite";
+import {
+  createTestIssue,
+  createTestMachine,
+  createTestUser,
+} from "~/test/helpers/factories";
+import {
+  expectTagsMatchCatalog,
+  tagsOfMachine,
+} from "~/test/helpers/machine-tags";
+import {
+  issues,
+  machines,
+  pinballmapCatalog,
+  userProfiles,
+} from "~/server/db/schema";
 import type { MachineViewScope } from "~/lib/types";
 
 vi.mock("~/server/db", async () => {
@@ -12,7 +30,7 @@ vi.mock("~/server/db", async () => {
 
 const { loadMachineViewFromDatabase } =
   await import("~/lib/machines/view/queries");
-const { getTag, getTagsForMachine, listTags } = await import("~/lib/tags/tags");
+const { getTag, listTags } = await import("~/lib/tags/tags");
 const { getMachineForLayout } = await import("~/app/(app)/m/[initials]/_data");
 
 /**
@@ -204,13 +222,33 @@ describe("manufacturer tags", () => {
     expect(machine?.manufacturer).toBe("Old Copy");
   });
 
+  it("reads the machine page's machine and its issue count in one query", async () => {
+    const db = await getTestDb();
+    await db
+      .insert(issues)
+      .values([
+        createTestIssue("LNK", { issueNumber: 1, status: "new" }),
+        createTestIssue("LNK", { issueNumber: 2, status: "fixed" }),
+      ]);
+
+    const { result, queries } = await countDbQueries(() =>
+      getMachineForLayout("LNK")
+    );
+
+    expect(queries).toBe(1);
+    expect(result.totalIssuesCount).toBe(2);
+    expect(result.machine?.issues.map((issue) => issue.issueNumber)).toEqual([
+      1,
+    ]);
+  });
+
   it("names a machine's tag by the tag's spelling, not the machine's", async () => {
     const db = await getTestDb();
     const excluded = await db.query.machines.findFirst({
       where: (machine, { eq }) => eq(machine.initials, "EXC"),
       columns: { id: true },
     });
-    const tags = await getTagsForMachine(asDbOrTx(db), excluded?.id ?? "");
+    const tags = await tagsOfMachine(asDbOrTx(db), excluded?.id ?? "");
     expect(tags).toEqual([
       expect.objectContaining({
         type: "manufacturer",
@@ -218,6 +256,10 @@ describe("manufacturer tags", () => {
         name: "Stern",
       }),
     ]);
+  });
+
+  it("gives every machine the tags the whole-catalog browse gives it", async () => {
+    await expectTagsMatchCatalog(asDbOrTx(await getTestDb()));
   });
 
   it("scopes a hyphenated name to its own tag", async () => {

@@ -1,7 +1,8 @@
 import "server-only";
 
 import { cache } from "react";
-import { asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db, type DbTransaction } from "~/server/db";
 import {
   machines,
@@ -20,7 +21,7 @@ import {
 } from "~/lib/machines/manufacturer";
 import { getOpdbRecords } from "~/lib/opdb/records";
 import type { OpdbMachine } from "~/lib/opdb/types";
-import { buildTagGroups } from "./groups";
+import { buildTagGroups, compareTagNames } from "./groups";
 import { displayTag, playersTag, typeTag, type TagLabel } from "./opdb";
 import {
   handTagHref,
@@ -359,17 +360,183 @@ export async function resolveTag(
     : findHandTag(groups, (tag) => tag.id === aliasedId);
 }
 
-/** Every tag a machine belongs to, in browse order (spec 7.4, 11.14). */
-export async function getTagsForMachine(
+/** The machine fields a page needs to read its own tags (spec 7.4). */
+export interface MachineTagSource {
+  id: string;
+  pinballmapMachineId: number | null;
+  pinballmapExcluded: boolean;
+  manufacturer: string | null;
+  type: OpdbMachine["type"] | null;
+  display: OpdbMachine["display"] | null;
+  playerCount: OpdbMachine["playerCount"] | null;
+  pinballmapTitle: {
+    manufacturer: string | null;
+    opdbId: string | null;
+  } | null;
+}
+
+/**
+ * The OPDB id whose stored record gives a machine its Type, Display and Player
+ * Count tags, or null when its model facts come from its own columns or it has
+ * none (spec 9.1).
+ */
+export function machineTagOpdbId(
+  machine: Pick<
+    MachineTagSource,
+    "pinballmapMachineId" | "pinballmapExcluded" | "pinballmapTitle"
+  >
+): string | null {
+  if (machine.pinballmapExcluded || machine.pinballmapMachineId === null) {
+    return null;
+  }
+  return machine.pinballmapTitle?.opdbId ?? null;
+}
+
+/** Reads one OPDB record, or null when none is stored. */
+export type ReadOpdbRecord = (opdbId: string) => Promise<OpdbMachine | null>;
+
+/**
+ * A machine's hand-applied tags in browse order (spec 11.14): tag types by
+ * name, then tags with no type, and within a group the tags that have machines
+ * (Removed ones do not count, spec 7.9) before those without, by name.
+ */
+async function loadMachineHandTags(
   tx: DbTransaction,
   machineId: string
 ): Promise<MachineTag[]> {
-  const groups = await listTags(tx);
-  return groups.flatMap((group): MachineTag[] =>
-    group.tags.filter((tag) =>
-      tag.machines.some((machine) => machine.id === machineId)
+  const memberTags = alias(machineTags, "member_tags");
+  const memberMachines = alias(machines, "member_machines");
+  const rows = await tx
+    .select({
+      id: tags.id,
+      typeId: tags.tagTypeId,
+      slug: tags.slug,
+      name: tags.name,
+      typeSlug: tagTypes.slug,
+      typeName: tagTypes.name,
+      machineCount: sql<number>`(${tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(memberTags)
+        .innerJoin(memberMachines, eq(memberMachines.id, memberTags.machineId))
+        .where(
+          and(
+            eq(memberTags.tagId, tags.id),
+            ne(memberMachines.presenceStatus, "removed")
+          )
+        )})`,
+    })
+    .from(machineTags)
+    .innerJoin(tags, eq(tags.id, machineTags.tagId))
+    .leftJoin(tagTypes, eq(tagTypes.id, tags.tagTypeId))
+    .where(eq(machineTags.machineId, machineId));
+
+  return [...rows]
+    .sort(
+      (left, right) =>
+        // Typed groups by type name, the untyped group last.
+        Number(left.typeName === null) - Number(right.typeName === null) ||
+        compareTagNames(left.typeName ?? "", right.typeName ?? "") ||
+        Number(left.machineCount === 0) - Number(right.machineCount === 0) ||
+        compareTagNames(left.name, right.name)
     )
-  );
+    .map((row): MachineTag => ({
+      kind: "hand",
+      id: row.id,
+      typeId: row.typeId,
+      slug: row.slug,
+      name: row.name,
+      href: handTagHref(row.typeSlug, row.slug),
+    }));
+}
+
+/**
+ * Every tag a machine belongs to, in browse order (spec 7.4, 11.14), read for
+ * that machine alone: its hand-applied tags, one scan of every machine's
+ * manufacturer, and its OPDB record. The three reads are independent and run
+ * together. The result is what `listTags` gives for the machine, without
+ * loading every machine, tag and OPDB record in the catalog; a test holds the
+ * two equal.
+ *
+ * `readOpdbRecord` lets a page share the record read with its credits.
+ */
+export async function getTagsForMachine(
+  tx: DbTransaction,
+  machine: MachineTagSource,
+  readOpdbRecord: ReadOpdbRecord = async (opdbId) =>
+    (await getOpdbRecords(tx, [opdbId])).get(opdbId) ?? null
+): Promise<MachineTag[]> {
+  const opdbId = machineTagOpdbId(machine);
+  const [manufacturerSources, handTagList, record] = await Promise.all([
+    tx.query.machines.findMany({
+      columns: {
+        id: true,
+        manufacturer: true,
+        pinballmapMachineId: true,
+        pinballmapExcluded: true,
+      },
+      with: { pinballmapTitle: { columns: { manufacturer: true } } },
+    }),
+    loadMachineHandTags(tx, machine.id),
+    opdbId === null ? Promise.resolve(null) : readOpdbRecord(opdbId),
+  ]);
+
+  // The CHECK `machines_manual_model_requires_excluded` keeps the hand-entered
+  // columns null on any other machine, so the two sources never both apply.
+  const model: ModelFacts | null = machine.pinballmapExcluded
+    ? {
+        type: machine.type,
+        display: machine.display,
+        playerCount: machine.playerCount,
+      }
+    : record;
+
+  // A manufacturer tag's name and address depend on every machine's spelling
+  // (spec 8.3-8.4), so it is grouped over all of them.
+  const manufacturerGroup = groupManufacturerTags(
+    manufacturerSources.map((source) => ({
+      manufacturer: getCurrentManufacturer(source),
+      self: source.id === machine.id,
+    }))
+  ).find((group) => group.machines.some((member) => member.self));
+
+  const labels: { type: TagTypeId; label: TagLabel | null }[] = [
+    { type: "type", label: model === null ? null : typeTag(model.type) },
+    {
+      type: "display",
+      label: model === null ? null : displayTag(model.display),
+    },
+    {
+      type: "player-count",
+      label: model === null ? null : playersTag(model.playerCount),
+    },
+  ];
+  const automatic: MachineTag[] = [
+    ...(manufacturerGroup === undefined
+      ? []
+      : [
+          {
+            kind: "automatic" as const,
+            type: "manufacturer" as const,
+            slug: manufacturerGroup.slug,
+            name: manufacturerGroup.name,
+            href: tagHref("manufacturer", manufacturerGroup.slug),
+          },
+        ]),
+    ...labels.flatMap(({ type, label }): MachineTag[] =>
+      label === null
+        ? []
+        : [
+            {
+              kind: "automatic",
+              type,
+              slug: label.slug,
+              name: label.name,
+              href: tagHref(type, label.slug),
+            },
+          ]
+    ),
+  ];
+  return [...automatic, ...handTagList];
 }
 
 /**
