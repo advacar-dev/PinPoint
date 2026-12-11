@@ -541,4 +541,33 @@ describe("PageActions (list-views §3.7–§3.10, §8.11, §8.12)", () => {
     );
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
+  it("leaves focus where an entry sent it when the phone sheet closes", async () => {
+    mockPhone(true);
+    stubLayout(400);
+    // A dialog the entry opens takes focus once the sheet has let go of it;
+    // here, an input outside the sheet.
+    const onSelect = vi.fn(() => {
+      setTimeout(() => document.getElementById("elsewhere")?.focus(), 0);
+    });
+    render(
+      <>
+        <input id="elsewhere" aria-label="Elsewhere" />
+        <PageActions
+          actions={[pinballMap]}
+          menu={[[{ key: "export", label: "Export to CSV", onSelect }]]}
+          foldSteps={[["pinball-map"]]}
+        />
+      </>
+    );
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    const sheet = await screen.findByRole("dialog", { name: "More" });
+    await userEvent.click(
+      within(sheet).getByRole("button", { name: "Export to CSV" })
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "More" })).toBeNull()
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByLabelText("Elsewhere")).toHaveFocus();
+  });
 });
