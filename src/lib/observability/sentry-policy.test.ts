@@ -200,6 +200,227 @@ describe("sentryBeforeSend", () => {
 
     expect(sentryBeforeSend(event)).toBeNull();
   });
+
+  it.each([
+    {
+      label: "DbResponseIntegrityError by name (wrapped in cause)",
+      originalException: new Error("Failed query", {
+        cause: Object.assign(new Error("column mismatch"), {
+          name: "DbResponseIntegrityError",
+        }),
+      }),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p0",
+        db_error_code: "DB_RESPONSE_INTEGRITY",
+      },
+    },
+    {
+      label: "DbResponseIntegrityError by code",
+      originalException: Object.assign(new Error("ownership mismatch"), {
+        code: "DB_RESPONSE_INTEGRITY",
+      }),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p0",
+        db_error_code: "DB_RESPONSE_INTEGRITY",
+      },
+    },
+    {
+      label: "IssueCommitVerificationError (silent commit-loss tripwire)",
+      originalException: Object.assign(new Error("committed row missing"), {
+        name: "IssueCommitVerificationError",
+      }),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p0",
+      },
+    },
+    {
+      label: "postgres-js QUERY_TIMEOUT wrapping 57014 cause",
+      originalException: new Error("Failed query", {
+        cause: Object.assign(new Error("query timed out"), {
+          code: "QUERY_TIMEOUT",
+          cause: Object.assign(new Error("canceling statement"), {
+            code: "57014",
+          }),
+        }),
+      }),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "QUERY_TIMEOUT",
+      },
+    },
+    {
+      label: "node-postgres pg Query read timeout (no .code)",
+      originalException: new Error("Failed query", {
+        cause: new Error("Query read timeout"),
+      }),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "QUERY_TIMEOUT",
+      },
+    },
+    {
+      label: "node-postgres pg connection timeout (no .code)",
+      originalException: new Error("timeout exceeded when trying to connect"),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "CONNECT_TIMEOUT",
+      },
+    },
+    {
+      label: "postgres-js CONNECT_TIMEOUT code",
+      originalException: Object.assign(new Error("connect failed"), {
+        code: "CONNECT_TIMEOUT",
+      }),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "CONNECT_TIMEOUT",
+      },
+    },
+    {
+      label: "Supavisor EMAXCONN via Postgres error message",
+      originalException: new Error("Failed query", {
+        cause: Object.assign(new Error("Max client connections reached"), {
+          code: "XX000",
+        }),
+      }),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "EMAXCONN",
+      },
+    },
+    {
+      label: "Supavisor EMAXCONN via code",
+      originalException: Object.assign(new Error("pooler limit"), {
+        code: "EMAXCONN",
+      }),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "EMAXCONN",
+      },
+    },
+    {
+      label: "standalone Postgres 57014 query_canceled",
+      originalException: new Error("Failed query", {
+        cause: Object.assign(
+          new Error("canceling statement due to user request"),
+          { code: "57014" }
+        ),
+      }),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "57014",
+      },
+    },
+    {
+      label: "ordinary uncaught server error defaults to p2",
+      originalException: new Error("unexpected null"),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p2",
+      },
+    },
+  ])(
+    "tags uncaught $label via hint.originalException before sanitization",
+    ({ originalException, expectedTags }) => {
+      const event: ErrorEvent = {
+        type: undefined,
+        message: "Failed for victim@example.com",
+        tags: { route: "/dashboard" },
+      };
+
+      const result = sentryBeforeSend(event, { originalException });
+
+      expect(result).not.toBeNull();
+      expect(result?.tags).toEqual({
+        route: "/dashboard",
+        ...expectedTags,
+      });
+      expect(result?.message).toBe("Failed for vic***");
+    }
+  );
+
+  it("never downgrades a P0 error or pre-tagged P1 log-drain event", () => {
+    const p0Event: ErrorEvent = {
+      type: undefined,
+      tags: { best_effort: "true", alert_tier: "best_effort" },
+      contexts: { pinpoint: { bestEffort: true } },
+    };
+    const p0Hint = {
+      originalException: Object.assign(new Error("mismatch"), {
+        name: "DbResponseIntegrityError",
+        code: "DB_RESPONSE_INTEGRITY",
+      }),
+    };
+    expect(sentryBeforeSend(p0Event, p0Hint)?.tags).toEqual({
+      best_effort: "true",
+      alert_tier: "p0",
+      db_error_code: "DB_RESPONSE_INTEGRITY",
+    });
+
+    const drainEvent: ErrorEvent = {
+      type: undefined,
+      tags: { source: "vercel-log-drain", alert_tier: "p1" },
+    };
+    expect(
+      sentryBeforeSend(drainEvent, { originalException: new Error("504") })
+        ?.tags
+    ).toEqual({
+      source: "vercel-log-drain",
+      best_effort: "false",
+      alert_tier: "p1",
+    });
+  });
+
+  it("handles circular cause chains and serialized exception fallbacks safely", () => {
+    const cyclic = new Error("Query read timeout");
+    cyclic.cause = cyclic;
+    const cyclicEvent: ErrorEvent = { type: undefined };
+
+    expect(
+      sentryBeforeSend(cyclicEvent, { originalException: cyclic })?.tags
+    ).toEqual({
+      best_effort: "false",
+      alert_tier: "p1",
+      db_error_code: "QUERY_TIMEOUT",
+    });
+
+    const serializedOnlyEvent: ErrorEvent = {
+      type: undefined,
+      exception: {
+        values: [
+          {
+            type: "DbResponseIntegrityError",
+            value: "column count mismatch",
+          },
+        ],
+      },
+    };
+    expect(sentryBeforeSend(serializedOnlyEvent)?.tags).toEqual({
+      best_effort: "false",
+      alert_tier: "p0",
+      db_error_code: "DB_RESPONSE_INTEGRITY",
+    });
+  });
+
+  it("fails closed if a matched event cannot have tags written", () => {
+    const frozenEvent: ErrorEvent = Object.freeze({ type: undefined });
+
+    expect(
+      sentryBeforeSend(frozenEvent, {
+        originalException: new Error("Query read timeout"),
+      })
+    ).toBeNull();
+  });
 });
 
 describe("sentryBeforeBreadcrumb", () => {
