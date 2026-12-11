@@ -43,6 +43,7 @@ describe("request proxy", () => {
       "/logo.svg",
       "/images/machine.webp",
       "/api/health",
+      "/api/health/db",
       // Sentry tunnel: a cookieless browser POST here must reach the rewrite,
       // not the proxy's login redirect (it would otherwise 307 to /login).
       "/monitoring",
@@ -57,7 +58,8 @@ describe("request proxy", () => {
       "/m/afm",
       "/manifestXwebmanifest",
       "/api/healthz",
-      "/api/health/db",
+      "/api/health/db/x",
+      "/api/health/dbx",
       "/monitoring/events",
       "/monitoringx",
       "/xmonitoring",
