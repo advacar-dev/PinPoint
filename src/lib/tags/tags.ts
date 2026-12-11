@@ -102,8 +102,11 @@ async function loadAutomaticTags(
 ): Promise<AutomaticTagsByType> {
   // One query: each machine with its catalog title and that title's OPDB
   // record. The record is the title's own row when the copy holds it, else the
-  // machine-level row an alias belongs to, as `getOpdbRecords` resolves it
-  // through `machineLevelOpdbId`, so the tags need no second read.
+  // machine-level row an alias belongs to, so the tags need no second read.
+  // The SQL below restates `machineLevelOpdbId` (src/lib/opdb/parse.ts) and the
+  // own-record-first fallback of `getOpdbRecords` (src/lib/opdb/records.ts).
+  // Change them together; the "tag catalog OPDB lookup" integration test runs
+  // this path and `getOpdbRecords` over the same ids and fails when they differ.
   const ownRecord = alias(opdbMachines, "own_opdb_record");
   const levelRecord = alias(opdbMachines, "level_opdb_record");
   const titleOpdbId = pinballmapCatalog.opdbId;

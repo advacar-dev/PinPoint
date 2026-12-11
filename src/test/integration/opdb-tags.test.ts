@@ -337,6 +337,12 @@ describe("tag catalog OPDB lookup", () => {
     });
   });
 
+  it("gives every machine the tags the per-machine path gives it", async () => {
+    // That path reads its OPDB record through `getOpdbRecords`, so any drift
+    // between the catalog's SQL and `machineLevelOpdbId` shows here.
+    await expectTagsMatchCatalog(asDbOrTx(await getTestDb()));
+  });
+
   it("loads the catalog's automatic tags in one query", async () => {
     const db = asDbOrTx(await getTestDb());
     const { queries } = await countDbQueries(() => listTags(db));
