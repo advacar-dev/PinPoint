@@ -63,14 +63,17 @@ export async function findMcpOAuthClient(
 ): Promise<McpOAuthClient | undefined> {
   // Keep database initialization lazy so importing the verifier does not make
   // the optional MCP surface mandatory at build time.
-  const [{ db }, { mcpOauthClients }] = await Promise.all([
-    import("~/server/db"),
-    import("~/server/db/schema"),
-  ]);
+  const [{ db }, { mcpOauthClients }, { assertRowOwnership }] =
+    await Promise.all([
+      import("~/server/db"),
+      import("~/server/db/schema"),
+      import("~/server/db/response-integrity"),
+    ]);
   const client = await db.query.mcpOauthClients.findFirst({
     where: eq(mcpOauthClients.clientId, clientId),
     columns: { clientId: true, audience: true, enabled: true },
   });
+  assertRowOwnership("mcp.findMcpOAuthClient", client, { clientId });
   return client;
 }
 

@@ -2,6 +2,10 @@ import "server-only";
 
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { DbTransaction } from "~/server/db";
+import {
+  assertRowOwnership,
+  assertRowsOwnership,
+} from "~/server/db/response-integrity";
 import { savedViewDefaults, savedViews } from "~/server/db/schema";
 import { err, ok, type Result } from "~/lib/result";
 import {
@@ -27,11 +31,19 @@ export async function listSavedViews(
   host: ListHost
 ): Promise<StoredSavedView[]> {
   const t = savedViews;
-  return tx
-    .select({ id: t.id, name: t.name, state: t.state })
+  const rows = await tx
+    .select({
+      id: t.id,
+      userId: t.userId,
+      host: t.host,
+      name: t.name,
+      state: t.state,
+    })
     .from(t)
     .where(and(eq(t.userId, userId), eq(t.host, host)))
     .orderBy(asc(sql`lower(${t.name})`), asc(t.id));
+  assertRowsOwnership("savedViews.listSavedViews", rows, { userId, host });
+  return rows.map(({ id, name, state }) => ({ id, name, state }));
 }
 
 /**
@@ -45,10 +57,16 @@ export async function getDefaultViewId(
 ): Promise<string | null> {
   const d = savedViewDefaults;
   const [row] = await tx
-    .select({ savedViewId: d.savedViewId, builtInViewId: d.builtInViewId })
+    .select({
+      userId: d.userId,
+      host: d.host,
+      savedViewId: d.savedViewId,
+      builtInViewId: d.builtInViewId,
+    })
     .from(d)
     .where(and(eq(d.userId, userId), eq(d.host, host)))
     .limit(1);
+  assertRowOwnership("savedViews.getDefaultViewId", row, { userId, host });
   return row?.savedViewId ?? row?.builtInViewId ?? null;
 }
 

@@ -5,6 +5,7 @@ import { and, count, eq, ne } from "drizzle-orm";
 
 import type { UserRole } from "~/lib/types";
 import { db } from "~/server/db";
+import { assertRowOwnership } from "~/server/db/response-integrity";
 import {
   machines,
   notificationPreferences,
@@ -20,10 +21,13 @@ type NotificationPreference = typeof notificationPreferences.$inferSelect;
 export async function getSettingsAccount(
   userId: string
 ): Promise<{ email: string; discordUserId: string | null } | undefined> {
-  return db.query.userProfiles.findFirst({
+  const row = await db.query.userProfiles.findFirst({
     where: eq(userProfiles.id, userId),
-    columns: { email: true, discordUserId: true },
+    columns: { id: true, email: true, discordUserId: true },
   });
+  assertRowOwnership("settings.getSettingsAccount", row, { id: userId });
+  if (!row) return undefined;
+  return { email: row.email, discordUserId: row.discordUserId };
 }
 
 /**
@@ -35,11 +39,17 @@ export async function getSettingsAccount(
 export const getConnectedAccountsProfile = cache(
   async (
     userId: string
-  ): Promise<{ discordUserId: string | null; role: UserRole } | undefined> =>
-    db.query.userProfiles.findFirst({
+  ): Promise<{ discordUserId: string | null; role: UserRole } | undefined> => {
+    const row = await db.query.userProfiles.findFirst({
       where: eq(userProfiles.id, userId),
-      columns: { discordUserId: true, role: true },
-    })
+      columns: { id: true, discordUserId: true, role: true },
+    });
+    assertRowOwnership("settings.getConnectedAccountsProfile", row, {
+      id: userId,
+    });
+    if (!row) return undefined;
+    return { discordUserId: row.discordUserId, role: row.role };
+  }
 );
 
 /**
@@ -52,6 +62,9 @@ export async function ensureNotificationPreferences(
   let preferences = await db.query.notificationPreferences.findFirst({
     where: eq(notificationPreferences.userId, userId),
   });
+  assertRowOwnership("settings.ensureNotificationPreferences", preferences, {
+    userId,
+  });
 
   // Create default preferences if they don't exist (fallback for old users)
   if (!preferences) {
@@ -59,6 +72,11 @@ export async function ensureNotificationPreferences(
       .insert(notificationPreferences)
       .values({ userId })
       .returning();
+    assertRowOwnership(
+      "settings.ensureNotificationPreferences.insert",
+      preferences,
+      { userId }
+    );
   }
 
   if (!preferences) {

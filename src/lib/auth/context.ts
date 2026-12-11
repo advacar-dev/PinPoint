@@ -6,6 +6,7 @@
 
 import { eq } from "drizzle-orm";
 import { db } from "~/server/db";
+import { assertRowOwnership } from "~/server/db/response-integrity";
 import { userProfiles } from "~/server/db/schema";
 import { type UserContext } from "~/lib/types";
 
@@ -29,6 +30,8 @@ export async function getUserContext(
     where: eq(userProfiles.id, userId),
     columns: { id: true, role: true },
   });
+
+  assertRowOwnership("auth.getUserContext", profile, { id: userId });
 
   if (!profile) return null;
 

@@ -11,6 +11,7 @@ import type { MachineViewResult, MachineViewState } from "~/lib/types";
 import { PRODUCTION_SITE_URL } from "~/lib/url";
 import { getOrganizationAccount } from "~/lib/users/organization-account";
 import { db } from "~/server/db";
+import { assertRowOwnership } from "~/server/db/response-integrity";
 import { userProfiles } from "~/server/db/schema";
 import {
   parseStickerOptions,
@@ -62,7 +63,10 @@ async function loadSavedStickerOptions(
 ): Promise<StickerOptions | null> {
   const profile = await db.query.userProfiles.findFirst({
     where: eq(userProfiles.id, userId),
-    columns: { printStickerDefaults: true },
+    columns: { id: true, printStickerDefaults: true },
+  });
+  assertRowOwnership("stickers.loadSavedStickerOptions", profile, {
+    id: userId,
   });
   return profile?.printStickerDefaults == null
     ? null
