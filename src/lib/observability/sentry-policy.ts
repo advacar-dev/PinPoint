@@ -15,7 +15,7 @@ const MAX_SANITIZE_DEPTH = 64;
 const MAX_CAUSE_DEPTH = 10;
 
 const EMAXCONN_MESSAGE_PATTERN =
-  /^(?:FATAL:\s*)?(?:Max client connections reached|MaxClientInSessionMode:|EMAXCONN\b)/iu;
+  /^(?:FATAL:\s*)?(?:Max client connections reached|MaxClients?InSessionMode:|max clients reached\b|no more connections allowed \(max_client_conn\)|EMAXCONN\b)/iu;
 const QUERY_TIMEOUT_MESSAGE_PATTERN =
   /^(?:QUERY_TIMEOUT:|Query read timeout\b)/iu;
 const CONNECT_TIMEOUT_MESSAGE_PATTERN =
@@ -278,12 +278,14 @@ function readPinpointBestEffortContext(event: ErrorEvent): boolean | undefined {
  * Runs even if `reportError` already tagged the event so a direct caller
  * passing partial/lower tags can never downgrade a P0/P1 exception.
  *
- * Best-effort on write failure: if `event` is frozen/non-writable, we fall
- * through so the event is still sanitized and delivered rather than silently
- * dropping a P0/P1 alert (`sanitizeChannelPayload` remains the fail-closed PII
- * boundary).
+ * On a frozen/non-writable `event`, returns a shallow clone carrying the
+ * enriched `tags` so P0/P1 alerts still route accurately; `sanitizeChannelPayload`
+ * still runs afterward as the fail-closed PII boundary.
  */
-function enrichSentryEventTags(event: ErrorEvent, hint?: EventHint): void {
+function enrichSentryEventTags(
+  event: ErrorEvent,
+  hint?: EventHint
+): ErrorEvent {
   const existingTags = event.tags;
   const existingBestEffortTag = existingTags?.["best_effort"];
   const contextBestEffort = readPinpointBestEffortContext(event);
@@ -303,7 +305,7 @@ function enrichSentryEventTags(event: ErrorEvent, hint?: EventHint): void {
     hint?.originalException !== undefined ||
     contextBestEffort !== undefined;
 
-  if (!shouldEnrich) return;
+  if (!shouldEnrich) return event;
 
   const existingTierRaw = existingTags?.["alert_tier"];
   const existingTier = isAlertTier(existingTierRaw)
@@ -333,16 +335,18 @@ function enrichSentryEventTags(event: ErrorEvent, hint?: EventHint): void {
         ? "true"
         : "false";
 
+  const nextTags = {
+    ...existingTags,
+    best_effort: bestEffortTag,
+    alert_tier: alertTier,
+    ...(dbErrorCode !== undefined && { db_error_code: dbErrorCode }),
+  };
+
   try {
-    event.tags = {
-      ...existingTags,
-      best_effort: bestEffortTag,
-      alert_tier: alertTier,
-      ...(dbErrorCode !== undefined && { db_error_code: dbErrorCode }),
-    };
+    event.tags = nextTags;
+    return event;
   } catch {
-    // Do not drop an alertable event if `event` itself is non-writable;
-    // `sanitizeChannelPayload` still enforces fail-closed privacy below.
+    return { ...event, tags: nextTags };
   }
 }
 
@@ -551,9 +555,9 @@ export function sentryBeforeSend(
     if (inMessage || inException) return null;
   }
 
-  enrichSentryEventTags(event, hint);
+  const enriched = enrichSentryEventTags(event, hint);
 
-  return sanitizeChannelPayload(event) ? event : null;
+  return sanitizeChannelPayload(enriched) ? enriched : null;
 }
 
 export function sentryBeforeBreadcrumb(

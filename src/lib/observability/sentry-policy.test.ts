@@ -297,6 +297,28 @@ describe("sentryBeforeSend", () => {
       },
     },
     {
+      label: "Supavisor session-mode MaxClientsInSessionMode",
+      originalException: new Error(
+        "MaxClientsInSessionMode: max clients reached - in Session mode max clients are limited to pool_size"
+      ),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "EMAXCONN",
+      },
+    },
+    {
+      label: "PgBouncer max_client_conn exhaustion",
+      originalException: new Error(
+        "no more connections allowed (max_client_conn)"
+      ),
+      expectedTags: {
+        best_effort: "false",
+        alert_tier: "p1",
+        db_error_code: "EMAXCONN",
+      },
+    },
+    {
       label: "Supavisor EMAXCONN via code",
       originalException: Object.assign(new Error("pooler limit"), {
         code: "EMAXCONN",
@@ -461,17 +483,31 @@ describe("sentryBeforeSend", () => {
     });
   });
 
-  it("delivers an alertable event even if it is frozen and cannot accept new tags", () => {
+  it("clones a frozen event to attach alert tags while preserving fail-closed PII sanitization", () => {
     const frozenEvent: ErrorEvent = Object.freeze({
       type: undefined,
       message: "Query read timeout",
     });
 
+    const tagged = sentryBeforeSend(frozenEvent, {
+      originalException: new Error("Query read timeout"),
+    });
+    expect(tagged).not.toBeNull();
+    expect(tagged?.tags).toEqual({
+      best_effort: "false",
+      alert_tier: "p1",
+      db_error_code: "QUERY_TIMEOUT",
+    });
+
+    const frozenWithPii: ErrorEvent = Object.freeze({
+      type: undefined,
+      extra: Object.freeze({ recipient: "victim@example.com" }),
+    });
     expect(
-      sentryBeforeSend(frozenEvent, {
+      sentryBeforeSend(frozenWithPii, {
         originalException: new Error("Query read timeout"),
       })
-    ).toBe(frozenEvent);
+    ).toBeNull();
   });
 });
 
