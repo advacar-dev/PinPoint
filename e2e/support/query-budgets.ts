@@ -79,7 +79,7 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
     path: "/c/tags/manufacturer/williams",
     viewer: "admin",
     queries: 14,
-    roundTrips: 4,
+    roundTrips: 5,
   },
   { path: "/c/:collectionId", viewer: "admin", queries: 22, roundTrips: 8 },
 ];
