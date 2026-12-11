@@ -12,6 +12,11 @@ import { ClientProviders } from "~/components/layout/ClientProviders";
 import { DEV_SHOW_COOKIE_BANNER_KEY } from "~/lib/cookies/constants";
 import { isProductionRuntime } from "~/lib/runtime-env";
 import { getSiteUrl } from "~/lib/url";
+// Side effect: the test-only query recorder (PP-7whay.1) wraps the database
+// client when PINPOINT_QUERY_RECORDER=1 outside production; otherwise inert.
+// It installs here, not in instrumentation.ts, because a production build gives
+// instrumentation its own copy of the database module; pages share this one.
+import "~/lib/query-recorder/install";
 
 export const metadata: Metadata = {
   // Resolves the link-preview image (app/opengraph-image.png) to an absolute URL.
