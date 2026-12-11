@@ -91,20 +91,24 @@ describe("installQueryRecorder", () => {
 
   describe("with a minimum latency", () => {
     const FLOOR_MS = 40;
+    const SIBLING_FLOOR_MS = 500;
     const pause = (ms: number) =>
       new Promise<void>((resolve) => setTimeout(resolve, ms));
 
     it("reads siblings sent a few milliseconds apart as one round trip", async () => {
       const trace = uniqueTrace();
       const { client } = fakeClient(new Map());
-      installQueryRecorder(client, () => trace, FLOOR_MS);
+      // The floor is far longer than the pause, so a busy test runner that
+      // delays the pause's timer by tens of milliseconds still sends the
+      // second query before the first settles.
+      installQueryRecorder(client, () => trace, SIBLING_FLOOR_MS);
 
       // The fake database answers at once; without a floor the first sibling
       // would settle before the second is sent and the pair would read as
       // chained.
       const first = client.unsafe("select first");
       const firstDone = Promise.resolve(first).then(() => undefined);
-      await pause(10);
+      await pause(5);
       await Promise.all([firstDone, client.unsafe("select second")]);
 
       const summary = getQueryTraceSummary(trace);
