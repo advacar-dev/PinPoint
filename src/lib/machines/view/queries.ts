@@ -298,17 +298,41 @@ function publicRow(
 async function buildMachineViewCandidates(
   tx: DbTransaction,
   { scope, preset, searchParams, viewerId }: LoadMachineViewFromDatabaseArgs,
-  { allDates = false }: { allDates?: boolean } = {}
+  {
+    allDates = false,
+    rowServiceDates = false,
+  }: {
+    /** Load service and activity dates whatever the sort needs. */
+    allDates?: boolean;
+    /** The caller shows every row's service date (machine-views §5.9). */
+    rowServiceDates?: boolean;
+  } = {}
 ): Promise<{
   baseRows: MachineViewBaseRow[];
   selectedOwners: Map<string, string>;
   groupFilters: MachineGroupFilterResolution;
   validatedState: MachineViewState;
   candidates: MachineViewCandidate[];
-  /** The scope's service dates, or null when only the page's are needed. */
-  scopeServiceDates: Map<string, Date> | null;
+  /** The scope's service dates; empty unless the sort or caller needs them. */
+  scopeServiceDates: Map<string, Date>;
 }> {
   const parsedState = parseMachineViewState(searchParams, preset);
+  // The dependency plan reads only the sort, which validation never changes,
+  // so it is known before any query returns.
+  const dependencyPlan = allDates
+    ? { service: true, activity: true }
+    : planMachineViewDependencies(parsedState);
+  const loadServiceDates = dependencyPlan.service || rowServiceDates;
+  const baseRowsPromise = getMachineViewBaseRows(tx, scope);
+  // Health and the dates need only the base rows, so they start the moment
+  // those land and overlap the owner and tag catalog reads, which are the
+  // longer chain (list-views §10.14). Health loads for the whole scope on
+  // every request: the Summary Widgets count it across the scope
+  // (machine-widgets §2.3) and every row carries it to the browser
+  // (machine-views §5.3). When the list shows service dates they load for the
+  // whole scope in this wave, so the shown page never waits on a second one
+  // after paging (machine-views §5.9); otherwise service and activity dates
+  // load only when the sort needs them.
   // Owner values are checked against people who exist, not against the
   // scope's machines: a person who owns nothing here stays selected and
   // matches nothing, since the scope's base rows bound every filter
@@ -317,10 +341,39 @@ async function buildMachineViewCandidates(
   // Tag and Collection values are checked against tags that exist and the
   // Collections the viewer can open (collections-and-tags 12.4, 12.5); the
   // machines they match only ever narrow the scope's base rows.
-  const [baseRows, selectedOwners, groupFilters] = await Promise.all([
-    getMachineViewBaseRows(tx, scope),
+  const [
+    baseRows,
+    selectedOwners,
+    groupFilters,
+    health,
+    scopeServiceDates,
+    activityDates,
+  ] = await Promise.all([
+    baseRowsPromise,
     getExistingPeople(tx, parsedState.owner, viewerId),
     resolveMachineGroupFilters(tx, parsedState, viewerId),
+    baseRowsPromise.then((rows) =>
+      getMachineViewHealth(
+        tx,
+        rows.map((row) => row.initials)
+      )
+    ),
+    baseRowsPromise.then((rows) =>
+      loadServiceDates
+        ? getLatestMachineServiceDates(
+            tx,
+            rows.map((row) => row.id)
+          )
+        : new Map<string, Date>()
+    ),
+    baseRowsPromise.then((rows) =>
+      dependencyPlan.activity
+        ? getLatestMachineActivityDates(
+            tx,
+            rows.map((row) => row.id)
+          )
+        : new Map<string, Date>()
+    ),
   ]);
   const validatedState = {
     ...parsedState,
@@ -328,25 +381,6 @@ async function buildMachineViewCandidates(
     tag: groupFilters.tag.values,
     collection: groupFilters.collection.values,
   };
-  const dependencyPlan = allDates
-    ? { service: true, activity: true }
-    : planMachineViewDependencies(validatedState);
-  const machineIds = baseRows.map((row) => row.id);
-  const machineInitials = baseRows.map((row) => row.initials);
-  // Health loads for the whole scope on every request: the Summary Widgets
-  // count it across the scope (machine-widgets §2.3) and every row carries it
-  // to the browser (machine-views §5.3). Service and activity dates load for
-  // the whole scope only when the sort needs them; otherwise the shown page's
-  // service dates load after paging, below.
-  const [health, scopeServiceDates, activityDates] = await Promise.all([
-    getMachineViewHealth(tx, machineInitials),
-    dependencyPlan.service
-      ? getLatestMachineServiceDates(tx, machineIds)
-      : Promise.resolve(null),
-    dependencyPlan.activity
-      ? getLatestMachineActivityDates(tx, machineIds)
-      : Promise.resolve(new Map<string, Date>()),
-  ]);
   const candidates: MachineViewCandidate[] = baseRows.map((machine) => {
     const row: MachineViewCandidate = {
       id: machine.id,
@@ -371,7 +405,7 @@ async function buildMachineViewCandidates(
           oldestOpenIssueAt: null,
         }),
     };
-    if (scopeServiceDates !== null) {
+    if (dependencyPlan.service) {
       row.lastServicedAt =
         scopeServiceDates.get(machine.id)?.toISOString() ?? null;
     }
@@ -450,7 +484,7 @@ export async function loadMachineViewFromDatabase(
     validatedState,
     candidates,
     scopeServiceDates,
-  } = await buildMachineViewCandidates(tx, args);
+  } = await buildMachineViewCandidates(tx, args, { rowServiceDates: true });
   // The URL and the returned state keep `me`; only the filter resolves it.
   const applied = applyMachineViewState(
     candidates,
@@ -458,16 +492,8 @@ export async function loadMachineViewFromDatabase(
     machineGroupIds(groupFilters)
   );
   const state = { ...validatedState, page: applied.page };
-  // Every shown row carries its service date (machine-views §5.9).
-  const serviceDates =
-    scopeServiceDates ??
-    (await getLatestMachineServiceDates(
-      tx,
-      applied.rows.map((row) => row.id)
-    ));
-
   return {
-    rows: applied.rows.map((row) => publicRow(row, serviceDates)),
+    rows: applied.rows.map((row) => publicRow(row, scopeServiceDates)),
     scopeCount: baseRows.length,
     totalCount: applied.totalCount,
     summary: summarizeMachineView(candidates),
