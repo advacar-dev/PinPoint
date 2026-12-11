@@ -14,7 +14,9 @@ import {
   getMachineChoices,
   getOwnedMachineInitials,
 } from "~/lib/machines/queries";
+import { getPersonOptions } from "~/lib/users/queries";
 import type {
+  IssueViewPersonOption,
   IssueViewResult,
   IssueViewSavedState,
   IssueViewState,
@@ -139,31 +141,44 @@ export async function issueFiltersForExport(
   return filters;
 }
 
-/**
- * Loads Issue View for one Surface (issues-list §2): the current page, the
- * filtered total, the Summary Widget counts, the validated state, and the
- * filter options. `scope` is a Collection or Tag tab's machines; absent on
- * `/issues`.
- */
-export async function loadIssueView(input: {
-  searchParams: ListSearchParams;
-  scope?: readonly string[] | undefined;
-}): Promise<IssueViewResult> {
-  return (await loadIssueViewWithMachineGroup(input)).result;
-}
+/** The Issue View parts that are not the page of rows (issues-list §4). */
+type IssueViewOptions = Pick<
+  IssueViewResult,
+  | "machineOptions"
+  | "people"
+  | "tagOptions"
+  | "collectionOptions"
+  | "myMachines"
+  | "signedIn"
+>;
 
 /**
- * {@link loadIssueView}, plus the machines its Machine tag and Machine
- * collection filters match, for a caller that queries the same issues
- * itself, such as Print options (issues-list 9.2).
+ * Validates `searchParams` and loads the filter options, plus whatever
+ * `loadListing` reads alongside them. The listing runs in parallel with the
+ * option reads and supplies the people the filters offer.
  */
-export async function loadIssueViewWithMachineGroup({
-  searchParams,
-  scope,
-}: {
-  searchParams: ListSearchParams;
-  scope?: readonly string[] | undefined;
-}): Promise<{ result: IssueViewResult; machineGroup: string[] | null }> {
+async function loadIssueViewFrame<
+  Listing extends { people: IssueViewPersonOption[] },
+>(
+  {
+    searchParams,
+    scope,
+  }: {
+    searchParams: ListSearchParams;
+    scope?: readonly string[] | undefined;
+  },
+  loadListing: (context: {
+    state: IssueViewState;
+    viewerId: string | null;
+    isAdmin: boolean;
+    machineGroup: string[] | null;
+  }) => Promise<Listing>
+): Promise<{
+  listing: Listing;
+  state: IssueViewState;
+  options: IssueViewOptions;
+  machineGroup: string[] | null;
+}> {
   const viewer = await getViewer();
   const viewerId = viewer.userId ?? null;
   const {
@@ -182,14 +197,13 @@ export async function loadIssueViewWithMachineGroup({
   // machine already selected stays listed (issues-list §4.5).
   const includeRemoved =
     validated.presence.length === 0 || validated.presence.includes("removed");
-  const [page, machineChoices, owned] = await Promise.all([
-    loadIssueListPage(
-      issueFiltersFromState(validated, viewerId, machineGroup),
-      {
-        isAdmin: viewer.role === "admin", // permissions-audit-allow: SQL visibility flag for search, not a request gate
-        scopeMachineInitials: scope,
-      }
-    ),
+  const [listing, machineChoices, owned] = await Promise.all([
+    loadListing({
+      state: validated,
+      viewerId,
+      isAdmin: viewer.role === "admin", // permissions-audit-allow: SQL visibility flag for search, not a request gate
+      machineGroup,
+    }),
     getMachineChoices(db, {
       includeRemoved,
       keepInitials: validated.machine,
@@ -214,7 +228,7 @@ export async function loadIssueViewWithMachineGroup({
     }
   }
   // Every person who exists, plus any selected person the list lacks.
-  const people = [...page.people];
+  const people = [...listing.people];
   for (const [id, name] of selectedPeople) {
     if (id === ME_PERSON_ID || id === UNASSIGNED_PERSON_ID) continue;
     if (!people.some((person) => person.id === id)) {
@@ -223,11 +237,9 @@ export async function loadIssueViewWithMachineGroup({
   }
 
   return {
-    result: {
-      rows: page.issuesList,
-      totalCount: page.totalCount,
-      summary: page.summary,
-      state: { ...validated, page: page.page },
+    listing,
+    state: validated,
+    options: {
       machineOptions,
       people,
       tagOptions,
@@ -237,4 +249,69 @@ export async function loadIssueViewWithMachineGroup({
     },
     machineGroup,
   };
+}
+
+/**
+ * Loads Issue View for one Surface (issues-list §2): the current page, the
+ * filtered total, the Summary Widget counts, the validated state, and the
+ * filter options. `scope` is a Collection or Tag tab's machines; absent on
+ * `/issues`.
+ */
+export async function loadIssueView(input: {
+  searchParams: ListSearchParams;
+  scope?: readonly string[] | undefined;
+}): Promise<IssueViewResult> {
+  const { listing, state, options } = await loadIssueViewFrame(
+    input,
+    ({ state: validated, viewerId, isAdmin, machineGroup }) =>
+      loadIssueListPage(
+        issueFiltersFromState(validated, viewerId, machineGroup),
+        { isAdmin, scopeMachineInitials: input.scope }
+      )
+  );
+  return {
+    rows: listing.issuesList,
+    totalCount: listing.totalCount,
+    summary: listing.summary,
+    state: { ...state, page: listing.page },
+    ...options,
+  };
+}
+
+/**
+ * The filter options and validated state of Issue View without a page of
+ * rows, plus the machines its Machine tag and Machine collection filters
+ * match, for a caller that queries the issues itself, such as Print options
+ * (issues-list 9.2). It reads no page, count, or Summary Widget. `alongside`
+ * runs with the option reads, once the state is validated, so the caller's
+ * own issue query does not wait for them.
+ */
+export async function loadIssueViewOptions<T>(
+  input: {
+    searchParams: ListSearchParams;
+    scope?: readonly string[] | undefined;
+  },
+  alongside: (context: {
+    state: IssueViewState;
+    viewerId: string | null;
+    isAdmin: boolean;
+    machineGroup: string[] | null;
+  }) => Promise<T>
+): Promise<{
+  state: IssueViewState;
+  options: IssueViewOptions;
+  machineGroup: string[] | null;
+  alongside: T;
+}> {
+  const { listing, state, options, machineGroup } = await loadIssueViewFrame(
+    input,
+    async (context) => {
+      const [people, result] = await Promise.all([
+        getPersonOptions(),
+        alongside(context),
+      ]);
+      return { people, alongside: result };
+    }
+  );
+  return { state, options, machineGroup, alongside: listing.alongside };
 }
