@@ -20,6 +20,16 @@ if (process.env.POSTGRES_URL === undefined || process.env.POSTGRES_URL === "") {
 
 // Mock ResizeObserver
 if (typeof window !== "undefined") {
+  // jsdom 31 applies stylesheet rules to computed styles. Libraries that
+  // inject CSS animations (vaul's drawer slide-out) then report a non-"none"
+  // `animation-name`, and Radix Presence waits for an `animationend` event
+  // that jsdom never fires, so closed overlays stay mounted. Reset animations
+  // so exit transitions complete immediately, as they did before jsdom 31.
+  const noAnimations = document.createElement("style");
+  noAnimations.textContent =
+    "*, *::before, *::after { animation: none !important; transition: none !important; }";
+  document.head.appendChild(noAnimations);
+
   globalThis.ResizeObserver = class ResizeObserver {
     observe() {}
     unobserve() {}

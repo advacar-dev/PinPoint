@@ -2,6 +2,7 @@ import * as React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ownerMachinesHref } from "~/lib/machines/links";
 import { UserMenu } from "./user-menu-client";
 
 const logoutActionMock = vi.hoisted(() => vi.fn());
@@ -35,7 +36,7 @@ describe("UserMenu", () => {
       );
       expect(screen.getByTestId("user-menu-my-machines")).toHaveAttribute(
         "href",
-        "/m?owner=me"
+        ownerMachinesHref("me")
       );
       expect(screen.getByTestId("user-menu-my-collections")).toHaveAttribute(
         "href",

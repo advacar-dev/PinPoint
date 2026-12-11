@@ -331,7 +331,7 @@ describe("modal dismissal standard (CORE-UI-009)", () => {
       content.style.transform = "translate3d(0, 240px, 0)";
       await userEvent.keyboard("{Escape}");
       await screen.findByRole("alertdialog", { name: "Discard changes?" });
-      expect(content.style.transform).toBe("translate3d(0, 0, 0)");
+      expect(content.style.transform).toBe("translate3d(0px, 0px, 0px)");
     });
   });
 });

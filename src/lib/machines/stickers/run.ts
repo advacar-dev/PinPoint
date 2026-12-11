@@ -13,20 +13,29 @@ export interface StickerMachine {
   name: string;
   /** The owner's display name, or null when the machine has none. */
   ownerName: string | null;
+  /** The owner is the Organization account (users-list §1). */
+  ownedByOrganization: boolean;
 }
 
-/** How every owner line starts (§2.7). */
-export const STICKER_OWNER_LINE_PREFIX = "On loan from";
-
-/** Who the owner line credits when a machine has no owner (§2.7). */
-export const STICKER_NO_OWNER_CREDIT = "a member of the APC";
-
 /**
- * The owner line a sticker prints (§2.7): "On loan from Sarah K.", or
- * "On loan from a member of the APC" for a machine with no owner.
+ * The owner line a sticker prints (§2.7), or null when it has none:
+ * - a machine the Organization account owns: "Part of the APC collection";
+ * - any other owner: "On loan from Sarah K.";
+ * - no owner: "On loan from a member of the APC", naming the Organization
+ *   account, and no line at all when there is no Organization account.
  */
-export function stickerOwnerLine(ownerName: string | null): string {
-  return `${STICKER_OWNER_LINE_PREFIX} ${ownerName ?? STICKER_NO_OWNER_CREDIT}`;
+export function stickerOwnerLine(
+  machine: Pick<StickerMachine, "ownerName" | "ownedByOrganization">,
+  organizationName: string | null
+): string | null {
+  if (machine.ownerName !== null) {
+    return machine.ownedByOrganization
+      ? `Part of the ${machine.ownerName} collection`
+      : `On loan from ${machine.ownerName}`;
+  }
+  return organizationName === null
+    ? null
+    : `On loan from a member of the ${organizationName}`;
 }
 
 /** One position on a sheet. */
@@ -49,6 +58,8 @@ export interface StickerRunInput {
   spares: boolean;
   /** Show owner (§4.11): off, no sticker has an owner line. */
   showOwner: boolean;
+  /** The Organization account's display name, or null for none (§2.7). */
+  organizationName: string | null;
   /** From filters' machines whose owner line is unchecked. */
   noOwnerFrom: ReadonlySet<string>;
   /** Added by hand's machines whose owner line is unchecked. */
@@ -88,7 +99,7 @@ export function stickerRunStickers(
     machine,
     ownerLine:
       input.showOwner && !noOwner.has(machine.initials)
-        ? stickerOwnerLine(machine.ownerName)
+        ? stickerOwnerLine(machine, input.organizationName)
         : null,
     spare: false,
   });

@@ -15,6 +15,7 @@ import {
 } from "~/components/list-view/ListRow";
 import { PersonHoverCard } from "~/components/people/PersonHoverCard";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { CopyButton } from "~/components/ui/copy-button";
 import { formatCompactAgeAgo, formatDate, formatMonthYear } from "~/lib/dates";
@@ -61,6 +62,15 @@ function UserAvatar({
         {row.name.charAt(0).toUpperCase()}
       </AvatarFallback>
     </Avatar>
+  );
+}
+
+/** Follows the Organization account's name (users-list §3.2). */
+function OrganizationBadge(): React.JSX.Element {
+  return (
+    <Badge className="border-transparent bg-secondary-container text-on-secondary-container">
+      Organization
+    </Badge>
   );
 }
 
@@ -188,6 +198,7 @@ function userColumns({
           ) : (
             <span className="truncate font-medium">{row.name}</span>
           )}
+          {row.isOrganizationAccount ? <OrganizationBadge /> : null}
           {row.id === viewerId ? <YouTag /> : null}
         </span>
       ),
@@ -294,6 +305,7 @@ function UserPhoneRow({
           ) : (
             <span className="truncate font-semibold">{row.name}</span>
           )}
+          {row.isOrganizationAccount ? <OrganizationBadge /> : null}
           {isViewer ? <YouTag /> : null}
         </span>
       }

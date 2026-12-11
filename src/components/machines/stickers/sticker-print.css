@@ -269,8 +269,13 @@
   white-space: normal;
 }
 
+/* `overflow: hidden` (for the ellipsis) clips at the line box, and the meta's
+   `line-height: 1` puts descenders (g, y, p) below it. The padding extends the
+   clip box to cover them; the negative margin keeps the layout unchanged. */
 .sticker__owner {
   overflow: hidden;
+  padding-bottom: 0.25em;
+  margin-bottom: -0.25em;
   font-size: calc(14 * var(--u));
   letter-spacing: 0.02em;
   text-overflow: ellipsis;
