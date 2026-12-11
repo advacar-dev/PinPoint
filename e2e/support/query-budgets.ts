@@ -8,11 +8,14 @@
  * PP-90to2 query fixes do this).
  *
  * `roundTrips` is a ceiling on the longest chain of queries that each waited
- * for the one before it, the fewest seen across three renders. It is measured
- * from timing, so it depends on where it runs: a fast database lets one query
- * finish before a sibling starts, which then counts as chained. The ceiling is
- * CI's count, where the database is local; a slower database measures the
- * same or fewer. A PR that removes a wait lowers it by hand.
+ * for the one before it. The recorder holds each traced query's result back
+ * until `MIN_QUERY_LATENCY_MS` after it was sent, so two queries sent within
+ * that long of each other count as siblings however fast the machine is, and a
+ * query that waited for another counts as chained. The count therefore does not
+ * move with runner speed. It is a ceiling, not an exact value: a page's real
+ * depth may sit below it (the spec's annotation says by how much), and lowering
+ * the number to the real depth makes the check catch one added wait. A PR that
+ * removes a wait lowers it by hand.
  *
  * Raising either number is a reviewed diff: say in the PR why the page needs
  * the extra query or wait.

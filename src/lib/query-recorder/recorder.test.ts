@@ -89,6 +89,76 @@ describe("installQueryRecorder", () => {
     expect(getQueryTraceSummary(trace)?.sequentialRoundTrips).toBe(2);
   });
 
+  describe("with a minimum latency", () => {
+    const FLOOR_MS = 40;
+    const SIBLING_FLOOR_MS = 500;
+    const pause = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+    it("reads siblings sent a few milliseconds apart as one round trip", async () => {
+      const trace = uniqueTrace();
+      const { client } = fakeClient(new Map());
+      // The floor is far longer than the pause, so a busy test runner that
+      // delays the pause's timer by tens of milliseconds still sends the
+      // second query before the first settles.
+      installQueryRecorder(client, () => trace, SIBLING_FLOOR_MS);
+
+      // The fake database answers at once; without a floor the first sibling
+      // would settle before the second is sent and the pair would read as
+      // chained.
+      const first = client.unsafe("select first");
+      const firstDone = Promise.resolve(first).then(() => undefined);
+      await pause(5);
+      await Promise.all([firstDone, client.unsafe("select second")]);
+
+      const summary = getQueryTraceSummary(trace);
+      expect(summary).toMatchObject({
+        queryCount: 2,
+        maxInFlight: 2,
+        sequentialRoundTrips: 1,
+      });
+    });
+
+    it("still counts a query that waited for another as a later round trip", async () => {
+      const trace = uniqueTrace();
+      const { client } = fakeClient(new Map());
+      installQueryRecorder(client, () => trace, FLOOR_MS);
+
+      await client.unsafe("select first");
+      await client.unsafe("select second");
+      await client.unsafe("select third");
+
+      expect(getQueryTraceSummary(trace)?.sequentialRoundTrips).toBe(3);
+    });
+
+    it("holds a traced result until the floor and passes a failure through", async () => {
+      const trace = uniqueTrace();
+      const failure = new Error("boom");
+      const { client } = fakeClient(new Map([["select bad", failure]]));
+      installQueryRecorder(client, () => trace, FLOOR_MS);
+
+      const startedAt = performance.now();
+      await expect(client.unsafe("select bad")).rejects.toBe(failure);
+
+      expect(performance.now() - startedAt).toBeGreaterThanOrEqual(
+        FLOOR_MS - 5
+      );
+      expect(getQueryTraceSummary(trace)?.queries[0]).toMatchObject({
+        failed: true,
+      });
+    });
+
+    it("does not slow a query sent outside a traced request", async () => {
+      const { client } = fakeClient(new Map());
+      installQueryRecorder(client, () => null, FLOOR_MS);
+
+      const startedAt = performance.now();
+      await client.unsafe("select untraced");
+
+      expect(performance.now() - startedAt).toBeLessThan(FLOOR_MS);
+    });
+  });
+
   it("passes a failed query's error through and marks it failed", async () => {
     const trace = uniqueTrace();
     const failure = new Error("boom");

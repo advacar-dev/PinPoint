@@ -32,6 +32,18 @@ export const QUERY_RECORDER_FLAG = "PINPOINT_QUERY_RECORDER";
  * requests are stored, so a test reads its summary long before eviction.
  */
 export const MAX_TRACES = 500;
+/**
+ * The least time a traced query takes to settle. The recorder holds a result
+ * back until this long after its query was sent, so the summary measures
+ * dependency depth rather than machine speed: two queries sent within this
+ * long of each other overlap however fast the database answers, and a query
+ * that waited for another still starts after it settles. Without the floor, a
+ * local database answers in about a millisecond and a busy runner's code takes
+ * longer than that between sending two sibling queries, so siblings read as
+ * chained and the round trips vary from run to run. Production's database is
+ * a network hop away, so a floor is closer to it than a local one is.
+ */
+export const MIN_QUERY_LATENCY_MS = 100;
 /** How much of each query's SQL a summary keeps. */
 const SQL_PREVIEW_LENGTH = 300;
 
@@ -108,6 +120,14 @@ function rowCount(result: unknown): number | null {
   return Array.isArray(result) ? result.length : null;
 }
 
+/** Wait until `floorMs` after `startedAt`; no wait when it has passed. */
+function holdUntilFloor(startedAt: number, floorMs: number): Promise<void> {
+  const remaining = startedAt + floorMs - performance.now();
+  return remaining > 0
+    ? new Promise<void>((resolve) => setTimeout(resolve, remaining))
+    : Promise.resolve();
+}
+
 /**
  * Record the query when it is sent. postgres.js sends a query when its
  * pending result is first awaited, so the result's own `then` marks the start;
@@ -116,7 +136,8 @@ function rowCount(result: unknown): number | null {
 function recordWhenSent(
   pending: object,
   sql: string,
-  traceId: string | null
+  traceId: string | null,
+  minLatencyMs: number
 ): void {
   const originalThen: unknown = Reflect.get(pending, "then");
   if (typeof originalThen !== "function") return;
@@ -137,22 +158,30 @@ function recordWhenSent(
         failed: false,
       };
       if (traceId) fileUnderTrace(traceId, record);
+      // Untraced queries are not recorded and not slowed.
+      const floorMs = traceId ? minLatencyMs : 0;
+      const settleAfterFloor = (settle: () => unknown): unknown =>
+        floorMs > 0
+          ? holdUntilFloor(record.startedAt, floorMs).then(settle)
+          : settle();
       return Reflect.apply(originalThen, pending, [
-        (result: unknown): unknown => {
-          record.endedAt = performance.now();
-          record.rows = rowCount(result);
-          return typeof onFulfilled === "function"
-            ? Reflect.apply(onFulfilled, undefined, [result])
-            : result;
-        },
-        (error: unknown): unknown => {
-          record.endedAt = performance.now();
-          record.failed = true;
-          if (typeof onRejected === "function") {
-            return Reflect.apply(onRejected, undefined, [error]);
-          }
-          throw error;
-        },
+        (result: unknown): unknown =>
+          settleAfterFloor(() => {
+            record.endedAt = performance.now();
+            record.rows = rowCount(result);
+            return typeof onFulfilled === "function"
+              ? Reflect.apply(onFulfilled, undefined, [result])
+              : result;
+          }),
+        (error: unknown): unknown =>
+          settleAfterFloor(() => {
+            record.endedAt = performance.now();
+            record.failed = true;
+            if (typeof onRejected === "function") {
+              return Reflect.apply(onRejected, undefined, [error]);
+            }
+            throw error;
+          }),
       ]);
     },
   });
@@ -165,7 +194,8 @@ function recordWhenSent(
 function wrapTransactionStarter(
   client: object,
   method: "begin" | "savepoint",
-  lookupTraceId: TraceIdLookup
+  lookupTraceId: TraceIdLookup,
+  minLatencyMs: number
 ): void {
   const original: unknown = Reflect.get(client, method);
   if (typeof original !== "function") return;
@@ -178,7 +208,11 @@ function wrapTransactionStarter(
       if (typeof callback === "function") {
         args[callbackIndex] = (transactionClient: unknown): unknown => {
           if (typeof transactionClient === "function") {
-            installQueryRecorder(transactionClient, lookupTraceId);
+            installQueryRecorder(
+              transactionClient,
+              lookupTraceId,
+              minLatencyMs
+            );
           }
           const result: unknown = Reflect.apply(callback, undefined, [
             transactionClient,
@@ -195,10 +229,14 @@ function wrapTransactionStarter(
  * Wrap a postgres.js client (and the transaction clients it hands out) so
  * every query it sends through `unsafe`, the method Drizzle uses for all
  * queries, is recorded. Idempotent: a client is wrapped once.
+ *
+ * A traced query's result is held back until `minLatencyMs` after it was sent
+ * (see `MIN_QUERY_LATENCY_MS`); the default of 0 holds nothing back.
  */
 export function installQueryRecorder(
   client: object,
-  lookupTraceId: TraceIdLookup
+  lookupTraceId: TraceIdLookup,
+  minLatencyMs = 0
 ): void {
   if (Reflect.get(client, WRAPPED) === true) return;
   const originalUnsafe: unknown = Reflect.get(client, "unsafe");
@@ -211,11 +249,11 @@ export function installQueryRecorder(
       const pending: unknown = Reflect.apply(originalUnsafe, client, args);
       if (typeof pending === "object" && pending !== null) {
         const sql = typeof args[0] === "string" ? args[0] : "";
-        recordWhenSent(pending, sql, safeTraceId(lookupTraceId));
+        recordWhenSent(pending, sql, safeTraceId(lookupTraceId), minLatencyMs);
       }
       return pending;
     },
   });
-  wrapTransactionStarter(client, "begin", lookupTraceId);
-  wrapTransactionStarter(client, "savepoint", lookupTraceId);
+  wrapTransactionStarter(client, "begin", lookupTraceId, minLatencyMs);
+  wrapTransactionStarter(client, "savepoint", lookupTraceId, minLatencyMs);
 }
