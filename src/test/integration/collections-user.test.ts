@@ -94,6 +94,52 @@ describe("getCollection", () => {
     expect(result?.machines).toEqual([]);
   });
 
+  it("reads the collection, owner, and machines in one query, Removed members included", async () => {
+    const { owner, collection, db } = await seed();
+    const removed = createTestMachine({
+      initials: "RM",
+      name: "Mothballed",
+      presenceStatus: "removed",
+    });
+    await db.insert(machines).values(removed);
+    await db
+      .insert(collectionMachines)
+      .values({ collectionId: collection.id, machineId: removed.id });
+
+    const { result, sql: executedQueries } = await captureDbSql(() =>
+      getCollection(asDbOrTx(db), collection.id)
+    );
+    expect(executedQueries).toHaveLength(1);
+    expect(result?.owner).toEqual({ id: owner.id, name: "Cara Curator" });
+    // Name order, with the Removed member kept (it is still the collection's).
+    expect(result?.machines.map((m) => [m.initials, m.presenceStatus])).toEqual(
+      [
+        ["AA", "on_the_floor"],
+        ["RM", "removed"],
+        ["ZZ", "on_the_floor"],
+      ]
+    );
+  });
+
+  it("reads an empty collection and its owner in one query", async () => {
+    const db = await getTestDb();
+    const owner = createTestUser({ firstName: "Eve", lastName: "Empty" });
+    await db.insert(userProfiles).values(owner);
+    const [collection] = await db
+      .insert(collections)
+      .values({ name: "Empty", ownerId: owner.id })
+      .returning();
+    const { result, sql: executedQueries } = await captureDbSql(() =>
+      getCollection(asDbOrTx(db), collection.id)
+    );
+    expect(executedQueries).toHaveLength(1);
+    expect(result).toMatchObject({
+      id: collection.id,
+      owner: { id: owner.id, name: "Eve Empty" },
+      machines: [],
+    });
+  });
+
   it("returns null for unknown or malformed ids", async () => {
     const db = await getTestDb();
     expect(await getCollection(asDbOrTx(db), randomUUID())).toBeNull();
@@ -165,6 +211,34 @@ describe("getCollectionByViewToken", () => {
     expect(result?.name).toBe("Shared");
     expect("viewToken" in (result ?? {})).toBe(false);
     expect(result?.machines.map((m) => m.initials)).toEqual(["ZZ"]);
+  });
+
+  it("reads the collection, owner, and machines in one query", async () => {
+    const db = await getTestDb();
+    const owner = createTestUser({ firstName: "Cara", lastName: "Curator" });
+    await db.insert(userProfiles).values(owner);
+    const machineRows = [
+      createTestMachine({ initials: "ZZ", name: "Zeta" }),
+      createTestMachine({ initials: "AA", name: "Alpha" }),
+    ];
+    await db.insert(machines).values(machineRows);
+    const [collection] = await db
+      .insert(collections)
+      .values({ name: "Shared", ownerId: owner.id, viewToken: "tok_oneq" })
+      .returning();
+    await db.insert(collectionMachines).values(
+      machineRows.map((machine) => ({
+        collectionId: collection.id,
+        machineId: machine.id,
+      }))
+    );
+
+    const { result, sql: executedQueries } = await captureDbSql(() =>
+      getCollectionByViewToken(asDbOrTx(db), "tok_oneq")
+    );
+    expect(executedQueries).toHaveLength(1);
+    expect(result?.owner).toEqual({ id: owner.id, name: "Cara Curator" });
+    expect(result?.machines.map((m) => m.initials)).toEqual(["AA", "ZZ"]);
   });
 
   it("returns null for an unknown token", async () => {
