@@ -1,7 +1,7 @@
 import { and, count, eq, exists, inArray, sql, type SQL } from "drizzle-orm";
 import { db } from "~/server/db";
 import { issues, machines } from "~/server/db/schema";
-import { getUnifiedUsers } from "~/lib/users/queries";
+import { getPersonOptions } from "~/lib/users/queries";
 import {
   buildOrderBy,
   buildWhereConditions,
@@ -173,16 +173,15 @@ export async function loadIssueListPage(
   const pageSize = filters.pageSize ?? DEFAULT_PAGE_SIZE;
   const requestedPage = filters.page ?? 1;
 
-  const [allUsers, requestedRows, totalCountResult, summary] =
-    await Promise.all([
-      getUnifiedUsers(),
-      loadIssueRows(where, orderBy, requestedPage, pageSize),
-      db
-        .select({ value: count() })
-        .from(issues)
-        .where(and(...where)),
-      loadIssueListSummary(options.scopeMachineInitials),
-    ]);
+  const [people, requestedRows, totalCountResult, summary] = await Promise.all([
+    getPersonOptions(),
+    loadIssueRows(where, orderBy, requestedPage, pageSize),
+    db
+      .select({ value: count() })
+      .from(issues)
+      .where(and(...where)),
+    loadIssueListSummary(options.scopeMachineInitials),
+  ]);
 
   const totalCount = totalCountResult[0]?.value ?? 0;
   const lastPage = Math.max(1, Math.ceil(totalCount / pageSize));
@@ -195,7 +194,7 @@ export async function loadIssueListPage(
   return {
     issuesList,
     totalCount,
-    people: allUsers.map((user) => ({ id: user.id, name: user.name })),
+    people,
     page,
     pageSize,
     summary,
