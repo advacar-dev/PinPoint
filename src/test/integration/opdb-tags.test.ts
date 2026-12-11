@@ -221,3 +221,128 @@ describe("OPDB tags", () => {
     expect(result.rows.map((row) => row.initials).sort()).toEqual(["FH", "GZ"]);
   });
 });
+
+/**
+ * The tag catalog reads machines, their catalog title and the OPDB record in
+ * one query (PP-90to2.3). The OPDB record is the title's own row when the copy
+ * holds it, else the machine-level row an alias belongs to.
+ */
+describe("tag catalog OPDB lookup", () => {
+  setupTestDb();
+
+  beforeEach(async () => {
+    const db = await getTestDb();
+    await db.insert(opdbMachines).values([
+      {
+        opdbId: "GaaaA-Mbase",
+        name: "Base",
+        type: "em",
+        display: "reels",
+        playerCount: 1,
+      },
+      // An alias the copy does hold: its own values win over the machine's.
+      {
+        opdbId: "GaaaA-Mbase-Aedit",
+        name: "Base (Edition)",
+        type: "ss",
+        display: "dmd",
+        playerCount: 3,
+      },
+      {
+        opdbId: "GbbbB-Mplain",
+        name: "Plain",
+        type: "ss",
+        display: "lcd",
+        playerCount: 2,
+      },
+    ]);
+    await db.insert(pinballmapCatalog).values([
+      { pinballmapMachineId: 1, name: "Base", opdbId: "GaaaA-Mbase" },
+      {
+        pinballmapMachineId: 2,
+        name: "Base (Edition)",
+        opdbId: "GaaaA-Mbase-Aedit",
+      },
+      // An alias the copy lacks: falls back to the machine-level record.
+      {
+        pinballmapMachineId: 3,
+        name: "Base (Other)",
+        opdbId: "GaaaA-Mbase-Amissing",
+      },
+      { pinballmapMachineId: 4, name: "Plain", opdbId: "GbbbB-Mplain" },
+      // An OPDB id the copy holds no record for, alias or machine-level.
+      {
+        pinballmapMachineId: 5,
+        name: "Unknown",
+        opdbId: "GzzzZ-Mnone-Aalias",
+      },
+    ]);
+    await db.insert(machines).values([
+      createTestMachine({
+        initials: "BS",
+        name: "Base",
+        pinballmapMachineId: 1,
+      }),
+      createTestMachine({
+        initials: "ED",
+        name: "Edition",
+        pinballmapMachineId: 2,
+      }),
+      createTestMachine({
+        initials: "OT",
+        name: "Other",
+        pinballmapMachineId: 3,
+      }),
+      createTestMachine({
+        initials: "PL",
+        name: "Plain",
+        pinballmapMachineId: 4,
+        presenceStatus: "removed",
+      }),
+      createTestMachine({
+        initials: "UK",
+        name: "Unknown",
+        pinballmapMachineId: 5,
+      }),
+    ]);
+  });
+
+  it("tags each machine from its own record, else its machine-level one", async () => {
+    const groups = await listTags(asDbOrTx(await getTestDb()));
+    const initialsByTag = (type: string): Record<string, string[]> =>
+      Object.fromEntries(
+        (
+          groups.find(
+            (group) => group.kind === "automatic" && group.type.id === type
+          )?.tags ?? []
+        ).map((tag) => [
+          tag.slug,
+          tag.machines.map((machine) => machine.initials),
+        ])
+      );
+
+    expect(initialsByTag("type")).toEqual({
+      electromechanical: ["BS", "OT"],
+      "solid-state": ["ED", "PL"],
+    });
+    expect(initialsByTag("display")).toEqual({
+      reels: ["BS", "OT"],
+      dmd: ["ED"],
+      lcd: ["PL"],
+    });
+    expect(initialsByTag("player-count")).toEqual({
+      "1-player": ["BS", "OT"],
+      "3-players": ["ED"],
+      "2-players": ["PL"],
+    });
+  });
+
+  it("loads the catalog's automatic tags in one query", async () => {
+    const db = asDbOrTx(await getTestDb());
+    const { queries } = await countDbQueries(() => listTags(db));
+
+    // One automatic-tag read plus the hand tag types, tags and applications.
+    // The two groups load together, so they share one round trip.
+    expect(queries).toBe(4);
+  });
+});

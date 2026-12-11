@@ -7,6 +7,8 @@ import { db, type DbTransaction } from "~/server/db";
 import {
   machines,
   machineTags,
+  opdbMachines,
+  pinballmapCatalog,
   tags,
   tagSlugAliases,
   tagTypes,
@@ -98,61 +100,93 @@ function groupByLabel(
 async function loadAutomaticTags(
   tx: DbTransaction
 ): Promise<AutomaticTagsByType> {
-  const rows = await tx.query.machines.findMany({
-    columns: {
-      id: true,
-      initials: true,
-      name: true,
-      presenceStatus: true,
-      manufacturer: true,
-      pinballmapMachineId: true,
-      pinballmapExcluded: true,
-      type: true,
-      display: true,
-      playerCount: true,
-    },
-    with: {
-      pinballmapTitle: { columns: { manufacturer: true, opdbId: true } },
-    },
-    orderBy: [asc(machines.name)],
-  });
-
-  const opdbIdOf = (row: (typeof rows)[number]): string | null =>
-    row.pinballmapMachineId === null
-      ? null
-      : (row.pinballmapTitle?.opdbId ?? null);
-  const records = await getOpdbRecords(
-    tx,
-    rows.flatMap((row) => {
-      const id = opdbIdOf(row);
-      return id === null ? [] : [id];
+  // One query: each machine with its catalog title and that title's OPDB
+  // record. The record is the title's own row when the copy holds it, else the
+  // machine-level row an alias belongs to, as `getOpdbRecords` resolves it
+  // through `machineLevelOpdbId`, so the tags need no second read.
+  const ownRecord = alias(opdbMachines, "own_opdb_record");
+  const levelRecord = alias(opdbMachines, "level_opdb_record");
+  const titleOpdbId = pinballmapCatalog.opdbId;
+  const aliasAt = sql`position('-A' in ${titleOpdbId})`;
+  const machineLevelId = sql<
+    string | null
+  >`case when ${aliasAt} > 0 then left(${titleOpdbId}, ${aliasAt} - 1) else ${titleOpdbId} end`;
+  const rows = await tx
+    .select({
+      id: machines.id,
+      initials: machines.initials,
+      name: machines.name,
+      presenceStatus: machines.presenceStatus,
+      manufacturer: machines.manufacturer,
+      pinballmapMachineId: machines.pinballmapMachineId,
+      pinballmapExcluded: machines.pinballmapExcluded,
+      type: machines.type,
+      display: machines.display,
+      playerCount: machines.playerCount,
+      titleId: pinballmapCatalog.pinballmapMachineId,
+      titleManufacturer: pinballmapCatalog.manufacturer,
+      ownId: ownRecord.opdbId,
+      ownType: ownRecord.type,
+      ownDisplay: ownRecord.display,
+      ownPlayerCount: ownRecord.playerCount,
+      levelId: levelRecord.opdbId,
+      levelType: levelRecord.type,
+      levelDisplay: levelRecord.display,
+      levelPlayerCount: levelRecord.playerCount,
     })
-  );
+    .from(machines)
+    .leftJoin(
+      pinballmapCatalog,
+      eq(pinballmapCatalog.pinballmapMachineId, machines.pinballmapMachineId)
+    )
+    .leftJoin(ownRecord, eq(ownRecord.opdbId, titleOpdbId))
+    .leftJoin(levelRecord, eq(levelRecord.opdbId, machineLevelId))
+    .orderBy(asc(machines.name));
 
-  const members: Member[] = rows.map((row) => {
-    const opdbId = opdbIdOf(row);
-    return {
-      machine: {
-        id: row.id,
-        initials: row.initials,
-        name: row.name,
-        presenceStatus: row.presenceStatus,
-      },
-      manufacturer: getCurrentManufacturer(row),
-      // The CHECK `machines_manual_model_requires_excluded` keeps the
-      // hand-entered columns null on any other machine, so the two sources
-      // never both apply.
-      model: row.pinballmapExcluded
-        ? {
-            type: row.type,
-            display: row.display,
-            playerCount: row.playerCount,
-          }
-        : opdbId === null
-          ? null
-          : (records.get(opdbId) ?? null),
-    };
-  });
+  /** The OPDB record's model facts, or null when the copy holds neither row. */
+  const opdbModelOf = (row: (typeof rows)[number]): ModelFacts | null => {
+    if (row.ownId !== null) {
+      return {
+        type: row.ownType,
+        display: row.ownDisplay,
+        playerCount: row.ownPlayerCount,
+      };
+    }
+    if (row.levelId !== null) {
+      return {
+        type: row.levelType,
+        display: row.levelDisplay,
+        playerCount: row.levelPlayerCount,
+      };
+    }
+    return null;
+  };
+
+  const members: Member[] = rows.map((row) => ({
+    machine: {
+      id: row.id,
+      initials: row.initials,
+      name: row.name,
+      presenceStatus: row.presenceStatus,
+    },
+    manufacturer: getCurrentManufacturer({
+      pinballmapMachineId: row.pinballmapMachineId,
+      pinballmapExcluded: row.pinballmapExcluded,
+      manufacturer: row.manufacturer,
+      pinballmapTitle:
+        row.titleId === null ? null : { manufacturer: row.titleManufacturer },
+    }),
+    // The CHECK `machines_manual_model_requires_excluded` keeps the
+    // hand-entered columns null on any other machine, so the two sources
+    // never both apply.
+    model: row.pinballmapExcluded
+      ? {
+          type: row.type,
+          display: row.display,
+          playerCount: row.playerCount,
+        }
+      : opdbModelOf(row),
+  }));
 
   return {
     manufacturer: groupManufacturerTags(members).map((group): AutomaticTag => {
