@@ -385,7 +385,17 @@ function isNullableString(value: unknown): value is string | null {
 }
 
 /** Narrow the JSON the people subquery returns; a malformed entry is dropped. */
-function parseEventPeople(value: unknown): EventPersonRow[] {
+function parseEventPeople(raw: unknown): EventPersonRow[] {
+  // A driver configured to pass json through unparsed hands the aggregate back
+  // as text, so accept both shapes.
+  let value: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
   if (!Array.isArray(value)) return [];
   const people: EventPersonRow[] = [];
   for (const entry of value) {

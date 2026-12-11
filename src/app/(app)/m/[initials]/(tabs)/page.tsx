@@ -157,6 +157,12 @@ export default async function MachineInfoTab({
   // one after another.
   const pbmStatePromise = getPinballMapState();
 
+  // The Recent activity section renders after this page returns, so its read
+  // starts here with the rest. The section awaits the same request-deduped
+  // promise, so a failure still surfaces inside that section alone; the empty
+  // catch only keeps it from rejecting unhandled before the section reads it.
+  getRecentMachineActivity(machine.id).catch(() => undefined);
+
   // The same-title group is diagnose-only, because coverage feeds nothing but
   // the Config-issue warning. It has to be read for THAT, though: coverage is
   // what separates Covered (quiet) from Lingering (out of sync), so deriving
@@ -200,10 +206,6 @@ export default async function MachineInfoTab({
     canTag ? listTags() : Promise.resolve(null),
     getMachineCredits(machine),
     getMachinePinTips(machine.pinballmapTitle?.opdbId ?? null),
-    // The Recent activity section below renders after this page returns, so
-    // its read starts here with the rest. The section reads the same
-    // request-deduped result.
-    getRecentMachineActivity(machine.id),
   ]);
   const configured = pbmState?.locationId != null;
   const snapshot = configured ? (pbmState.snapshotJson ?? null) : null;
