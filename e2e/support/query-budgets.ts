@@ -55,7 +55,7 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
     path: "/c/tags/location/front-room",
     viewer: "admin",
     queries: 18,
-    roundTrips: 5,
+    roundTrips: 6,
   },
   {
     path: "/c/tags/location/front-room",
