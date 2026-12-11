@@ -782,3 +782,14 @@ export async function deletePinballMapLink(userId: string): Promise<void> {
     await sql.end();
   }
 }
+
+/** The id of a collection by name (seed collections get random ids). */
+export async function getCollectionIdByName(name: string): Promise<string> {
+  const { data, error } = await supabaseAdmin
+    .from("collections")
+    .select("id")
+    .eq("name", name)
+    .single();
+  if (error) throw error;
+  return data.id;
+}
