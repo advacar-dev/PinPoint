@@ -5,7 +5,7 @@ import { getViewer } from "~/lib/auth/viewer";
 import { issueFiltersFromState } from "~/lib/issues/filters";
 import { buildWhereConditions } from "~/lib/issues/filters-queries";
 import { formatIssueId } from "~/lib/issues/utils";
-import { loadIssueViewWithMachineGroup } from "~/lib/issues/view/queries";
+import { loadIssueViewOptions } from "~/lib/issues/view/queries";
 import { toListSearchParams } from "~/lib/list-view/url-state";
 import { listTags } from "~/lib/tags/tags";
 import { loadMentionNames } from "~/lib/tiptap/mention-names";
@@ -123,16 +123,46 @@ export async function loadIssuePrint({
   // The print filters run through the list's own pipeline, so a Machine tag
   // that does not exist or a Collection the person cannot open is dropped
   // as the list drops it (collections-and-tags 12.4, 12.5).
-  const [{ result: view, machineGroup }, profile, tags] = await Promise.all([
-    loadIssueViewWithMachineGroup({ searchParams: query.filterParams, scope }),
-    viewerId === null
-      ? Promise.resolve(undefined)
-      : db.query.userProfiles.findFirst({
-          where: eq(userProfiles.id, viewerId),
-          columns: { id: true, printIssueDefaults: true },
-        }),
-    loadTagTypes(),
-  ]);
+  // Print reads every matching issue itself, so it asks for the options only,
+  // not a page of rows, a count, or the Summary Widget. Its issue query runs
+  // beside the option reads, as soon as the filters are validated.
+  const [{ state, options, alongside: rows }, profile, tags] =
+    await Promise.all([
+      loadIssueViewOptions(
+        { searchParams: query.filterParams, scope },
+        ({ state: validated, viewerId: id, isAdmin, machineGroup }) => {
+          const {
+            sort: _sort,
+            dir: _dir,
+            page: _page,
+            pageSize: _pageSize,
+            ...where
+          } = issueFiltersFromState(validated, id, machineGroup);
+          return db.query.issues.findMany({
+            where: and(...buildWhereConditions(where, db, { isAdmin, scope })),
+            with: {
+              machine: {
+                columns: { name: true, presenceStatus: true },
+                with: {
+                  owner: { columns: { name: true } },
+                  invitedOwner: { columns: { name: true } },
+                },
+              },
+              reportedByUser: { columns: { name: true } },
+              invitedReporter: { columns: { name: true } },
+              assignedToUser: { columns: { name: true } },
+            },
+          });
+        }
+      ),
+      viewerId === null
+        ? Promise.resolve(undefined)
+        : db.query.userProfiles.findFirst({
+            where: eq(userProfiles.id, viewerId),
+            columns: { id: true, printIssueDefaults: true },
+          }),
+      loadTagTypes(),
+    ]);
   if (viewerId !== null) {
     assertRowOwnership("issues.loadIssuePrint.printDefaults", profile, {
       id: viewerId,
@@ -144,30 +174,7 @@ export async function loadIssuePrint({
       : parsePrintSettings(profile.printIssueDefaults);
   const settings = query.settings ?? saved ?? PRINT_DEFAULTS;
 
-  const filters = view.state;
-  const {
-    sort: _sort,
-    dir: _dir,
-    page: _page,
-    pageSize: _pageSize,
-    ...where
-  } = issueFiltersFromState(filters, viewerId, machineGroup);
-  const isAdmin = viewer.role === "admin"; // permissions-audit-allow: SQL visibility flag for search, not a request gate
-  const rows = await db.query.issues.findMany({
-    where: and(...buildWhereConditions(where, db, { isAdmin, scope })),
-    with: {
-      machine: {
-        columns: { name: true, presenceStatus: true },
-        with: {
-          owner: { columns: { name: true } },
-          invitedOwner: { columns: { name: true } },
-        },
-      },
-      reportedByUser: { columns: { name: true } },
-      invitedReporter: { columns: { name: true } },
-      assignedToUser: { columns: { name: true } },
-    },
-  });
+  const filters = state;
 
   const mentionNames = await loadMentionNames(
     rows.map((row) => row.description)
@@ -207,11 +214,11 @@ export async function loadIssuePrint({
     filtersQuery: query.filtersQuery,
     filters,
     options: {
-      machineOptions: view.machineOptions,
-      people: view.people,
-      myMachines: view.myMachines,
-      tagOptions: view.tagOptions,
-      collectionOptions: view.collectionOptions,
+      machineOptions: options.machineOptions,
+      people: options.people,
+      myMachines: options.myMachines,
+      tagOptions: options.tagOptions,
+      collectionOptions: options.collectionOptions,
     },
     issues,
     tagTypes: tags.types,

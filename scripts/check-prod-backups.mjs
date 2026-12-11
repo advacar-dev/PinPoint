@@ -24,7 +24,7 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
-/** PinPoint-Prod. Same hardcoded ref as scripts/backup-production.sh. */
+/** PinPoint-Prod project ref. */
 const PROD_REF = "udhesuizjsgxfeotqybn";
 
 /** Documented retention (AGENTS.md §7): 7 daily backups. */
