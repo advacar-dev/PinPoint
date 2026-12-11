@@ -80,7 +80,7 @@ describe("installQueryRecorder", () => {
   it("counts sequential queries as separate round trips", async () => {
     const trace = uniqueTrace();
     const { client } = fakeClient(new Map());
-    installQueryRecorder(client, () => Promise.resolve(trace));
+    installQueryRecorder(client, () => trace);
 
     await client.unsafe("select a");
     await client.unsafe("select b");

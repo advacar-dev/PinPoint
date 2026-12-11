@@ -1,6 +1,6 @@
 import "server-only";
 
-import { headers } from "next/headers";
+import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
 import {
   QUERY_TRACE_HEADER,
   installQueryRecorder,
@@ -17,14 +17,17 @@ import { db } from "~/server/db";
  * its queries are not guaranteed to be recorded.
  *
  * A query files under the `x-pinpoint-query-trace` header of the request that
- * sent it. Outside a request (cron, scripts) `headers()` refuses, and the
- * query is not recorded.
+ * sent it. The header is read from Next's request store rather than through
+ * `headers()`: inside a cache scope or a static render `headers()` marks the
+ * route dynamic or fails it, so the recorder would change what it measures.
+ * Outside a request (cache scopes, static renders, cron, scripts) the query is
+ * not recorded.
  */
-function currentTraceId(): PromiseLike<string | null> {
-  return headers().then(
-    (requestHeaders) => requestHeaders.get(QUERY_TRACE_HEADER),
-    () => null
-  );
+function currentTraceId(): string | null {
+  const store = workUnitAsyncStorage.getStore();
+  return store?.type === "request"
+    ? store.headers.get(QUERY_TRACE_HEADER)
+    : null;
 }
 
 if (isQueryRecorderEnabled()) {

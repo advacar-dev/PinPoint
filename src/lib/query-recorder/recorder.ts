@@ -7,12 +7,19 @@
  * request header and read the request's summary back from
  * `/api/test/query-recorder` once the page has loaded.
  *
+ * Only awaited queries are recorded: the recorder patches the pending result's
+ * `then`, and Drizzle awaits every query it sends. A query started some other
+ * way (`execute()`, `stream()`, `cursor()`) is not counted.
+ *
  * It never runs in production: `isQueryRecorderEnabled` requires an explicit
  * flag and refuses the production deployment and Vercel previews.
  */
 import { isProductionRuntime, isVercelPreview } from "~/lib/runtime-env";
-import { summarizeQueries, type RecordedQuery } from "./summary";
-import type { QueryTraceSummary } from "./summary";
+import {
+  summarizeQueries,
+  type QueryTraceSummary,
+  type RecordedQuery,
+} from "./summary";
 
 /** The request header that names the trace a request's queries file under. */
 export const QUERY_TRACE_HEADER = "x-pinpoint-query-trace";
@@ -20,8 +27,11 @@ export const QUERY_TRACE_HEADER = "x-pinpoint-query-trace";
 /** The environment flag that turns the recorder on (`1` only). */
 export const QUERY_RECORDER_FLAG = "PINPOINT_QUERY_RECORDER";
 
-/** How many traces the store keeps before dropping the oldest. */
-const MAX_TRACES = 500;
+/**
+ * How many traces the store keeps before dropping the oldest. Only traced
+ * requests are stored, so a test reads its summary long before eviction.
+ */
+export const MAX_TRACES = 500;
 /** How much of each query's SQL a summary keeps. */
 const SQL_PREVIEW_LENGTH = 300;
 
@@ -78,12 +88,13 @@ export function getQueryTraceSummary(
 
 /**
  * The trace id of the request a query is sent in, or null outside a traced
- * request. A promise is fine: the record is filed once it resolves.
+ * request. Synchronous, so a query is filed under its trace the moment it is
+ * sent and a summary read after the page loads sees every query.
  */
-export type TraceIdLookup = () => string | null | PromiseLike<string | null>;
+export type TraceIdLookup = () => string | null;
 
-/** The lookup's answer, or null when it refuses (outside a request). */
-function safeTraceId(lookup: TraceIdLookup): ReturnType<TraceIdLookup> {
+/** The lookup's answer, or null when it refuses. */
+function safeTraceId(lookup: TraceIdLookup): string | null {
   try {
     return lookup();
   } catch {
@@ -105,7 +116,7 @@ function rowCount(result: unknown): number | null {
 function recordWhenSent(
   pending: object,
   sql: string,
-  traceId: ReturnType<TraceIdLookup>
+  traceId: string | null
 ): void {
   const originalThen: unknown = Reflect.get(pending, "then");
   if (typeof originalThen !== "function") return;
@@ -125,12 +136,7 @@ function recordWhenSent(
         rows: null,
         failed: false,
       };
-      void Promise.resolve(traceId).then(
-        (id) => {
-          if (id) fileUnderTrace(id, record);
-        },
-        () => undefined
-      );
+      if (traceId) fileUnderTrace(traceId, record);
       return Reflect.apply(originalThen, pending, [
         (result: unknown): unknown => {
           record.endedAt = performance.now();
