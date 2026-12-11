@@ -7,11 +7,12 @@ import type { UnifiedUser, UserStatus } from "~/lib/types";
 
 import { compareUnifiedUsers } from "./comparators";
 
-export async function getUnifiedUsers(
-  options: { includeEmails?: boolean } = {}
-): Promise<UnifiedUser[]> {
-  const { includeEmails = false } = options;
-
+/**
+ * All active and invited people for non-admin pickers (owner select, issue
+ * filters). Emails are never selected (CORE-SEC-007); the admin Users page
+ * uses `loadUserRows()` in `~/lib/users/view/queries`.
+ */
+export async function getUnifiedUsers(): Promise<UnifiedUser[]> {
   // Subquery to count machines for activated users (Removed ones left out)
   const activatedMachineCount = db
     .select({
@@ -37,70 +38,44 @@ export async function getUnifiedUsers(
     .as("invited_machine_count");
 
   // The two reads do not depend on each other, so they share one round trip.
-  const [activatedUsersRaw, invitedUsersRaw] = await Promise.all([
-    // Activated users with machine count
-    db
-      .select({
-        id: userProfiles.id,
-        name: userProfiles.name,
-        lastName: userProfiles.lastName,
-        email: userProfiles.email,
-        role: userProfiles.role,
-        avatarUrl: userProfiles.avatarUrl,
-        status: sql<UserStatus>`'active'`,
-        inviteSentAt: sql<Date | null>`null`,
-        machineCount: sql<number>`COALESCE(${activatedMachineCount.count}::int, 0)`,
-      })
-      .from(userProfiles)
-      .leftJoin(
-        activatedMachineCount,
-        eq(userProfiles.id, activatedMachineCount.ownerId)
-      ),
-
-    // Invited users with machine count
-    db
-      .select({
-        id: invitedUsers.id,
-        name: invitedUsers.name,
-        lastName: invitedUsers.lastName,
-        email: invitedUsers.email,
-        role: invitedUsers.role,
-        avatarUrl: sql<string | null>`null`,
-        status: sql<UserStatus>`'invited'`,
-        inviteSentAt: invitedUsers.inviteSentAt,
-        machineCount: sql<number>`COALESCE(${invitedMachineCount.count}::int, 0)`,
-      })
-      .from(invitedUsers)
-      .leftJoin(
-        invitedMachineCount,
-        eq(invitedUsers.id, invitedMachineCount.invitedOwnerId)
-      ),
-  ]);
-
-  // Transform to UnifiedUser[], optionally excluding emails
-  const activatedUsers: UnifiedUser[] = activatedUsersRaw.map((u) => ({
-    id: u.id,
-    name: u.name,
-    lastName: u.lastName,
-    role: u.role,
-    avatarUrl: u.avatarUrl,
-    status: u.status,
-    inviteSentAt: u.inviteSentAt,
-    machineCount: u.machineCount,
-    ...(includeEmails && { email: u.email }),
-  }));
-
-  const invitedUsersList: UnifiedUser[] = invitedUsersRaw.map((u) => ({
-    id: u.id,
-    name: u.name,
-    lastName: u.lastName,
-    role: u.role,
-    avatarUrl: u.avatarUrl,
-    status: u.status,
-    inviteSentAt: u.inviteSentAt,
-    machineCount: u.machineCount,
-    ...(includeEmails && { email: u.email }),
-  }));
+  // Email is intentionally omitted from both (CORE-SEC-007).
+  const [activatedUsers, invitedUsersList]: [UnifiedUser[], UnifiedUser[]] =
+    await Promise.all([
+      // Activated users with machine count
+      db
+        .select({
+          id: userProfiles.id,
+          name: userProfiles.name,
+          lastName: userProfiles.lastName,
+          role: userProfiles.role,
+          avatarUrl: userProfiles.avatarUrl,
+          status: sql<UserStatus>`'active'`,
+          inviteSentAt: sql<Date | null>`null`,
+          machineCount: sql<number>`COALESCE(${activatedMachineCount.count}::int, 0)`,
+        })
+        .from(userProfiles)
+        .leftJoin(
+          activatedMachineCount,
+          eq(userProfiles.id, activatedMachineCount.ownerId)
+        ),
+      // Invited users with machine count
+      db
+        .select({
+          id: invitedUsers.id,
+          name: invitedUsers.name,
+          lastName: invitedUsers.lastName,
+          role: invitedUsers.role,
+          avatarUrl: sql<string | null>`null`,
+          status: sql<UserStatus>`'invited'`,
+          inviteSentAt: invitedUsers.inviteSentAt,
+          machineCount: sql<number>`COALESCE(${invitedMachineCount.count}::int, 0)`,
+        })
+        .from(invitedUsers)
+        .leftJoin(
+          invitedMachineCount,
+          eq(invitedUsers.id, invitedMachineCount.invitedOwnerId)
+        ),
+    ]);
 
   // Merge and sort using the exported comparator
   return [...activatedUsers, ...invitedUsersList].sort(compareUnifiedUsers);

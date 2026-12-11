@@ -11,11 +11,6 @@ export interface UserCollection {
   name: string;
   description: ProseMirrorDoc | null;
   owner: { id: string; name: string };
-  /**
-   * Current view-share token (null = sharing off). Only surfaced to the owner
-   * via the Share dialog; never rendered for view-token or admin visitors.
-   */
-  viewToken: string | null;
   machines: CollectionMachine[];
 }
 
@@ -26,15 +21,18 @@ interface CollectionBase {
   id: string;
   name: string;
   description: ProseMirrorDoc | null;
-  viewToken: string | null;
   owner: { id: string; name: string };
 }
 
+/**
+ * Non-secret collection columns. `viewToken` is intentionally excluded here so
+ * ordinary collection reads never pull the share capability token over the
+ * database wire; owner share settings fetch it via `getCollectionViewToken`.
+ */
 const baseColumns = {
   id: true,
   name: true,
   description: true,
-  viewToken: true,
 } as const;
 
 /**
@@ -71,7 +69,6 @@ async function hydrateCollection(
     name: base.name,
     description: base.description ?? null,
     owner: base.owner,
-    viewToken: base.viewToken,
     machines: machineRows,
   };
 }
@@ -124,6 +121,24 @@ export async function getCollectionByViewToken(
   });
   if (!base) return null;
   return hydrateCollection(tx, base);
+}
+
+/**
+ * Load a collection's view-share capability token on its own. Callers MUST
+ * gate this behind `canManageCollection` (owner-only) so non-owners, exports,
+ * and print routes never select `collections.view_token` over the wire.
+ */
+export async function getCollectionViewToken(
+  tx: DbTransaction = db,
+  collectionId: string
+): Promise<string | null> {
+  if (!uuidSchema.safeParse(collectionId).success) return null;
+
+  const row = await tx.query.collections.findFirst({
+    where: eq(collections.id, collectionId),
+    columns: { viewToken: true },
+  });
+  return row?.viewToken ?? null;
 }
 
 export interface PickerMachine {

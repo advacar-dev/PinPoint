@@ -4,6 +4,7 @@ import {
   getCollection,
   getCollectionByViewToken,
   getCollectionPickerMachines,
+  getCollectionViewToken,
   type PickerMachine,
   type UserCollection,
 } from "~/lib/collections/user";
@@ -54,6 +55,16 @@ export const getPickerMachines = cache(
 );
 
 /**
+ * Request-deduped share-token lookup for the owner-only Share dialog. Kept
+ * separate from `getCollection` so non-owners, print pages, metadata, and
+ * export routes never read `collections.view_token` over the wire.
+ */
+export const getCollectionShareToken = cache(
+  async (collectionId: string): Promise<string | null> =>
+    getCollectionViewToken(db, collectionId)
+);
+
+/**
  * Request-deduped fetch shared by the (tabs) layout and tab pages.
  *
  * `handle` is either a collection id or a view token. Access (can-view) depends
@@ -78,19 +89,24 @@ export const getCollectionForLayout = cache(
     if (uuidSchema.safeParse(handle).success) {
       const collection = await getCollection(undefined, handle);
       if (!collection) return null;
-      // An editor collaborator can reach the collection by its uuid too (editing
-      // implies viewing). Compute editor status first, then allow the view for
-      // owner/admin OR an editor — otherwise a shared editor 404s on the link
-      // from their "Shared with you" list (PP-wqit.7).
-      const isEditor = await isEditorCollaborator(
-        db,
-        collection.id,
-        viewer.userId
-      );
-      if (!canViewCollection(collection, viewer) && !isEditor) return null;
+      // Owners always have full view/edit/manage access, so skip the redundant
+      // collaborator lookup for them; only check collaborator membership for
+      // non-owners (which also lets an editor collaborator reach the collection
+      // from "Shared with you", PP-wqit.7).
+      const viewerCanManage = canManageCollection(collection, viewer);
+      const isEditor = viewerCanManage
+        ? false
+        : await isEditorCollaborator(db, collection.id, viewer.userId);
+      if (
+        !viewerCanManage &&
+        !canViewCollection(collection, viewer) &&
+        !isEditor
+      ) {
+        return null;
+      }
       return {
         collection,
-        viewerCanManage: canManageCollection(collection, viewer),
+        viewerCanManage,
         viewerCanEdit: canEditCollection(collection, viewer, isEditor),
         handle,
         viaViewToken: false,
@@ -101,14 +117,13 @@ export const getCollectionForLayout = cache(
     // still decides management (owner keeps controls, others are read-only).
     const collection = await getCollectionByViewToken(undefined, handle);
     if (!collection) return null;
-    const isEditor = await isEditorCollaborator(
-      db,
-      collection.id,
-      viewer.userId
-    );
+    const viewerCanManage = canManageCollection(collection, viewer);
+    const isEditor = viewerCanManage
+      ? false
+      : await isEditorCollaborator(db, collection.id, viewer.userId);
     return {
       collection,
-      viewerCanManage: canManageCollection(collection, viewer),
+      viewerCanManage,
       viewerCanEdit: canEditCollection(collection, viewer, isEditor),
       handle,
       viaViewToken: true,

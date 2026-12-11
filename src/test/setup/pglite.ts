@@ -93,6 +93,29 @@ export async function countDbQueries<T>(
   }
 }
 
+/**
+ * Run `fn` and return the SQL strings that reached the worker-scoped PGlite
+ * instance while it ran. Useful for pinning that non-PII queries never select
+ * restricted columns (e.g. `email`, `reporter_email`, `view_token`) over the
+ * wire (CORE-SEC-007).
+ */
+export async function captureDbSql<T>(
+  fn: () => Promise<T>
+): Promise<{ result: T; sql: string[] }> {
+  await getTestDb();
+  if (!pgliteInstance) throw new Error("PGlite instance was not created");
+  const spy = vi.spyOn(pgliteInstance, "query");
+  try {
+    const result = await fn();
+    return {
+      result,
+      sql: spy.mock.calls.map((call) => String(call[0])),
+    };
+  } finally {
+    spy.mockRestore();
+  }
+}
+
 /** The transaction handle a worker-scoped PGlite `db.transaction(tx => …)` yields. */
 type PgliteTx = Parameters<
   Parameters<PgliteDatabase<typeof schema>["transaction"]>[0]

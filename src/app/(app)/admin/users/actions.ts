@@ -307,6 +307,7 @@ export async function inviteUser(
 
     const existingProfile = await db.query.userProfiles.findFirst({
       where: eq(userProfiles.email, validated.email),
+      columns: { id: true },
     });
 
     if (existingProfile) {
@@ -318,6 +319,7 @@ export async function inviteUser(
 
     const existingInvited = await db.query.invitedUsers.findFirst({
       where: eq(invitedUsers.email, validated.email),
+      columns: { id: true },
     });
 
     if (existingInvited) {
@@ -333,7 +335,7 @@ export async function inviteUser(
         email: validated.email,
         role: validated.role,
       })
-      .returning();
+      .returning({ id: invitedUsers.id });
 
     if (!newInvited) {
       throw new Error("Failed to create invited user");
@@ -402,6 +404,7 @@ const removeInvitedUserProtected = createProtectedAction({
   handler: async ({ userId }) => {
     const invited = await db.query.invitedUsers.findFirst({
       where: eq(invitedUsers.id, userId),
+      columns: { id: true },
     });
 
     if (!invited) {
@@ -457,6 +460,7 @@ const resendInviteProtected = createProtectedAction({
   handler: async ({ userId }, { user }) => {
     const invited = await db.query.invitedUsers.findFirst({
       where: eq(invitedUsers.id, userId),
+      columns: { email: true, firstName: true },
     });
 
     if (!invited) {
@@ -468,6 +472,7 @@ const resendInviteProtected = createProtectedAction({
 
     const currentUser = await db.query.userProfiles.findFirst({
       where: eq(userProfiles.id, user.id),
+      columns: { name: true },
     });
 
     const emailResult = await sendInviteEmail({

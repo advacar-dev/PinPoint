@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { asDbOrTx, getTestDb, setupTestDb } from "~/test/setup/pglite";
+import {
+  asDbOrTx,
+  captureDbSql,
+  getTestDb,
+  setupTestDb,
+} from "~/test/setup/pglite";
 import { createTestMachine, createTestUser } from "~/test/helpers/factories";
 import {
   collections,
@@ -12,6 +17,7 @@ import {
   getCollection,
   getCollectionByViewToken,
   getCollectionPickerMachines,
+  getCollectionViewToken,
 } from "~/lib/collections/user";
 
 describe("getCollection", () => {
@@ -93,6 +99,48 @@ describe("getCollection", () => {
     expect(await getCollection(asDbOrTx(db), randomUUID())).toBeNull();
     expect(await getCollection(asDbOrTx(db), "not-a-uuid")).toBeNull();
   });
+
+  it("never selects or returns view_token", async () => {
+    const db = await getTestDb();
+    const owner = createTestUser();
+    await db.insert(userProfiles).values(owner);
+    const [collection] = await db
+      .insert(collections)
+      .values({ name: "Shared", ownerId: owner.id, viewToken: "tok_secret99" })
+      .returning();
+
+    const { result, sql: executedQueries } = await captureDbSql(() =>
+      getCollection(asDbOrTx(db), collection.id)
+    );
+    expect(result).not.toBeNull();
+    expect("viewToken" in (result ?? {})).toBe(false);
+    expect(executedQueries.join("\n")).not.toMatch(/view_token/i);
+  });
+});
+
+describe("getCollectionViewToken", () => {
+  setupTestDb();
+
+  it("returns the token when sharing is on, and null when off or unknown", async () => {
+    const db = await getTestDb();
+    const owner = createTestUser();
+    await db.insert(userProfiles).values(owner);
+    const [shared] = await db
+      .insert(collections)
+      .values({ name: "Shared", ownerId: owner.id, viewToken: "tok_owner123" })
+      .returning();
+    const [unshared] = await db
+      .insert(collections)
+      .values({ name: "Private", ownerId: owner.id })
+      .returning();
+
+    expect(await getCollectionViewToken(asDbOrTx(db), shared.id)).toBe(
+      "tok_owner123"
+    );
+    expect(await getCollectionViewToken(asDbOrTx(db), unshared.id)).toBeNull();
+    expect(await getCollectionViewToken(asDbOrTx(db), randomUUID())).toBeNull();
+    expect(await getCollectionViewToken(asDbOrTx(db), "not-a-uuid")).toBeNull();
+  });
 });
 
 describe("getCollectionByViewToken", () => {
@@ -115,7 +163,7 @@ describe("getCollectionByViewToken", () => {
     const result = await getCollectionByViewToken(asDbOrTx(db), "tok_abc123");
     expect(result?.id).toBe(collection.id);
     expect(result?.name).toBe("Shared");
-    expect(result?.viewToken).toBe("tok_abc123");
+    expect("viewToken" in (result ?? {})).toBe(false);
     expect(result?.machines.map((m) => m.initials)).toEqual(["ZZ"]);
   });
 

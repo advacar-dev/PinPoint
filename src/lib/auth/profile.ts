@@ -35,6 +35,7 @@ export async function ensureUserProfile(user: User): Promise<void> {
     // Check if profile exists
     const profile = await db.query.userProfiles.findFirst({
       where: eq(userProfiles.id, user.id),
+      columns: { id: true },
     });
 
     if (profile) {

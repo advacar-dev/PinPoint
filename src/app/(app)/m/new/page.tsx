@@ -46,7 +46,7 @@ export default async function NewMachinePage({
   }
 
   // CORE-SEC-006: Map to minimal shape before passing to client components
-  const allUsersRaw = await getUnifiedUsers({ includeEmails: false });
+  const allUsersRaw = await getUnifiedUsers();
   const allUsers = allUsersRaw.map((u) => ({
     id: u.id,
     name: u.name,
