@@ -14,12 +14,16 @@ const SUPABASE_AUTH_COLD_START_MESSAGE = "Tenant or user not found";
 const MAX_SANITIZE_DEPTH = 64;
 const MAX_CAUSE_DEPTH = 10;
 
+// Patterns are anchored so user text deep inside a message cannot raise a P1,
+// but each must accept the exact string production stores: Supavisor sends
+// `(EMAXCONN) max client connections reached, limit: 200` (parenthesized code,
+// 2026-12-10 outage) and postgres-js prefixes its timeout codes with `write `.
 const EMAXCONN_MESSAGE_PATTERN =
-  /^(?:FATAL:\s*)?(?:Max client connections reached|MaxClients?InSessionMode:|max clients reached\b|no more connections allowed \(max_client_conn\)|EMAXCONN\b)/iu;
+  /^(?:FATAL:\s*)?(?:Max client connections reached|MaxClients?InSessionMode:|max clients reached\b|no more connections allowed \(max_client_conn\)|\(?EMAXCONN\b)/iu;
 const QUERY_TIMEOUT_MESSAGE_PATTERN =
-  /^(?:QUERY_TIMEOUT:|Query read timeout\b)/iu;
+  /^(?:(?:write\s+)?\(?QUERY_TIMEOUT\b|Query read timeout\b)/iu;
 const CONNECT_TIMEOUT_MESSAGE_PATTERN =
-  /^(?:CONNECT_TIMEOUT:|timeout exceeded when trying to connect\b)/iu;
+  /^(?:(?:write\s+)?\(?CONNECT_TIMEOUT\b|timeout exceeded when trying to connect\b)/iu;
 const SERIALIZED_QUERY_CANCELED_PATTERN =
   /^(?:57014:|canceling statement due to (?:user request|statement timeout))/iu;
 const DRIZZLE_WRAPPER_MESSAGE_PREFIX = "Failed query:";
