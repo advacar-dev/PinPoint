@@ -142,6 +142,10 @@ Create these **five** alert rules in **Alerts → Issue Alerts**, all scoped to
 | Action      | `#alerts-warnings` / digest (no page)                      |
 | Frequency   | 15 min                                                     |
 
+## Cron monitor
+
+The Sentry plan includes one cron monitor. It watches the hourly Pinball Map sync (`/api/cron/pinballmap-sync`), slug `pinballmap-sync`. The code creates and updates it on every production check-in from `PINBALLMAP_SYNC_MONITOR` in `src/lib/cron/monitors.ts`, so change its schedule or thresholds there, not in the Sentry UI. `runCron` checks in only when `VERCEL_ENV` is `production`. The monitor opens an issue after two failed or missed runs in a row; a single failure already reaches Sentry as an error. The other six cron jobs have no monitor: a job that stops running produces no event. Sentry's other free monitor is the uptime check on `/api/health/db`.
+
 ## Verifying tags in Sentry
 
 1. Trigger a non-prod error or inspect a recent event in **Sentry → Issues**.
