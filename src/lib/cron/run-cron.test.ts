@@ -6,13 +6,19 @@
  * uncaught exceptions; PP-a5y). `runCron` is the one place that catch lives now.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as Sentry from "@sentry/nextjs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { reportError } from "~/lib/observability/report-error";
 
-import { CRON_FAILURE_STATUS, runCron } from "./run-cron";
+import { CRON_FAILURE_STATUS, type CronMonitor, runCron } from "./run-cron";
 
 vi.mock("~/lib/observability/report-error", () => ({ reportError: vi.fn() }));
+// Pass-through: what runCron owns is whether it checks in, not the SDK's check-in.
+vi.mock("@sentry/nextjs", () => ({
+  withMonitor: vi.fn((_slug: string, callback: () => unknown) => callback()),
+  flush: vi.fn(() => Promise.resolve(true)),
+}));
 vi.mock("~/lib/logger", () => ({
   log: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }));
@@ -25,10 +31,21 @@ function cronRequest(token: string = SECRET): Request {
   });
 }
 
+const MONITOR: CronMonitor = {
+  slug: "example-job",
+  config: { schedule: { type: "crontab", value: "0 * * * *" } },
+};
+
 describe("runCron", () => {
   beforeEach(() => {
     vi.mocked(reportError).mockReset();
+    vi.mocked(Sentry.withMonitor).mockClear();
+    vi.mocked(Sentry.flush).mockClear();
     vi.stubEnv("CRON_SECRET", SECRET);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("reports a throwing job to reportError and answers with the shared failure status", async () => {
@@ -67,5 +84,74 @@ describe("runCron", () => {
     expect(response.status).toBe(401);
     expect(job).not.toHaveBeenCalled();
     expect(reportError).not.toHaveBeenCalled();
+  });
+
+  describe("Sentry cron monitor", () => {
+    it("checks a monitored job in with Sentry in production and flushes", async () => {
+      vi.stubEnv("VERCEL_ENV", "production");
+
+      const response = await runCron(
+        cronRequest(),
+        "example.job",
+        () => Promise.resolve({ ok: true }),
+        MONITOR
+      );
+
+      expect(response.status).toBe(200);
+      expect(Sentry.withMonitor).toHaveBeenCalledWith(
+        "example-job",
+        expect.any(Function),
+        MONITOR.config
+      );
+      expect(Sentry.flush).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the failure report and status for a monitored job that throws", async () => {
+      vi.stubEnv("VERCEL_ENV", "production");
+      const failure = new Error("upstream exploded");
+
+      const response = await runCron(
+        cronRequest(),
+        "example.job",
+        () => Promise.reject(failure),
+        MONITOR
+      );
+
+      expect(Sentry.withMonitor).toHaveBeenCalledTimes(1);
+      expect(reportError).toHaveBeenCalledWith(failure, {
+        action: "example.job",
+      });
+      expect(response.status).toBe(CRON_FAILURE_STATUS);
+      expect(Sentry.flush).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([["preview"], ["development"], [""]])(
+      "does not check in when VERCEL_ENV is %j",
+      async (vercelEnv) => {
+        vi.stubEnv("VERCEL_ENV", vercelEnv);
+
+        const response = await runCron(
+          cronRequest(),
+          "example.job",
+          () => Promise.resolve({ ok: true }),
+          MONITOR
+        );
+
+        expect(response.status).toBe(200);
+        expect(Sentry.withMonitor).not.toHaveBeenCalled();
+        expect(Sentry.flush).not.toHaveBeenCalled();
+      }
+    );
+
+    it("does not check in for a job without a monitor", async () => {
+      vi.stubEnv("VERCEL_ENV", "production");
+
+      await runCron(cronRequest(), "example.job", () =>
+        Promise.resolve({ ok: true })
+      );
+
+      expect(Sentry.withMonitor).not.toHaveBeenCalled();
+      expect(Sentry.flush).not.toHaveBeenCalled();
+    });
   });
 });
