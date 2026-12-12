@@ -125,6 +125,23 @@ describe("runCron", () => {
       expect(Sentry.flush).toHaveBeenCalledTimes(1);
     });
 
+    it("returns the job's response when the flush rejects", async () => {
+      vi.stubEnv("VERCEL_ENV", "production");
+      vi.mocked(Sentry.flush).mockRejectedValueOnce(
+        new Error("transport down")
+      );
+
+      const response = await runCron(
+        cronRequest(),
+        "example.job",
+        () => Promise.resolve({ ok: true }),
+        MONITOR
+      );
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true });
+    });
+
     it.each([["preview"], ["development"], [""]])(
       "does not check in when VERCEL_ENV is %j",
       async (vercelEnv) => {

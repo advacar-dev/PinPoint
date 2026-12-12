@@ -78,7 +78,10 @@ export async function runCron(
     );
   } finally {
     // Nothing else flushes after a route handler that returns normally, and
-    // Vercel may freeze the function once the response is sent.
-    if (checksIn) await Sentry.flush(CHECK_IN_FLUSH_TIMEOUT_MS);
+    // Vercel may freeze the function once the response is sent. A flush
+    // failure must not replace the job's response, so it is swallowed.
+    if (checksIn) {
+      await Sentry.flush(CHECK_IN_FLUSH_TIMEOUT_MS).catch(() => false);
+    }
   }
 }
