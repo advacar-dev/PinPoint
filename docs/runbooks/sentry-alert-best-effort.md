@@ -65,19 +65,27 @@ downgraded to `best_effort`, even if `bestEffort: true` was passed):
 
 ## Sentry alert rule configuration
 
-Create these **five** alert rules in **Alerts → Issue Alerts**, all scoped to
-**Environment: `vercel-production`** (never `production`).
+Sentry has four alert rules for PinPoint, in **Alerts → Issue Alerts**, all scoped to **Environment: `vercel-production`** (never `production`): Rule 0, Rule 1a, Rule 1b, and the high-priority issue rule. Rules 2 and 3 below are planned and not created; until they exist, the high-priority issue rule covers primary-path errors.
+
+### Notification routing
+
+The Sentry org is on the free Developer plan, which has no Slack, Discord, or PagerDuty integration. Every rule notifies Tim's phone through Home Assistant, and the P0 rule also sends email.
+
+- **Sentry side:** the internal integration **Home Assistant alerts** (Settings → Custom Integrations, slug `home-assistant-alerts-479359`) has Alert Action on and no API permissions. Its webhook URL is the Home Assistant Nabu Casa remote URL plus `/api/webhook/<webhook id>`. In a rule, the action is **Send a notification via Home Assistant alerts**.
+- **Home Assistant side:** the automation `automation.pinpoint_sentry_alert_to_phone` receives the webhook and sends a push to Tim's phone. The push title is `PinPoint <level>: <issue title>`, and tapping it opens the Sentry issue.
+- **Testing:** **Send Test Notification** on a rule's edit page sends a sample event. The automation's trace in Home Assistant shows whether the push was sent.
+- **When it fails:** the path depends on Nabu Casa remote access and on Home Assistant running. If either is down, phone pushes stop and only the P0 email arrives.
 
 ### Rule 0 — P0 Data Integrity (instant page)
 
-| Field       | Value                                                               |
-| ----------- | ------------------------------------------------------------------- |
-| Name        | `P0: Data integrity tripwire`                                       |
-| Environment | `vercel-production`                                                 |
-| Trigger     | Every time an event is seen                                         |
-| Filter      | The event's tags match `alert_tier` `equals` `p0`                   |
-| Action      | Immediate page (PagerDuty / SMS / critical Discord webhook + email) |
-| Frequency   | 1 min (alert on the very first event — threshold `>= 1`)            |
+| Field       | Value                                                    |
+| ----------- | -------------------------------------------------------- |
+| Name        | `P0: Data integrity tripwire`                            |
+| Environment | `vercel-production`                                      |
+| Trigger     | Every time an event is seen                              |
+| Filter      | The event's tags match `alert_tier` `equals` `p0`        |
+| Action      | Home Assistant alerts (phone push) + email to Tim        |
+| Frequency   | 1 min (alert on the very first event — threshold `>= 1`) |
 
 ### Rule 1a — P1 Pooler Faults: EMAXCONN & 57014 (instant page)
 
@@ -87,7 +95,7 @@ Create these **five** alert rules in **Alerts → Issue Alerts**, all scoped to
 | Environment | `vercel-production`                                                                                                                                                    |
 | Trigger     | Every time an event is seen (`>= 1` event)                                                                                                                             |
 | Filter      | The event's tags match `alert_tier` `equals` `p1` AND `db_error_code` `is` `EMAXCONN` (or duplicate rule for `57014`, or match `db_error_code` in `[EMAXCONN, 57014]`) |
-| Action      | Immediate alert (Discord critical channel / email / PagerDuty)                                                                                                         |
+| Action      | Home Assistant alerts (phone push)                                                                                                                                     |
 | Frequency   | 5 min                                                                                                                                                                  |
 
 > Neither `EMAXCONN` nor `57014` should occur during normal PinPoint traffic, so
@@ -102,7 +110,7 @@ Create these **five** alert rules in **Alerts → Issue Alerts**, all scoped to
 | Environment | `vercel-production`                                                                                                                        |
 | Trigger     | The issue is seen `>= 3` times in `5 minutes`                                                                                              |
 | Filter      | The event's tags match `alert_tier` `equals` `p1` AND `db_error_code` does not equal `EMAXCONN` AND `db_error_code` does not equal `57014` |
-| Action      | Immediate alert (Discord critical channel / email / PagerDuty)                                                                             |
+| Action      | Home Assistant alerts (phone push)                                                                                                         |
 | Frequency   | 5 min                                                                                                                                      |
 
 > Thresholding `QUERY_TIMEOUT` / `CONNECT_TIMEOUT` at `>= 3` events in 5 minutes
@@ -117,14 +125,25 @@ Create these **five** alert rules in **Alerts → Issue Alerts**, all scoped to
 > implemented and configured to emit `alert_tier: p1`, platform kills are not
 > caught by these rules.
 
-### Rule 2 — Primary-path error (notify promptly)
+### High-priority issue rule
+
+| Field       | Value                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------------- |
+| Name        | `Send a notification for high priority issues`                                           |
+| Environment | `vercel-production`                                                                      |
+| Trigger     | Any of: a new high-priority issue, an existing issue becomes high priority, a regression |
+| Filter      | None                                                                                     |
+| Action      | Home Assistant alerts (phone push)                                                       |
+| Frequency   | 30 min                                                                                   |
+
+### Rule 2 — Primary-path error (notify promptly) — not created
 
 | Field       | Value                                                                                                                                                                      |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Name        | `Primary-path error`                                                                                                                                                       |
 | Environment | `vercel-production`                                                                                                                                                        |
 | Filter      | All of (ANDed): `best_effort` `does not equal` `true`, `alert_tier` `does not equal` `p0`, `alert_tier` `does not equal` `p1`, `alert_tier` `does not equal` `best_effort` |
-| Action      | On-call / `#alerts-critical` notification                                                                                                                                  |
+| Action      | Home Assistant alerts (phone push)                                                                                                                                         |
 | Frequency   | 5–15 min (deduplicated per issue)                                                                                                                                          |
 
 > Using negated `does not equal` conditions (Sentry ANDs tag filters) catches
@@ -132,14 +151,14 @@ Create these **five** alert rules in **Alerts → Issue Alerts**, all scoped to
 > `Sentry.captureMessage`) without double-alerting on P0, P1, or best-effort
 > events.
 
-### Rule 3 — Best-effort error (soft notify, no page)
+### Rule 3 — Best-effort error (soft notify) — not created
 
 | Field       | Value                                                      |
 | ----------- | ---------------------------------------------------------- |
 | Name        | `Best-effort error`                                        |
 | Environment | `vercel-production`                                        |
 | Filter      | The event's tags match `alert_tier` `equals` `best_effort` |
-| Action      | `#alerts-warnings` / digest (no page)                      |
+| Action      | Home Assistant alerts (phone push)                         |
 | Frequency   | 15 min                                                     |
 
 ## Cron monitor
