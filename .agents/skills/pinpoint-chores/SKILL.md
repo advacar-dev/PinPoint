@@ -2,14 +2,15 @@
 name: pinpoint-chores
 description: >-
   Runbook for the weekly PinPoint "chores" session — the human-in-the-loop
-  maintenance pass, nine checklist items: the Supabase CLI and pnpm version pins
+  maintenance pass, ten checklist items: the Supabase CLI and pnpm version pins
   (each with its own cooldown and its own set of sites to update), TS-7 rollout,
   Dependabot PRs, changelog, Sentry and Supabase advisors, cloud-routine review
   beads, PinballMap vendored-docs drift, GHA infra-flake triage, and prod backup
   + read-only-role validation (`pnpm run chores:backups`, `pnpm run
-  chores:readonly-role`). Use when Tim says "let's do chores", when the
-  SessionStart chores-nag fires ("🧹 Weekly chores are N days overdue"), or when
-  you want the chores checklist. After finishing, re-arm the nag with `bd defer`.
+  chores:readonly-role`), and a monthly Vercel + Supabase cost review. Use when
+  Tim says "let's do chores", when the SessionStart chores-nag fires ("🧹 Weekly
+  chores are N days overdue"), or when you want the chores checklist. After
+  finishing, re-arm the nag with `bd defer`.
   Session-start project health is `pinpoint-briefing`, not this.
 ---
 
@@ -119,6 +120,22 @@ Then work the checklist. For each item, note findings as a comment on the bead (
      - **Pass** looks like `PASS — pinpoint_readonly's privileges still match scripts/sql/readonly-role.sql.` The script distinguishes two different `FAIL`s — read which one you got before acting:
        - **Real drift**: `FAIL — pinpoint_readonly has drifted from what readonly-role.sql intends`, with psql's warnings above it naming which check(s) tripped (e.g. a credential-shaped column the role can now read, or direct `auth` schema access). File a bead — **P1** if a credential-shaped column (token/secret/password/hmac) is now readable, **P2** for other drift (e.g. a lost default-privilege grant) — then revoke the specific column grant the same way `scripts/sql/readonly-role.sql` already does for `collections.view_token` (`REVOKE SELECT (<column>) ON public.<table> FROM pinpoint_readonly;`, run with the admin/service connection), and re-run the check.
        - **Incomplete verification**: `FAIL — could not complete the verification`, with a psql/connection error above it (expired credential, network blip, timeout). This is NOT a finding — don't file a bead or revoke anything on it. Fix the connection issue and re-run.
+
+10. **Monthly cost review** (Vercel + Supabase)
+    - **Cadence.** Run this item in the first chores session of each calendar month; skip it when the chores bead already has a `Cost review YYYY-MM` comment for the current month (`bd comments <chores-bead>`).
+    - **Baseline.** Compare against the previous month's `Cost review` comment on the chores bead. That comment is the only record of past spend; there is no other baseline.
+    - **Vercel** (team Advacar, `team_zzA06X2OovTRICJvumy6ECff`). The billing API answers through the CLI; the Vercel MCP `list_billing_charges` tool returns `Plan not found` for this team. Summarize the current and previous billing periods by service:
+
+      ```bash
+      vercel api "/v1/billing/charges?teamId=team_zzA06X2OovTRICJvumy6ECff&from=<2 months ago>T00:00:00.000Z&to=<tomorrow>T00:00:00.000Z" \
+        | jq -s 'group_by(.BillingPeriodStart) | map({period: .[0].BillingPeriodStart[0:10], billed: (map(.BilledCost)|add), list: (map(.ListCost)|add), by_service: (group_by(.ServiceName) | map({s: .[0].ServiceName, qty: (map(.ConsumedQuantity // 0)|add), unit: .[0].ConsumedUnit, list: (map(.ListCost)|add), billed: (map(.BilledCost)|add)}) | sort_by(-.list))})'
+      ```
+
+      `ListCost` is usage at list price; `BilledCost` is what is charged after the Pro plan's $20 monthly usage credit. Flag any usage service with `BilledCost` above $0.01 (the credit no longer covers it; smaller values are rounding noise), total list-price usage near $20, or a service whose quantity at least doubled month over month. For a jump, rerun with one service grouped by `.ChargePeriodStart[0:10]` to find the day it started, then match that day against `git log origin/main`.
+
+    - **Supabase** (org Advacar, `uqvbwvfufqrwyapomspx`; project PinPoint-Prod). No CLI command or MCP tool reports usage or spend. Read the month's invoice from Gmail (`from:invoice+statements@supabase.com`, charged around the 9th), then open the org usage page, `https://supabase.com/dashboard/org/uqvbwvfufqrwyapomspx/usage`, in the browser and flag any metric near or over the Pro plan quota (database size, egress, monthly active users, storage) or any compute add-on line on the invoice.
+    - **Pricing notices.** Search Gmail for the month's pricing and billing notices (`from:(vercel.com OR supabase.com) newer_than:35d (pricing OR billing OR "starts")`) and note each change with its start date and its estimated effect on PinPoint's bill.
+    - **Record.** Comment `Cost review YYYY-MM: Vercel $<last invoice> (<list-price usage>/$20 credit), Supabase $<last invoice>; <changes and anomalies>` on the chores bead, and file a bead for each anomaly or upcoming change that needs action.
 
 ## Finish: re-arm the nag
 
