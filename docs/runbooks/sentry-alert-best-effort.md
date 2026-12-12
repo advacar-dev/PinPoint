@@ -46,6 +46,23 @@ downgraded to `best_effort`, even if `bestEffort: true` was passed):
 | `p2`          | All other primary-path errors (`best_effort` is `"false"`)                                                                                                                          | —                                                       |
 | `best_effort` | Non-P0/P1 errors explicitly marked `bestEffort: true` (post-commit notifications, blob deletions, etc.)                                                                             | —                                                       |
 
+### Issue grouping, query params, and user
+
+- **One issue per outage code.** `sentryBeforeSend` sets `event.fingerprint` to
+  `["db-outage", <code>]` when the final `db_error_code` tag is `EMAXCONN`,
+  `QUERY_TIMEOUT`, `CONNECT_TIMEOUT`, or `57014`. Every failed query of one
+  outage lands in the same issue instead of one issue per SQL statement (11
+  issues for the 2026-12-10 outage). Rule 1b's per-issue count therefore reaches
+  its threshold sooner. `DB_RESPONSE_INTEGRITY` and constraint violations
+  (23xxx, untagged) keep default grouping, because each points at a distinct bug.
+- **No bind values.** Drizzle's `Failed query: <sql>\nparams: <values>` text keeps
+  its SQL, and the values become `[redacted]`, on every channel the policy
+  sanitizes (exception values including chained causes, messages, breadcrumbs,
+  spans, logs, metrics).
+- **User id only.** `createClient()` in `src/lib/supabase/server.ts` wraps
+  `auth.getUser()` and sets the request's Sentry user to `{ id }`, so issues
+  count users impacted. No email or name (CORE-SEC-007).
+
 ## Sentry alert rule configuration
 
 Create these **five** alert rules in **Alerts → Issue Alerts**, all scoped to

@@ -27,6 +27,15 @@ const CONNECT_TIMEOUT_MESSAGE_PATTERN =
 const SERIALIZED_QUERY_CANCELED_PATTERN =
   /^(?:57014:|canceling statement due to (?:user request|statement timeout))/iu;
 const DRIZZLE_WRAPPER_MESSAGE_PREFIX = "Failed query:";
+// Drizzle's `DrizzleQueryError` message is `Failed query: <sql>\nparams: <bind
+// values>`. The bind values are user data (ids, UUIDs, free text), so every
+// outbound string keeps the SQL and replaces the values. The replacement runs
+// to the end of the string, or to the first V8 stack frame line when the text
+// is a whole stack (a log attribute, a chained cause).
+const DRIZZLE_QUERY_PARAMS_PATTERN =
+  /(Failed query: [\s\S]*?\nparams: )[\s\S]*?(?=\n {4}at |$)/gu;
+/** Text that replaces the bind values of a Drizzle `Failed query` message. */
+export const REDACTED_QUERY_PARAMS = "[redacted]";
 
 /**
  * Indexed DB/pooler error codes surfaced as the Sentry `db_error_code` tag.
@@ -61,6 +70,23 @@ const ALERT_TIER_PRIORITY: Record<AlertTier, number> = {
   p2: 2,
   best_effort: 1,
 };
+
+/**
+ * Codes that mean the database or pooler is unavailable, not that one query is
+ * wrong. Every event carrying one groups into a single Sentry issue per code
+ * (`["db-outage", code]`), so one outage is one issue rather than one issue per
+ * failed SQL statement. `DB_RESPONSE_INTEGRITY` and constraint violations
+ * (23xxx, untagged) keep default grouping: each points at a distinct bug.
+ */
+const DB_OUTAGE_ERROR_CODES: ReadonlySet<DbAlertErrorCode> = new Set([
+  "EMAXCONN",
+  "QUERY_TIMEOUT",
+  "CONNECT_TIMEOUT",
+  "57014",
+]);
+
+/** First fingerprint element of an outage-class DB error event. */
+export const DB_OUTAGE_FINGERPRINT = "db-outage";
 
 const DB_ERROR_CODE_PRIORITY: Record<DbAlertErrorCode, number> = {
   DB_RESPONSE_INTEGRITY: 5,
@@ -354,6 +380,29 @@ function enrichSentryEventTags(
   }
 }
 
+/**
+ * Group an outage-class DB error event (`db_error_code` tag in
+ * `DB_OUTAGE_ERROR_CODES`) into one Sentry issue per code. Reads the final tag
+ * rather than the exception class, because production minifies class names
+ * (`m`, `f`). On a frozen event, returns a shallow clone carrying the
+ * fingerprint.
+ */
+function groupDbOutageEvent(event: ErrorEvent): ErrorEvent {
+  const code = event.tags?.["db_error_code"];
+  if (!isDbAlertErrorCode(code) || !DB_OUTAGE_ERROR_CODES.has(code)) {
+    return event;
+  }
+
+  const fingerprint = [DB_OUTAGE_FINGERPRINT, code];
+  try {
+    event.fingerprint = fingerprint;
+    if (event.fingerprint === fingerprint) return event;
+  } catch {
+    // Frozen or sealed event: fall through to the clone.
+  }
+  return { ...event, fingerprint };
+}
+
 type SentryInitOptions = Parameters<typeof Sentry.init>[0];
 type SentrySpan = Parameters<
   NonNullable<SentryInitOptions["beforeSendSpan"]>
@@ -429,8 +478,18 @@ function stripCapturedUrlDetails(value: string, key: string): string {
   return cutAt === -1 ? value : value.slice(0, cutAt);
 }
 
+function stripDrizzleQueryParams(value: string): string {
+  if (!value.includes(DRIZZLE_WRAPPER_MESSAGE_PREFIX)) return value;
+  return value.replace(
+    DRIZZLE_QUERY_PARAMS_PATTERN,
+    `$1${REDACTED_QUERY_PARAMS}`
+  );
+}
+
 function sanitizeSentryString(value: string, key: string): string {
-  return maskEmailsInText(stripCapturedUrlDetails(value, key));
+  return maskEmailsInText(
+    stripDrizzleQueryParams(stripCapturedUrlDetails(value, key))
+  );
 }
 
 function deleteOwnProperty(value: object, key: string): boolean {
@@ -559,7 +618,7 @@ export function sentryBeforeSend(
     if (inMessage || inException) return null;
   }
 
-  const enriched = enrichSentryEventTags(event, hint);
+  const enriched = groupDbOutageEvent(enrichSentryEventTags(event, hint));
 
   return sanitizeChannelPayload(enriched) ? enriched : null;
 }

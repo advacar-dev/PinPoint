@@ -2,11 +2,14 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { AuthSessionMissingError } from "@supabase/supabase-js";
 
 const captureExceptionMock = vi.fn();
+const setUserMock = vi.fn();
 const logErrorMock = vi.fn();
 
 vi.mock("@sentry/nextjs", () => ({
   captureException: (...args: unknown[]) =>
     captureExceptionMock(...(args as Parameters<typeof captureExceptionMock>)),
+  setUser: (...args: unknown[]) =>
+    setUserMock(...(args as Parameters<typeof setUserMock>)),
 }));
 
 vi.mock("~/lib/logger", () => ({
@@ -23,10 +26,12 @@ import {
   reportAuthError,
   reportError,
   serverActionError,
+  setSentryRequestUser,
 } from "~/lib/observability/report-error";
 
 beforeEach(() => {
   captureExceptionMock.mockReset();
+  setUserMock.mockReset();
   logErrorMock.mockReset();
 });
 
@@ -213,5 +218,21 @@ describe("serverActionError", () => {
       const code: "VALIDATION" = result.code;
       expect(code).toBe("VALIDATION");
     }
+  });
+});
+
+describe("setSentryRequestUser", () => {
+  it("sets the Sentry user to the id alone", () => {
+    setSentryRequestUser("8b7c2f8e-5d1a-4c1e-9a4b-0f6b1d2e3c4d");
+
+    expect(setUserMock).toHaveBeenCalledWith({
+      id: "8b7c2f8e-5d1a-4c1e-9a4b-0f6b1d2e3c4d",
+    });
+  });
+
+  it("clears the Sentry user for a signed-out request", () => {
+    setSentryRequestUser(undefined);
+
+    expect(setUserMock).toHaveBeenCalledWith(null);
   });
 });

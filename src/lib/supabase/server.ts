@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { setSentryRequestUser } from "~/lib/observability/report-error";
 import { getSupabaseEnv } from "~/lib/supabase/env";
 
 /**
@@ -28,7 +29,7 @@ export async function createClient(): Promise<SupabaseClient> {
 
   const { url: supabaseUrl, publishableKey: supabaseKey } = getSupabaseEnv();
 
-  return createServerClient(supabaseUrl, supabaseKey, {
+  const client = createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -46,4 +47,16 @@ export async function createClient(): Promise<SupabaseClient> {
       },
     },
   });
+
+  // Every server-side `auth.getUser()` validation (CORE-SSR-002) goes through
+  // this client, so this is the one place that sees each request's user. The
+  // validated id tags the request's Sentry events.
+  const getUser = client.auth.getUser.bind(client.auth);
+  client.auth.getUser = async (jwt?: string) => {
+    const result = await getUser(jwt);
+    setSentryRequestUser(result.data.user?.id);
+    return result;
+  };
+
+  return client;
 }
