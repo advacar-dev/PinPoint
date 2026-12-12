@@ -50,6 +50,19 @@ export function reportError(error: unknown, context: ReportContext = {}): void {
 }
 
 /**
+ * Attach the request's validated user to its Sentry events as `{ id }` only,
+ * so issues count "users impacted". Never an email or name (CORE-SEC-007).
+ * Pass `undefined` for a signed-out request to clear it.
+ *
+ * Writes the isolation scope, which @sentry/nextjs forks per incoming request,
+ * so the id reaches every event later in the same request: `reportError`
+ * captures and uncaught errors from `onRequestError` alike.
+ */
+export function setSentryRequestUser(userId: string | undefined): void {
+  Sentry.setUser(userId === undefined ? null : { id: userId });
+}
+
+/**
  * Report an auth error to Sentry and the structured log, unless it is the
  * normal no-session response (`AuthSessionMissingError`).
  *

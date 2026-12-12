@@ -25,7 +25,11 @@ export async function resolveMachineExportScope(
       const data = await getCollectionForLayout(scope.handle);
       return data
         ? {
-            scope: { kind: "collection", collectionId: data.collection.id },
+            scope: {
+              kind: "collection",
+              collectionId: data.collection.id,
+              machineIds: data.collection.machines.map((machine) => machine.id),
+            },
             preset: "collection",
           }
         : null;

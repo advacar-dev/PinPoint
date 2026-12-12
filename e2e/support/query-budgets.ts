@@ -44,10 +44,10 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
   { path: "/m/stickers/print", viewer: "admin", queries: 11, roundTrips: 3 },
   { path: "/m/GDZ", viewer: "admin", queries: 15, roundTrips: 2 },
   { path: "/m/GDZ", viewer: "anonymous", queries: 7, roundTrips: 2 },
-  { path: "/m/GDZ/i/3", viewer: "admin", queries: 7, roundTrips: 3 },
+  { path: "/m/GDZ/i/3", viewer: "admin", queries: 7, roundTrips: 2 },
   { path: "/m/GDZ/i/3", viewer: "anonymous", queries: 3, roundTrips: 1 },
-  { path: "/m/GDZ/maintenance", viewer: "admin", queries: 4, roundTrips: 3 },
-  { path: "/m/GDZ/timeline", viewer: "admin", queries: 4, roundTrips: 3 },
+  { path: "/m/GDZ/maintenance", viewer: "admin", queries: 4, roundTrips: 2 },
+  { path: "/m/GDZ/timeline", viewer: "admin", queries: 4, roundTrips: 2 },
   { path: "/m/GDZ/timeline", viewer: "anonymous", queries: 2, roundTrips: 2 },
   { path: "/issues", viewer: "admin", queries: 15, roundTrips: 4 },
   { path: "/issues", viewer: "anonymous", queries: 9, roundTrips: 2 },
@@ -57,13 +57,13 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
   {
     path: "/c/tags/location/front-room",
     viewer: "admin",
-    queries: 17,
-    roundTrips: 5,
+    queries: 16,
+    roundTrips: 4,
   },
   {
     path: "/c/tags/location/front-room",
     viewer: "anonymous",
-    queries: 9,
+    queries: 8,
     roundTrips: 4,
   },
   {
@@ -81,8 +81,8 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
   {
     path: "/c/tags/manufacturer/williams",
     viewer: "admin",
-    queries: 13,
-    roundTrips: 4,
+    queries: 12,
+    roundTrips: 3,
   },
-  { path: "/c/:collectionId", viewer: "admin", queries: 21, roundTrips: 8 },
+  { path: "/c/:collectionId", viewer: "admin", queries: 18, roundTrips: 4 },
 ];

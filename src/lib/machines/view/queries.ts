@@ -101,6 +101,7 @@ async function machineIdsForScope(
     return rows.map((row) => row.machineId);
   }
   if (scope.kind !== "collection") return null;
+  if (scope.machineIds !== undefined) return [...scope.machineIds];
   const rows = await tx
     .select({ machineId: collectionMachines.machineId })
     .from(collectionMachines)
@@ -163,11 +164,35 @@ export async function getMachineViewBaseRows(
   });
 }
 
-export async function getMachineViewHealth(
+const readMachineViewHealth = cache(
+  async (
+    tx: DbTransaction,
+    sortedInitialsKey: string
+  ): Promise<Map<string, MachineViewHealth>> =>
+    queryMachineViewHealth(tx, sortedInitialsKey.split(","))
+);
+
+/**
+ * Open-issue health for these machines, one entry per machine with an open
+ * issue. Request-deduped: a group page's header and its Machine View ask for
+ * the same machines in different orders, so the lookup is keyed on the sorted
+ * initials and runs once per request (PP-90to2.5). The result is read-only.
+ */
+export function getMachineViewHealth(
+  tx: DbTransaction,
+  machineInitials: readonly string[]
+): Promise<Map<string, MachineViewHealth>> {
+  if (machineInitials.length === 0)
+    return Promise.resolve(new Map<string, MachineViewHealth>());
+  // Initials match `^[A-Z0-9]{2,6}$` (the machines table's check constraint),
+  // so a comma never appears in one and the key cannot collide.
+  return readMachineViewHealth(tx, [...machineInitials].sort().join(","));
+}
+
+async function queryMachineViewHealth(
   tx: DbTransaction,
   machineInitials: string[]
 ): Promise<Map<string, MachineViewHealth>> {
-  if (machineInitials.length === 0) return new Map();
   const rows = await tx
     .select({
       machineInitials: issues.machineInitials,
@@ -668,15 +693,32 @@ function scopeId(scope: MachineViewScope): string {
   }
 }
 
+/**
+ * A collection scope's pre-read member ids as one string, or null when the
+ * scope reads them itself. The ids are uuids, so a comma never appears in one.
+ */
+function scopeMachineIdsKey(scope: MachineViewScope): string | null {
+  return scope.kind === "collection" && scope.machineIds !== undefined
+    ? scope.machineIds.join(",")
+    : null;
+}
+
 function scopeFromId(
   kind: MachineViewScope["kind"],
-  id: string
+  id: string,
+  machineIdsKey: string | null
 ): MachineViewScope {
   switch (kind) {
     case "all":
       return { kind: "all" };
     case "collection":
-      return { kind: "collection", collectionId: id };
+      return machineIdsKey === null
+        ? { kind: "collection", collectionId: id }
+        : {
+            kind: "collection",
+            collectionId: id,
+            machineIds: machineIdsKey === "" ? [] : machineIdsKey.split(","),
+          };
     case "tag": {
       // The tag type never contains "/"; the slug may, once decoded.
       const split = id.indexOf("/");
@@ -694,12 +736,13 @@ const loadMachineViewCached = cache(
   async (
     scopeKind: MachineViewScope["kind"],
     id: string,
+    machineIdsKey: string | null,
     preset: MachineViewPresetId,
     serializedSearchParams: string,
     viewerId: string | null
   ): Promise<MachineViewResult> =>
     loadMachineViewFromDatabase(db, {
-      scope: scopeFromId(scopeKind, id),
+      scope: scopeFromId(scopeKind, id, machineIdsKey),
       preset,
       searchParams: new URLSearchParams(serializedSearchParams),
       viewerId,
@@ -717,6 +760,7 @@ export async function loadMachineView({
   const { matchingIds, ...result } = await loadMachineViewCached(
     scope.kind,
     scopeId(scope),
+    scopeMachineIdsKey(scope),
     preset,
     searchParams.toString(),
     viewer.userId ?? null

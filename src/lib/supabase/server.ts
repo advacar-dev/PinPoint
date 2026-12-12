@@ -1,6 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  isAuthSessionMissingError,
+  type SupabaseClient,
+} from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { setSentryRequestUser } from "~/lib/observability/report-error";
 import { getSupabaseEnv } from "~/lib/supabase/env";
 
 /**
@@ -28,7 +32,7 @@ export async function createClient(): Promise<SupabaseClient> {
 
   const { url: supabaseUrl, publishableKey: supabaseKey } = getSupabaseEnv();
 
-  return createServerClient(supabaseUrl, supabaseKey, {
+  const client = createServerClient(supabaseUrl, supabaseKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -46,4 +50,23 @@ export async function createClient(): Promise<SupabaseClient> {
       },
     },
   });
+
+  // Every server-side `auth.getUser()` validation (CORE-SSR-002) goes through
+  // this client, so this is the one place that sees each request's user. The
+  // validated id tags the request's Sentry events. A failed validation other
+  // than the normal no-session response (e.g. the auth service is down) leaves
+  // the user as it was: it says nothing about who is signed in.
+  const getUser = client.auth.getUser.bind(client.auth);
+  client.auth.getUser = async (jwt?: string) => {
+    const result = await getUser(jwt);
+    const { user } = result.data;
+    if (user) {
+      setSentryRequestUser(user.id);
+    } else if (!result.error || isAuthSessionMissingError(result.error)) {
+      setSentryRequestUser(undefined);
+    }
+    return result;
+  };
+
+  return client;
 }

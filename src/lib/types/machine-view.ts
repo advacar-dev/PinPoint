@@ -33,7 +33,16 @@ export type MachineViewPresetId = "machines" | "collection";
 
 export type MachineViewScope =
   | { kind: "all" }
-  | { kind: "collection"; collectionId: string }
+  | {
+      kind: "collection";
+      collectionId: string;
+      /**
+       * The collection's member machine ids when the caller has already read
+       * them (the collection page's layout does), so the view skips its own
+       * membership query. Absent, the view reads them itself.
+       */
+      machineIds?: readonly string[];
+    }
   | { kind: "tag"; tagType: TagTypeId; slug: string }
   /** A hand-applied tag, by id (spec collections-and-tags §11). */
   | { kind: "handTag"; tagId: string };
