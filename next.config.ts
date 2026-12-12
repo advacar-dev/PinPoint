@@ -129,7 +129,9 @@ const nextConfig: NextConfig = {
     // alone left frames like `D` and `as`. Error class names never come from
     // source maps: postgres.js sets `this.name = this.constructor.name`, so
     // minified builds report a PostgresError as type `m`. Client and edge code
-    // stay minified. Measured cost in the PR (#TBD).
+    // stay minified. Cost, measured on a local build: a route's server JS
+    // grows about 2.8x (7.2 MB to 20.6 MB for the issue page) and V8 takes
+    // about 50 ms longer to compile it on an M-series Mac.
     turbopackMinify: { server: false },
   },
   typescript: {
