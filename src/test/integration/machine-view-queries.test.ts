@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { asDbOrTx, getTestDb, setupTestDb } from "~/test/setup/pglite";
+import {
+  asDbOrTx,
+  captureDbSql,
+  getTestDb,
+  setupTestDb,
+} from "~/test/setup/pglite";
 import {
   createTestIssue,
   createTestMachine,
@@ -244,6 +249,72 @@ describe("machine view database pipeline", () => {
       true
     );
     expect(all.rows.every((row) => !Object.hasOwn(row, "ownerId"))).toBe(true);
+  });
+
+  it("takes a collection's pre-read machine ids without reading membership again, with identical rows and health", async () => {
+    const db = await getTestDb();
+    await db
+      .insert(issues)
+      .values([
+        createTestIssue("AAA", { issueNumber: 1, severity: "major" }),
+        createTestIssue("CCC", { issueNumber: 1, severity: "cosmetic" }),
+        createTestIssue("BBB", { issueNumber: 1, severity: "unplayable" }),
+      ]);
+    const tx = asDbOrTx(db);
+    const args = {
+      preset: "collection",
+      viewerId: null,
+      searchParams: new URLSearchParams({ presence: "all" }),
+    } as const;
+
+    const reading = await captureDbSql(() =>
+      loadMachineViewFromDatabase(tx, {
+        ...args,
+        scope: { kind: "collection", collectionId },
+      })
+    );
+    const preRead = await captureDbSql(() =>
+      loadMachineViewFromDatabase(tx, {
+        ...args,
+        scope: {
+          kind: "collection",
+          collectionId,
+          machineIds: [gammaId, alphaId],
+        },
+      })
+    );
+
+    expect(preRead.result).toEqual(reading.result);
+    // Health covers the collection's machines only, not BBB's open issue.
+    expect(
+      preRead.result.rows.map((row) => [row.initials, row.health.openIssues])
+    ).toEqual([
+      ["AAA", 1],
+      ["CCC", 1],
+    ]);
+    const membershipReads = (queries: string[]): number =>
+      queries.filter((query) => query.includes('from "collection_machines"'))
+        .length;
+    expect(membershipReads(reading.sql)).toBe(1);
+    expect(membershipReads(preRead.sql)).toBe(0);
+    expect(preRead.sql).toHaveLength(reading.sql.length - 1);
+  });
+
+  it("gives the same health whatever order the initials arrive in", async () => {
+    const db = await getTestDb();
+    await db
+      .insert(issues)
+      .values([
+        createTestIssue("AAA", { issueNumber: 1, severity: "minor" }),
+        createTestIssue("CCC", { issueNumber: 1, severity: "unplayable" }),
+      ]);
+    const tx = asDbOrTx(db);
+    const forward = await getMachineViewHealth(tx, ["AAA", "BBB", "CCC"]);
+    const reversed = await getMachineViewHealth(tx, ["CCC", "BBB", "AAA"]);
+    expect(reversed).toEqual(forward);
+    expect(forward.get("CCC")?.playability).toBe("unplayable");
+    expect(forward.has("BBB")).toBe(false);
+    expect(await getMachineViewHealth(tx, [])).toEqual(new Map());
   });
 
   it("sends the identity line's manufacturer, year, and owner name (§3.2, §3.3)", async () => {

@@ -42,7 +42,12 @@ export default async function CollectionOverviewPage({
   const [{ savedViews }, result] = await Promise.all([
     loadMachineViewSavedViews("collection", viewSearchParams),
     loadMachineView({
-      scope: { kind: "collection", collectionId: data.collection.id },
+      scope: {
+        kind: "collection",
+        collectionId: data.collection.id,
+        // The layout already read the members; the view skips its own lookup.
+        machineIds: data.collection.machines.map((machine) => machine.id),
+      },
       preset: "collection",
       searchParams: viewSearchParams,
     }),

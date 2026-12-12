@@ -87,16 +87,18 @@ export const getCollectionForLayout = cache(
     const viewer = await getViewer();
 
     if (uuidSchema.safeParse(handle).success) {
-      const collection = await getCollection(undefined, handle);
+      // The handle IS the collection id, so the collaborator lookup does not
+      // wait for the collection: both start together and cost one round trip
+      // (PP-90to2.5). An owner's lookup is wasted work, one cheap indexed read,
+      // but a non-owner would otherwise wait on the collection first (and an
+      // editor collaborator reaches the collection from "Shared with you",
+      // PP-wqit.7).
+      const [collection, isEditor] = await Promise.all([
+        getCollection(undefined, handle),
+        isEditorCollaborator(db, handle, viewer.userId),
+      ]);
       if (!collection) return null;
-      // Owners always have full view/edit/manage access, so skip the redundant
-      // collaborator lookup for them; only check collaborator membership for
-      // non-owners (which also lets an editor collaborator reach the collection
-      // from "Shared with you", PP-wqit.7).
       const viewerCanManage = canManageCollection(collection, viewer);
-      const isEditor = viewerCanManage
-        ? false
-        : await isEditorCollaborator(db, collection.id, viewer.userId);
       if (
         !viewerCanManage &&
         !canViewCollection(collection, viewer) &&

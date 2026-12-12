@@ -1,7 +1,12 @@
-import { asc, eq, inArray, or } from "drizzle-orm";
+import { asc, eq, inArray, or, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db, type DbTransaction } from "~/server/db";
-import { collections, collectionMachines, machines } from "~/server/db/schema";
+import {
+  collections,
+  collectionMachines,
+  machines,
+  userProfiles,
+} from "~/server/db/schema";
 import type { ProseMirrorDoc } from "~/lib/tiptap/types";
 import { machineNotRemoved } from "~/lib/machines/queries";
 import type { CollectionMachine } from "./types";
@@ -16,60 +21,65 @@ export interface UserCollection {
 
 const uuidSchema = z.uuid();
 
-/** The base collection row shared by the id and token resolvers. */
-interface CollectionBase {
-  id: string;
-  name: string;
-  description: ProseMirrorDoc | null;
-  owner: { id: string; name: string };
-}
-
 /**
- * Non-secret collection columns. `viewToken` is intentionally excluded here so
- * ordinary collection reads never pull the share capability token over the
- * database wire; owner share settings fetch it via `getCollectionViewToken`.
+ * Read a collection, its owner, and its machine identities in one query, so a
+ * page waits on one round trip for the collection rather than three. The owner
+ * and each member machine come from joins; a collection with no machines still
+ * returns its one row, with the machine columns null. Machines sort by name as
+ * the picker and tabs expect. Overview enrichments are loaded by Machine View
+ * only when the active view requires them.
  */
-const baseColumns = {
-  id: true,
-  name: true,
-  description: true,
-} as const;
-
-/**
- * Hydrate a resolved collection row with only the machine identities required
- * to scope tabs and edit controls. Overview enrichments are loaded by Machine
- * View only when the active view requires them.
- */
-async function hydrateCollection(
+async function selectCollection(
   tx: DbTransaction,
-  base: CollectionBase
-): Promise<UserCollection> {
-  const memberRows = await tx
-    .select({ machineId: collectionMachines.machineId })
-    .from(collectionMachines)
-    .where(eq(collectionMachines.collectionId, base.id));
-  const machineIds = memberRows.map((r) => r.machineId);
+  where: SQL
+): Promise<UserCollection | null> {
+  const rows = await tx
+    .select({
+      id: collections.id,
+      name: collections.name,
+      description: collections.description,
+      ownerId: userProfiles.id,
+      ownerName: userProfiles.name,
+      machineId: machines.id,
+      machineInitials: machines.initials,
+      machineName: machines.name,
+      machinePresenceStatus: machines.presenceStatus,
+    })
+    .from(collections)
+    .innerJoin(userProfiles, eq(userProfiles.id, collections.ownerId))
+    .leftJoin(
+      collectionMachines,
+      eq(collectionMachines.collectionId, collections.id)
+    )
+    .leftJoin(machines, eq(machines.id, collectionMachines.machineId))
+    .where(where)
+    .orderBy(asc(machines.name), asc(machines.initials));
 
-  const machineRows: CollectionMachine[] =
-    machineIds.length === 0
-      ? []
-      : await tx.query.machines.findMany({
-          where: inArray(machines.id, machineIds),
-          columns: {
-            id: true,
-            initials: true,
-            name: true,
-            presenceStatus: true,
-          },
-          orderBy: [asc(machines.name)],
-        });
-
+  const first = rows[0];
+  if (first === undefined) return null;
+  const members: CollectionMachine[] = [];
+  for (const row of rows) {
+    if (
+      row.machineId === null ||
+      row.machineInitials === null ||
+      row.machineName === null ||
+      row.machinePresenceStatus === null
+    ) {
+      continue;
+    }
+    members.push({
+      id: row.machineId,
+      initials: row.machineInitials,
+      name: row.machineName,
+      presenceStatus: row.machinePresenceStatus,
+    });
+  }
   return {
-    id: base.id,
-    name: base.name,
-    description: base.description ?? null,
-    owner: base.owner,
-    machines: machineRows,
+    id: first.id,
+    name: first.name,
+    description: first.description ?? null,
+    owner: { id: first.ownerId, name: first.ownerName },
+    machines: members,
   };
 }
 
@@ -88,13 +98,7 @@ export async function getCollection(
 ): Promise<UserCollection | null> {
   if (!uuidSchema.safeParse(collectionId).success) return null;
 
-  const base = await tx.query.collections.findFirst({
-    where: eq(collections.id, collectionId),
-    columns: baseColumns,
-    with: { owner: { columns: { id: true, name: true } } },
-  });
-  if (!base) return null;
-  return hydrateCollection(tx, base);
+  return selectCollection(tx, eq(collections.id, collectionId));
 }
 
 /**
@@ -114,13 +118,7 @@ export async function getCollectionByViewToken(
 ): Promise<UserCollection | null> {
   if (token.length === 0) return null;
 
-  const base = await tx.query.collections.findFirst({
-    where: eq(collections.viewToken, token),
-    columns: baseColumns,
-    with: { owner: { columns: { id: true, name: true } } },
-  });
-  if (!base) return null;
-  return hydrateCollection(tx, base);
+  return selectCollection(tx, eq(collections.viewToken, token));
 }
 
 /**

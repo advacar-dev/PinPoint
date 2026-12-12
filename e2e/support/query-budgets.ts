@@ -57,13 +57,13 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
   {
     path: "/c/tags/location/front-room",
     viewer: "admin",
-    queries: 17,
-    roundTrips: 5,
+    queries: 16,
+    roundTrips: 4,
   },
   {
     path: "/c/tags/location/front-room",
     viewer: "anonymous",
-    queries: 9,
+    queries: 8,
     roundTrips: 4,
   },
   {
@@ -81,8 +81,8 @@ export const QUERY_BUDGETS: readonly QueryBudget[] = [
   {
     path: "/c/tags/manufacturer/williams",
     viewer: "admin",
-    queries: 13,
-    roundTrips: 4,
+    queries: 12,
+    roundTrips: 3,
   },
-  { path: "/c/:collectionId", viewer: "admin", queries: 21, roundTrips: 8 },
+  { path: "/c/:collectionId", viewer: "admin", queries: 18, roundTrips: 4 },
 ];
