@@ -7,7 +7,6 @@ import { Toaster } from "sonner";
 import { ClientLogger } from "~/components/dev/client-logger";
 
 import { CookieConsentBanner } from "~/components/CookieConsentBanner";
-import { SentryInitializer } from "~/components/SentryInitializer";
 import { ClientProviders } from "~/components/layout/ClientProviders";
 import { DEV_SHOW_COOKIE_BANNER_KEY } from "~/lib/cookies/constants";
 import { isProductionRuntime } from "~/lib/runtime-env";
@@ -113,7 +112,6 @@ export default async function RootLayout({
           >
             Skip to main content
           </a>
-          <SentryInitializer />
           {isDevelopment && <ClientLogger />}
           <div className="flex-1 overflow-hidden">{children}</div>
           <Toaster />

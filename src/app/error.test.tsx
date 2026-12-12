@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import * as Sentry from "@sentry/nextjs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import ErrorPage from "./error";
 
 // Mock Sentry to avoid side effects in tests
@@ -11,6 +12,31 @@ vi.mock("@sentry/nextjs", () => ({
 describe("ErrorPage", () => {
   const baseError = Object.assign(new Error("Test failure"), {
     digest: undefined as string | undefined,
+  });
+
+  beforeEach(() => {
+    vi.mocked(Sentry.captureException).mockClear();
+  });
+
+  it("reports an error thrown in the browser to Sentry", () => {
+    render(<ErrorPage error={baseError} reset={vi.fn()} />);
+
+    expect(Sentry.captureException).toHaveBeenCalledOnce();
+    expect(vi.mocked(Sentry.captureException).mock.calls[0]?.[0]).toBe(
+      baseError
+    );
+  });
+
+  // A digest means the server threw it and onRequestError already reported
+  // it with the real message (PINPOINT-3C was the browser's duplicate).
+  it("does not report a server error that carries a digest", () => {
+    const serverError = Object.assign(new Error("Server error"), {
+      digest: "abc123",
+    });
+
+    render(<ErrorPage error={serverError} reset={vi.fn()} />);
+
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
   it("renders 500 heading and description", () => {

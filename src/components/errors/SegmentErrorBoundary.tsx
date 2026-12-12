@@ -1,12 +1,12 @@
 "use client";
 
-import * as Sentry from "@sentry/nextjs";
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import type React from "react";
 import { useEffect } from "react";
 
 import { Button } from "~/components/ui/button";
+import { captureBoundaryError } from "~/lib/observability/capture-boundary-error";
 
 interface SegmentErrorBoundaryProps {
   /** The error passed from Next.js error boundary */
@@ -31,7 +31,8 @@ interface SegmentErrorBoundaryProps {
  * Shared error boundary UI for per-segment error.tsx files.
  *
  * Each segment error.tsx wraps this with its own segment/context/backLabel/backHref.
- * Captures to Sentry via useEffect (required — error.tsx is always a Client Component).
+ * Reports browser errors to Sentry via useEffect (required — error.tsx is always
+ * a Client Component); server errors were already reported by onRequestError.
  */
 export function SegmentErrorBoundary({
   error,
@@ -42,14 +43,7 @@ export function SegmentErrorBoundary({
   backHref,
 }: SegmentErrorBoundaryProps): React.JSX.Element {
   useEffect(() => {
-    Sentry.captureException(error, {
-      contexts: {
-        pinpoint: {
-          segment,
-          digest: error.digest,
-        },
-      },
-    });
+    captureBoundaryError(error, segment);
 
     // Log full error details only in development to avoid leaking stack traces
     // in production DevTools. In production, log digest if present for

@@ -122,6 +122,15 @@ const nextConfig: NextConfig = {
     // off, Vercel keeps restoring and re-saving the stale cache untouched, so
     // re-enabling it needs one production redeploy without the build cache.
     turbopackFileSystemCacheForBuild: false,
+    // PP-th3mj.12: keep server code unminified so Sentry shows real function
+    // names and error class names. Function names come from the deployed code
+    // itself: Turbopack's server source maps carry the original name for only
+    // 43% of PinPoint's own function and class declarations, so source maps
+    // alone left frames like `D` and `as`. Error class names never come from
+    // source maps: postgres.js sets `this.name = this.constructor.name`, so
+    // minified builds report a PostgresError as type `m`. Client and edge code
+    // stay minified. Measured cost in the PR (#TBD).
+    turbopackMinify: { server: false },
   },
   typescript: {
     // App-source project. The root tsconfig.json is references-only after the
