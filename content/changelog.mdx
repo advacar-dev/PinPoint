@@ -1,5 +1,33 @@
 {/* This file is auto-updated by the weekly changelog workflow. Newest entries at top. */}
 
+## December 7, 2026
+
+### New Features
+
+- **Print Issue Lists** — Any issue list can now be printed: Print issues opens its own page with the list's search and filters already in place as print filters you can edit, add to, or remove, plus Group by, Sort by, Direction, Split pages by, and which details each issue shows. A preview shows the Letter-size black-and-white sheets with a pager (phones get a Preview step), Print and Reset to default sit in the bar so they never scroll away, and Save as default remembers your ordering and Include choices for next time. It is on the Issues page and on every Collection and Tag Issues tab, signed in or not
+- **Print Coin Door Stickers** — Print stickers on the Machines list opens a new page that lays out coin door QR stickers, ten to a US Letter sheet: it starts from the machines your list's filters pick, you can add more by hand, and spare stickers repeat the run to fill the last sheet. Each sticker's QR code always scans to the live site, so a test print from anywhere works, and the owner line credits the machine's owner — or reads "On loan from a member of the APC" when nobody owns it
+- **Tag and Collection Filters on Lists** — Machines can now be filtered by Tag and by Collection, and Issues by Machine tag and Machine collection. In the Tag filter each tag type is a group you open and close, with a count of what you have picked inside it; several tags from one type match any of them, while tags from different types narrow to machines that have all of them. Collections match any of the ones you pick. On a Collection or Tag page the filters only narrow what that page already shows, and they carry into Export and into Saved Views
+- **Single Choice and Multiple Choice Tag Types** — A tag type that allows one tag per machine is now called Single choice, and the other kind Multiple choice, everywhere it is named: the tag browse, the machine tag editor, the Move, Merge and Edit machines dialogs, and the Add tag type dialog. Tag type and settings tag pages also get a cleaner header, with a line under the title that reads "5 tags · Single choice", "Automatic · <source>", or how many sets a settings tag has
+- **The Users Page as a Full List** — The admin Users page is now a sortable table of everyone, Active and Invited: search by name, Role, Status and Machines filters, sorting from the list header or the column titles, Built-in and Saved Views, and pagination. Email addresses stay hidden until you turn on Show in the Email column, and each person's ⋯ menu shows their email under their name. A machine count links to the Machines list filtered to that owner, Last sign-in replaces Last seen, and row actions live in a ⋯ menu titled with the person's name — making someone an admin asks first, and an admin can no longer change their own role
+- **An Account for the Collective** — One account can now be marked the Organization account from the Users page, standing for the Collective itself rather than a person. A machine it owns prints "Part of the … collection" on its coin door sticker, and a machine with no owner credits a member of it
+- **Export Without Signing In** — Export on the machine and issue lists is now offered to everyone, signed in or not, with the same columns and the same rows the list is showing
+
+### Improvements
+
+- Pages load faster across the app: machine pages, the Machines list, collection and tag pages, the dashboard, issue lists, and the notifications in the header now ask the database for what they need in far fewer trips
+
+### Bug Fixes
+
+- An issue's initial report gallery also showed photos that were posted in comments. Comment photos now stay with their comment, where they belong
+- A count of someone's machines, or of a collection's or a tag's, could open a shorter list than the number beside it: the link opened On the floor only, while the count leaves out just Removed machines. The links and the counts now agree
+- An invited member who appeared in a machine's timeline — as its owner, say — could not be removed at all. Removing them now works, and the timeline shows them as "Former user"
+- Removing an invited member, resending an invite, or changing someone's role could fail with "Minified React error #441" instead of saying what went wrong. Those buttons now show a readable message
+- "… Show more" on a long collection or tag description sat at the far right of the box, stranded away from the end of the text. It now sits at the end of the last line shown, and drops the "…" when that line ends a paragraph
+- On a phone, opening something from a list's ⋯ sheet — Edit collection, for instance — pulled focus back out of the dialog it had just opened and closed any picker inside it
+- Signed-in pages failed for about twelve minutes late on December 10, after PinPoint held on to more database connections than it was allowed, and some pages hung for minutes afterwards. PinPoint now caps the connections each server keeps, hands back idle ones within seconds, and no longer stacks new queries onto a connection that is already busy
+
+---
+
 ## November 30, 2026
 
 ### Bug Fixes
