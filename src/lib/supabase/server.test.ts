@@ -1,3 +1,7 @@
+import {
+  AuthRetryableFetchError,
+  AuthSessionMissingError,
+} from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { getUserMock, setSentryRequestUserMock } = vi.hoisted(() => ({
@@ -50,6 +54,30 @@ describe("createClient", () => {
     await supabase.auth.getUser();
 
     expect(setSentryRequestUserMock).toHaveBeenCalledWith(undefined);
+  });
+
+  it("clears the Sentry user on the normal no-session response", async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: null },
+      error: new AuthSessionMissingError(),
+    });
+
+    const supabase = await createClient();
+    await supabase.auth.getUser();
+
+    expect(setSentryRequestUserMock).toHaveBeenCalledWith(undefined);
+  });
+
+  it("keeps the Sentry user when the auth service fails", async () => {
+    getUserMock.mockResolvedValue({
+      data: { user: null },
+      error: new AuthRetryableFetchError("fetch failed", 503),
+    });
+
+    const supabase = await createClient();
+    await supabase.auth.getUser();
+
+    expect(setSentryRequestUserMock).not.toHaveBeenCalled();
   });
 
   it("passes an explicit JWT through to Supabase", async () => {

@@ -31,9 +31,11 @@ const DRIZZLE_WRAPPER_MESSAGE_PREFIX = "Failed query:";
 // values>`. The bind values are user data (ids, UUIDs, free text), so every
 // outbound string keeps the SQL and replaces the values. The replacement runs
 // to the end of the string, or to the first V8 stack frame line when the text
-// is a whole stack (a log attribute, a chained cause).
+// is a whole stack (a log attribute, a chained cause). The line break may be a
+// real newline or, in text that was JSON-encoded before it reached a hook, the
+// two characters `\n`.
 const DRIZZLE_QUERY_PARAMS_PATTERN =
-  /(Failed query: [\s\S]*?\nparams: )[\s\S]*?(?=\n {4}at |$)/gu;
+  /(Failed query: [\s\S]*?(?:\n|\\n)params: )[\s\S]*?(?=(?:\n|\\n) {4}at |$)/gu;
 /** Text that replaces the bind values of a Drizzle `Failed query` message. */
 export const REDACTED_QUERY_PARAMS = "[redacted]";
 

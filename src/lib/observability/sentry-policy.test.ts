@@ -753,6 +753,22 @@ describe("Drizzle query params redaction", () => {
     ).toEqual({ error: redacted });
   });
 
+  it("removes bind values from JSON-encoded error text", () => {
+    const encoded = JSON.stringify({
+      err: 'Failed query: insert into "issues" ("title") values ($1)\nparams: Flipper sticks',
+    });
+
+    const result = sentryBeforeSendLog({
+      level: "error",
+      message: "db error",
+      attributes: { payload: encoded },
+    });
+
+    expect(result?.attributes).toEqual({
+      payload: `{"err":"Failed query: insert into \\"issues\\" (\\"title\\") values ($1)\\nparams: ${REDACTED_QUERY_PARAMS}`,
+    });
+  });
+
   it("leaves text that only mentions params untouched", () => {
     const message = "Validation failed\nparams: id must be a UUID";
     expect(sentryBeforeSend({ type: undefined, message })?.message).toBe(
