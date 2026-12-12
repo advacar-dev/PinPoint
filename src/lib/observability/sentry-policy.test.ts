@@ -3,6 +3,8 @@ import type { Breadcrumb, ErrorEvent, Log, Metric } from "@sentry/nextjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  DB_OUTAGE_FINGERPRINT,
+  REDACTED_QUERY_PARAMS,
   SENTRY_DATA_COLLECTION,
   SENTRY_PRIVACY_OPTIONS,
   sentryBeforeBreadcrumb,
@@ -559,6 +561,219 @@ describe("sentryBeforeSend", () => {
         originalException: new Error("Query read timeout"),
       })
     ).toBeNull();
+  });
+});
+
+// Verbatim production strings (2026-12-10 Supavisor outage). The exception
+// type is minified in production builds, so grouping must not use it.
+const EMAXCONN_PRODUCTION_MESSAGE =
+  "(EMAXCONN) max client connections reached, limit: 200";
+const FAILED_QUERY_SQL =
+  'select "id", "name" from "user_profiles" where "user_profiles"."id" = $1 limit $2';
+const QUERY_PARAMS = "8b7c2f8e-5d1a-4c1e-9a4b-0f6b1d2e3c4d,1";
+
+function drizzleOutageEvent(causeMessage: string): {
+  event: ErrorEvent;
+  originalException: Error;
+} {
+  const cause = Object.assign(new Error(causeMessage), { code: "XX000" });
+  const wrapper = new Error(
+    `Failed query: ${FAILED_QUERY_SQL}\nparams: ${QUERY_PARAMS}`,
+    { cause }
+  );
+  return {
+    originalException: wrapper,
+    event: {
+      type: undefined,
+      exception: {
+        values: [
+          { type: "m", value: causeMessage },
+          { type: "f", value: wrapper.message },
+        ],
+      },
+    },
+  };
+}
+
+describe("sentryBeforeSend DB outage grouping", () => {
+  it("groups every failed query of one EMAXCONN outage into one issue, whatever its SQL", () => {
+    const first = drizzleOutageEvent(EMAXCONN_PRODUCTION_MESSAGE);
+    const second = drizzleOutageEvent(EMAXCONN_PRODUCTION_MESSAGE);
+    second.originalException.message = second.originalException.message.replace(
+      "user_profiles",
+      "issues"
+    );
+
+    const results = [first, second].map(({ event, originalException }) =>
+      sentryBeforeSend(event, { originalException })
+    );
+
+    for (const result of results) {
+      expect(result?.fingerprint).toEqual([DB_OUTAGE_FINGERPRINT, "EMAXCONN"]);
+      // The P1 rules filter on these tags; grouping must leave them intact.
+      expect(result?.tags).toMatchObject({
+        alert_tier: "p1",
+        db_error_code: "EMAXCONN",
+      });
+    }
+  });
+
+  it.each([
+    {
+      code: "57014",
+      originalException: Object.assign(
+        new Error("canceling statement due to statement timeout"),
+        { code: "57014" }
+      ),
+    },
+    {
+      code: "QUERY_TIMEOUT",
+      originalException: Object.assign(
+        new Error(
+          "QUERY_TIMEOUT: The query did not finish within query_timeout (7 seconds)"
+        ),
+        { code: "QUERY_TIMEOUT" }
+      ),
+    },
+    {
+      code: "CONNECT_TIMEOUT",
+      originalException: new Error(
+        "write CONNECT_TIMEOUT db.example.test:6543"
+      ),
+    },
+  ])(
+    "groups $code events into one issue per code",
+    ({ code, originalException }) => {
+      const result = sentryBeforeSend(
+        { type: undefined },
+        { originalException }
+      );
+
+      expect(result?.fingerprint).toEqual([DB_OUTAGE_FINGERPRINT, code]);
+    }
+  );
+
+  it("groups an event already tagged by reportError without an exception hint", () => {
+    const result = sentryBeforeSend({
+      type: undefined,
+      tags: { alert_tier: "p1", db_error_code: "57014" },
+    });
+
+    expect(result?.fingerprint).toEqual([DB_OUTAGE_FINGERPRINT, "57014"]);
+  });
+
+  it.each([
+    {
+      label: "a unique violation (23505)",
+      originalException: Object.assign(
+        new Error(
+          'duplicate key value violates unique constraint "issues_pkey"'
+        ),
+        { code: "23505" }
+      ),
+    },
+    {
+      label: "a foreign-key violation (23503)",
+      originalException: Object.assign(
+        new Error("insert or update violates foreign key constraint"),
+        { code: "23503" }
+      ),
+    },
+    {
+      label: "a P0 response-integrity failure",
+      originalException: Object.assign(new Error("ownership mismatch"), {
+        code: "DB_RESPONSE_INTEGRITY",
+      }),
+    },
+  ])("keeps default grouping for $label", ({ originalException }) => {
+    const result = sentryBeforeSend({ type: undefined }, { originalException });
+
+    expect(result).not.toBeNull();
+    expect(result?.fingerprint).toBeUndefined();
+  });
+
+  it("clones a frozen outage event to attach the fingerprint", () => {
+    const frozen: ErrorEvent = Object.freeze({
+      type: undefined,
+      tags: Object.freeze({ alert_tier: "p1", db_error_code: "EMAXCONN" }),
+    });
+
+    const result = sentryBeforeSend(frozen);
+
+    expect(result).not.toBe(frozen);
+    expect(result?.fingerprint).toEqual([DB_OUTAGE_FINGERPRINT, "EMAXCONN"]);
+  });
+});
+
+describe("Drizzle query params redaction", () => {
+  const failedQuery = `Failed query: ${FAILED_QUERY_SQL}\nparams: ${QUERY_PARAMS}`;
+  const redacted = `Failed query: ${FAILED_QUERY_SQL}\nparams: ${REDACTED_QUERY_PARAMS}`;
+
+  it("keeps the SQL and removes bind values from exception values, chained causes and messages", () => {
+    const { event, originalException } = drizzleOutageEvent(
+      EMAXCONN_PRODUCTION_MESSAGE
+    );
+    event.message = failedQuery;
+    event.extra = { stack: `Error: ${failedQuery}\n    at query (db.js:1:1)` };
+
+    const result = sentryBeforeSend(event, { originalException });
+
+    expect(result?.exception?.values).toEqual([
+      { type: "m", value: EMAXCONN_PRODUCTION_MESSAGE },
+      { type: "f", value: redacted },
+    ]);
+    expect(result?.message).toBe(redacted);
+    expect(result?.extra).toEqual({
+      stack: `Error: ${redacted}\n    at query (db.js:1:1)`,
+    });
+    expect(JSON.stringify(result)).not.toContain("8b7c2f8e");
+  });
+
+  it("removes multi-line free-text params", () => {
+    const result = sentryBeforeSend({
+      type: undefined,
+      message: `Failed query: insert into "issues" ("title") values ($1)\nparams: Flipper sticks\nsecond line of the description`,
+    });
+
+    expect(result?.message).toBe(
+      `Failed query: insert into "issues" ("title") values ($1)\nparams: ${REDACTED_QUERY_PARAMS}`
+    );
+  });
+
+  it("removes bind values from breadcrumbs and logs", () => {
+    expect(sentryBeforeBreadcrumb({ message: failedQuery })?.message).toBe(
+      redacted
+    );
+    expect(
+      sentryBeforeSendLog({
+        level: "error",
+        message: "db error",
+        attributes: { error: failedQuery },
+      })?.attributes
+    ).toEqual({ error: redacted });
+  });
+
+  it("removes bind values from JSON-encoded error text", () => {
+    const encoded = JSON.stringify({
+      err: 'Failed query: insert into "issues" ("title") values ($1)\nparams: Flipper sticks',
+    });
+
+    const result = sentryBeforeSendLog({
+      level: "error",
+      message: "db error",
+      attributes: { payload: encoded },
+    });
+
+    expect(result?.attributes).toEqual({
+      payload: `{"err":"Failed query: insert into \\"issues\\" (\\"title\\") values ($1)\\nparams: ${REDACTED_QUERY_PARAMS}`,
+    });
+  });
+
+  it("leaves text that only mentions params untouched", () => {
+    const message = "Validation failed\nparams: id must be a UUID";
+    expect(sentryBeforeSend({ type: undefined, message })?.message).toBe(
+      message
+    );
   });
 });
 
