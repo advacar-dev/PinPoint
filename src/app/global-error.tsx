@@ -1,8 +1,9 @@
 "use client";
 
-import * as Sentry from "@sentry/nextjs";
 import type React from "react";
 import { useEffect } from "react";
+
+import { captureBoundaryError } from "~/lib/observability/capture-boundary-error";
 
 /**
  * Global error boundary — catches errors that escape the root layout.
@@ -16,7 +17,7 @@ export default function GlobalError({
   error: Error & { digest?: string };
 }): React.JSX.Element {
   useEffect(() => {
-    Sentry.captureException(error);
+    captureBoundaryError(error);
   }, [error]);
 
   return (

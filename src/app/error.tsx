@@ -1,11 +1,11 @@
 "use client";
 
-import * as Sentry from "@sentry/nextjs";
 import Link from "next/link";
 import type React from "react";
 import { useEffect } from "react";
 
 import { Button } from "~/components/ui/button";
+import { captureBoundaryError } from "~/lib/observability/capture-boundary-error";
 
 interface ErrorPageProps {
   error: Error & { digest?: string };
@@ -23,8 +23,7 @@ export default function ErrorPage({
   reset,
 }: ErrorPageProps): React.JSX.Element {
   useEffect(() => {
-    // Capture to Sentry (matches global-error.tsx pattern)
-    Sentry.captureException(error);
+    captureBoundaryError(error);
 
     // Log full error details only in development to avoid leaking stack traces
     // in production DevTools. In production, log digest only for correlation.

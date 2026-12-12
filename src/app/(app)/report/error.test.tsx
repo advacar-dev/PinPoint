@@ -11,7 +11,8 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi } from "vitest";
+import * as Sentry from "@sentry/nextjs";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import ReportErrorPage from "./error";
 
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
@@ -19,6 +20,28 @@ vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 describe("ReportErrorPage (report segment error boundary)", () => {
   const baseError = Object.assign(new Error("504 Gateway Timeout"), {
     digest: undefined as string | undefined,
+  });
+
+  beforeEach(() => {
+    vi.mocked(Sentry.captureException).mockClear();
+  });
+
+  it("reports a browser error to Sentry with the report segment", () => {
+    render(<ReportErrorPage error={baseError} reset={vi.fn()} />);
+
+    expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(baseError, {
+      contexts: { pinpoint: { segment: "report" } },
+    });
+  });
+
+  it("does not report a server error that carries a digest", () => {
+    const serverError = Object.assign(new Error("Server error"), {
+      digest: "abc123",
+    });
+
+    render(<ReportErrorPage error={serverError} reset={vi.fn()} />);
+
+    expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
   it("renders the draft-kept heading and message", () => {
