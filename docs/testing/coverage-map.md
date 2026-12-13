@@ -202,7 +202,7 @@ a blank Full-E2E cell is often correct by design) is in the
 
 | Feature surface                 | Unit | Integration | Smoke | Full E2E | Representative tests                                                                                                               |
 | ------------------------------- | :--: | :---------: | :---: | :------: | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Error reporting / Sentry policy |  ✓   |      ✓      |       |          | `components/SentryInitializer.test.tsx`, `lib/observability/sentry-policy.test.ts`, `api/client-logs.route.test.ts`                |
+| Error reporting / Sentry policy |  ✓   |      ✓      |       |          | `app/error.test.tsx`, `lib/observability/sentry-policy.test.ts`, `api/client-logs.route.test.ts`                                   |
 | Config / env validation         |  ✓   |             |       |          | `test/config-validation.test.ts`, `test/unit/supabase-env.test.ts`                                                                 |
 | Codebase lint rules             |  ✓   |             |       |          | `test/lint/action-naming.test.ts`, `test/lint/oxlint-fixtures.test.ts`                                                             |
 | Script & hook guards            |  ✓   |             |       |          | `test/unit/scripts/db-target-guards.test.ts`, `test/unit/drizzle-push-guard.test.ts`, `test/unit/hooks/verify-guard-stack.test.ts` |

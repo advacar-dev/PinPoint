@@ -1,12 +1,12 @@
 "use client";
 
-import * as Sentry from "@sentry/nextjs";
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import type React from "react";
 import { useEffect } from "react";
 
 import { Button } from "~/components/ui/button";
+import { captureBoundaryError } from "~/lib/observability/capture-boundary-error";
 
 interface ErrorPageProps {
   error: Error & { digest?: string };
@@ -26,14 +26,7 @@ export default function ReportErrorPage({
   reset,
 }: ErrorPageProps): React.JSX.Element {
   useEffect(() => {
-    Sentry.captureException(error, {
-      contexts: {
-        pinpoint: {
-          segment: "report",
-          digest: error.digest,
-        },
-      },
-    });
+    captureBoundaryError(error, "report");
 
     if (process.env.NODE_ENV !== "production") {
       console.error(`Unhandled error in segment "report":`, error);
