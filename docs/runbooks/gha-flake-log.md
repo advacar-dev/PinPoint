@@ -59,8 +59,8 @@ bd list --label gha-flake-log --json | jq -r '.[0].id'
 - Label `gha-flake-week`, type `task`, created
   `--parent PP-3w32 --no-inherit-labels -l gha-flake-week`.
 - **Raw sightings are comments on the current week's bead** (append-only,
-  concurrency-safe — each `bd comments add` is an independent insert). The helper
-  find-or-creates this bead automatically.
+  concurrency-safe — each `bd comments add` is an independent insert). Find or
+  create this week's bead before commenting.
 - Triage **closes** them once older than the ~3-week window (see below). Closing
   whole weekly beads is the _only_ way to bound raw-sighting growth, because
   comments are append-only (no delete).
@@ -81,7 +81,7 @@ Note the label is **`gha-flake`** — distinct from the weekly beads' `gha-flake
 
 ### When to log
 
-Log via the helper **only when YOU have judged the failure to be infra**, not a
+Log a sighting **only when YOU have judged the failure to be infra**, not a
 real code/test failure. The log is deliberately high-signal — there is **no
 auto-capture** of every CI failure. A red run you're confident is a network
 timeout, a runner loss, or a download 5xx belongs here; a genuine assertion
@@ -89,25 +89,27 @@ failure or a real regression does not.
 
 ### How to log
 
+Find (or create) the current ISO week's sighting bead (`date -u +%G-W%V`) under
+the `gha-flake-log` root and append a signed sighting comment directly with
+`bd comments add`:
+
 ```bash
-bash scripts/workflow/log-gha-flake.sh <pr#> <run-id> <class> "<symptom>" [--rerun green|red]
+root=$(bd list --label gha-flake-log --json | jq -r '.[0].id')
+week="GHA flakes $(date -u +%G-W%V)"
+bead=$(bd list --label gha-flake-week --status open --json | jq -r --arg t "$week" '[.[] | select(.title == $t)][0].id // empty')
+if [ -z "$bead" ]; then
+  bead=$(bd create "$week" -t task --parent "$root" --no-inherit-labels -l gha-flake-week --json | jq -r '.id')
+fi
+bd comments add "$bead" "class=<class> pr=#<pr#> run=https://github.com/advacar-dev/PinPoint/actions/runs/<run-id> job=<job> step=<step> — <symptom> [rerun=green|red|n/a] —<AgentName>"
 ```
 
 - `<pr#>` — the PR the failed run belongs to (bare number; `0` if none).
 - `<run-id>` — the run id (the number in the run URL).
 - `<class>` — one signature class from the taxonomy below.
 - `<symptom>` — one-line human description of what you saw.
-- `--rerun green|red` — the outcome if you reran. Omit if you haven't rerun yet
-  (records `rerun=n/a`). A rerun that goes **green with no code change** is the
-  strongest infra-flake signal — record it.
-
-The helper resolves the ledger root by label (self-healing, no hardcoded id),
-find-or-creates the current ISO-week sighting bead (creating it as a child of
-the root if this week's doesn't exist yet — concurrent creators converge on the
-oldest matching bead), constructs the run URL, best-effort derives the failing
-job + step via `gh run view` (degrades to `job=unknown step=unknown` if `gh` is
-unavailable or the run is gone), signs the comment, and appends it **to the
-week bead**.
+- `rerun=green|red|n/a` — the outcome if you reran (`n/a` if you haven't rerun
+  yet). A rerun that goes **green with no code change** is the strongest
+  infra-flake signal — record it.
 
 ### Signature taxonomy
 
@@ -126,7 +128,7 @@ Seeded from what `ci.yml` actually does (the real infra-heavy steps):
 
 ### Raw sighting schema
 
-One greppable, signed line per sighting (emitted by the helper):
+One greppable, signed line per sighting:
 
 ```
 class=<class> pr=#<n> run=<run-url> job=<job> step=<step> — <one-line symptom> [rerun=green|red|n/a] —<AgentName>
@@ -235,18 +237,16 @@ bd show "$root"                                                   # current ledg
 
 - **Label lookup:** `bd list --label gha-flake-log --json` returns exactly the
   one ledger root (`PP-3w32`).
-- **Helper:** `bash scripts/workflow/log-gha-flake.sh 9999 <recent-run-id> pnpm-install-network "test sighting" --rerun green`
-  find-or-creates this week's `GHA flakes <ISO-week>` bead and lands a
-  correctly-formatted signed comment on it; `bd comments <week-bead>` shows it.
+- **Logging:** appending a test sighting (`pr=#9999`) via `bd comments add` on
+  this week's `GHA flakes <ISO-week>` bead appears in `bd comments <week-bead>`.
   Sightings are append-only (no delete), so use an obviously-fake `pr=#9999` for
   tests — triage ignores it and the whole week bead is eventually closed.
-- **Skill wiring:** the pr-workflow skill points at the helper at its log-time
+- **Skill wiring:** the pr-workflow skill points at this runbook at its log-time
   decision points; the chores checklist item #8 and the
   `weekly-chore` bead body both carry the triage item.
 
 ## Related
 
-- **Helper:** `scripts/workflow/log-gha-flake.sh`
 - **Chores runbook:** `.agents/skills/pinpoint-chores/SKILL.md` (weekly triage item)
 - **Log-time pointer:** `pinpoint-pr-workflow` (Phase 3.1 + Phase 4.2 escape hatch)
 - **`flaky-test` label** — the _application-test_ flakiness track (distinct owner).

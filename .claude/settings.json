@@ -2,11 +2,16 @@
   "permissions": {
     "allow": [
       "Bash(bash scripts/workflow/approve-ui.sh *)",
+      "Bash(crabbox-slot:*)",
       "Bash(gh pr merge *)",
       "Bash(gh pr update-branch *)",
       "Bash(node scripts/workflow/pr-screenshots.mjs *)",
+      "Bash(pnpm run check)",
       "Bash(pnpm run dev:stop)",
-      "Bash(pnpm run dev:stop --dry-run)"
+      "Bash(pnpm run dev:stop --dry-run)",
+      "Bash(pnpm run test:*)",
+      "Bash(python3 scripts/workflow/pr-watch.py:*)",
+      "Bash(python3 scripts/worktree_reap.py:*)"
     ],
     "deny": [
       "Bash(supabase db push:*)",
@@ -96,16 +101,6 @@
       }
     ],
     "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/preflight-reminder.sh",
-            "timeout": 5
-          }
-        ]
-      },
       {
         "matcher": "Bash",
         "hooks": [

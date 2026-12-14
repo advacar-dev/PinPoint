@@ -60,10 +60,14 @@ Launch these six groups simultaneously:
 ### Group A: Orchestration Baseline
 
 ```bash
-./scripts/workflow/orchestration-status.sh
+gh pr list --state open --limit 50 --json number,title,isDraft,mergeStateStatus,statusCheckRollup,updatedAt
+python3 scripts/worktree_reap.py
+bd ready --limit 10
+bd list --status=in_progress
+gh api repos/advacar-dev/PinPoint/dependabot/alerts --jq '[.[] | select(.state=="open")] | length'
 ```
 
-Covers: open PRs (CI + merge), the location-agnostic `worktree_reap.py` dry-run (finished worktrees, plus orphan slots and Supabase stacks), beads ready/in-progress, and Dependabot alerts. The output template's "Open PRs" and "Worktree Health" sections are filled from this one call — don't re-run those reports separately.
+Covers: open PRs (CI + merge), the location-agnostic `worktree_reap.py` dry-run (finished worktrees, plus orphan slots and Supabase stacks), beads ready/in-progress, and open Dependabot alerts. The output template's "Open PRs" and "Worktree Health" sections are filled from this group.
 
 ### Group B: Security Audit
 

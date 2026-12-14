@@ -121,7 +121,7 @@ older SHA does not qualify.
 
 - `outcome: "passed"` (exit 0): CI Gate passed on `HEAD_SHA`, and on a ready PR Claude Review passed too. On a draft, continue with 3.5 (UI paths) or mark ready (3.4). On a ready PR, adjudicate the `unresolved_threads` it reports (3.3).
 - `outcome: "failed"` (exit 1): CI Gate or Claude Review failed; `ci_gate` and `claude_review` say which. When it can fetch the failed-step log, the watcher saves it and returns its path as `failure_artifact` (under `tmp/gh-monitor/`); if `failure_artifact` is null, open `detail_url` for the run log. Address the failure, commit, and push.
-  - If judged to be a GitHub Actions **infra** flake (network timeout, runner loss, download 5xx, container start): log it with `bash scripts/workflow/log-gha-flake.sh <pr> <run-id> <class> "<symptom>"` before retrying.
+  - If judged to be a GitHub Actions **infra** flake (network timeout, runner loss, download 5xx, container start): log a sighting comment on the current weekly `gha-flake-week` bead (see `docs/runbooks/gha-flake-log.md`) before retrying.
 - `outcome: "stale"` (exit 1): The PR head moved away from `expected_head`. The owner re-checks branch state.
 - `outcome: "conflicting"` (exit 1): Merge conflict developed (`DIRTY` or `CONFLICTING`). Merge `origin/main` into the branch and push.
 - `outcome: "timed_out"` or `"undetermined"` (exit 2): Re-run or investigate API reachability.
@@ -220,7 +220,7 @@ It also waits while auto-merge is armed and GitHub has not yet enqueued the PR. 
 
 ### 4.2 Escape hatches (Tim decides; you can inform, not invoke)
 
-When a gate cannot pass for reasons unrelated to the change (an infrastructure flake, a broken workflow, an emergency hotfix), tell Tim which gate and why, and let him choose: he merges himself, or uses his admin bypass. Log a GitHub Actions flake first with `bash scripts/workflow/log-gha-flake.sh <pr> <run-id> <class> "<symptom>"` (see `docs/runbooks/gha-flake-log.md`). Do not suggest a bypass when a merge conflict exists or the change has not been manually verified safe.
+When a gate cannot pass for reasons unrelated to the change (an infrastructure flake, a broken workflow, an emergency hotfix), tell Tim which gate and why, and let him choose: he merges himself, or uses his admin bypass. Log a GitHub Actions flake first on the current weekly `gha-flake-week` bead (see `docs/runbooks/gha-flake-log.md`). Do not suggest a bypass when a merge conflict exists or the change has not been manually verified safe.
 
 ### 4.3 Dependabot PRs: back-to-back lockfile merges
 
