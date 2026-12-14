@@ -13,9 +13,7 @@
  * re-seeding never duplicates.
  *
  * Demo data, and local-only: `assertLocalDatabase` refuses any non-loopback
- * POSTGRES_URL. Nothing wires this into the preview pipeline
- * (scripts/workflow/preview/preview-migrate-seed.sh), so a hard loopback
- * allowlist costs nothing and closes the "prod env loaded in this shell" path.
+ * POSTGRES_URL, closing the "prod env loaded in this shell" path.
  */
 
 import {

@@ -12,13 +12,13 @@
  * --preview to use random passwords that are never printed.
  * DO NOT use these in production!
  *
- * Remote-capable ON PURPOSE: preview-migrate-seed.sh runs this against an
- * ephemeral Supabase preview branch, so it cannot take the loopback-only
- * `assertLocalDatabase` guard the demo seeds use. Instead it refuses the one
- * target that is never legitimate — the production project — on BOTH endpoints
- * it writes through. That distinction matters: this script creates real auth
- * users via the Admin API against NEXT_PUBLIC_SUPABASE_URL, which is a
- * DIFFERENT variable from POSTGRES_URL and could be pointed at prod on its own.
+ * Remote-capable ON PURPOSE: this script can target a non-production remote
+ * Supabase branch, so it cannot take the loopback-only `assertLocalDatabase`
+ * guard the demo seeds use. Instead it refuses the one target that is never
+ * legitimate — the production project — on BOTH endpoints it writes through.
+ * That distinction matters: this script creates real auth users via the Admin
+ * API against NEXT_PUBLIC_SUPABASE_URL, which is a DIFFERENT variable from
+ * POSTGRES_URL and could be pointed at prod on its own.
  */
 
 import { randomBytes } from "node:crypto";

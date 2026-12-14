@@ -29,10 +29,10 @@ if (!POSTGRES_URL) {
   process.exit(1);
 }
 
-// Remote-capable — preview-migrate-seed.sh runs this against a preview branch —
-// so no loopback-only guard, but never production: prod fills this table from
-// the live PinballMap API on a weekly cron, and overwriting it with the offline
-// fixture mirror would silently shrink the machine-linking picker.
+// Remote-capable (non-production branches), so no loopback-only guard, but
+// never production: prod fills this table from the live PinballMap API on a
+// weekly cron, and overwriting it with the offline fixture mirror would
+// silently shrink the machine-linking picker.
 assertNotPinPointProduction(POSTGRES_URL, "POSTGRES_URL");
 
 const fixturesDir = join(

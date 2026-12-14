@@ -171,8 +171,8 @@ PinPoint is designed to run on **Vercel + Supabase**:
 1. Push your code to GitHub.
 2. Import the repo into Vercel.
 3. Configure environment variables in Vercel to match your `.env.local`.
-4. Point the app at the production Supabase project. Preview database branches are
-   created only on demand through the `/preview` PR command.
+4. Point the app at the production Supabase project. Automatic Vercel
+   deployments are limited to `main` via `vercel.json`.
 
 CI is configured via `.github/workflows/ci.yml` and mirrors the `pnpm run preflight` pipeline.
 Production remains `pnpm run migrate:production` followed by `next build`; a
