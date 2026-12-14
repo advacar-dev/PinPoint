@@ -58,7 +58,11 @@ describe("GET /api/health/db (unit)", () => {
 
   it("defaults commit to 'dev' when VERCEL_GIT_COMMIT_SHA is unset", async () => {
     vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "");
-    executeMock.mockResolvedValue([]);
+    let callCount = 0;
+    executeMock.mockImplementation(() => {
+      callCount += 1;
+      return Promise.resolve([{ probe: callCount }]);
+    });
 
     const GET = await loadGet();
     const response = await GET();

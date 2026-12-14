@@ -200,4 +200,16 @@ describe("runConcurrentDatabaseProbe", () => {
       "Database health probe reply mismatch"
     );
   });
+
+  it("fails closed when a probe returns an empty or missing row", async () => {
+    const emptyArrayProbe = vi.fn(() => Promise.resolve([]));
+    await expect(runConcurrentDatabaseProbe(emptyArrayProbe)).rejects.toThrow(
+      "Database health probe reply mismatch"
+    );
+
+    const emptyRowsProbe = vi.fn(() => Promise.resolve({ rows: [] }));
+    await expect(runConcurrentDatabaseProbe(emptyRowsProbe)).rejects.toThrow(
+      "Database health probe reply mismatch"
+    );
+  });
 });

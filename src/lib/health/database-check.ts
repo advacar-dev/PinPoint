@@ -69,7 +69,7 @@ export async function runConcurrentDatabaseProbe(
   for (let i = 0; i < probeIds.length; i += 1) {
     const expected = probeIds[i];
     const actual = extractProbeValue(results[i]);
-    if (actual !== null && actual !== expected) {
+    if (actual !== expected) {
       throw new Error("Database health probe reply mismatch");
     }
   }

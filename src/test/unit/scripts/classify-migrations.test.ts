@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
-  type classifyMigrationFiles,
   classifyMigrationSql,
   extractConcurrentIndexTargets,
   hasNonTransactionalPragma,
@@ -342,12 +341,15 @@ describe("lintMigrationFiles (Squawk + classifier) & CLI", () => {
       { encoding: "utf8" }
     );
     expect(cli.status).toBe(0);
-    const parsed = JSON.parse(cli.stdout) as ReturnType<
-      typeof classifyMigrationFiles
-    >;
-    expect(parsed.destructive).toBe(true);
-    expect(parsed.nonTransactional).toBe(false);
-    expect(parsed.reasons).toHaveLength(1);
-    expect(parsed.reasons[0]?.rule).toBe("drop-column");
+    const parsed: unknown = JSON.parse(cli.stdout);
+    expect(parsed).toMatchObject({
+      destructive: true,
+      nonTransactional: false,
+      reasons: [
+        expect.objectContaining({
+          rule: "drop-column",
+        }),
+      ],
+    });
   });
 });
