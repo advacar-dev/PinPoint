@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDatabaseHealthCheck } from "./database-check";
+import {
+  createDatabaseHealthCheck,
+  DATABASE_HEALTH_CONCURRENT_PROBES,
+  resolveHealthCommit,
+  runConcurrentDatabaseProbe,
+} from "./database-check";
 
 describe("createDatabaseHealthCheck", () => {
   beforeEach(() => {
@@ -144,5 +149,55 @@ describe("createDatabaseHealthCheck", () => {
     await expect(check()).resolves.toEqual({ healthy: false, reason: "error" });
     clock += 5_000;
     await expect(check()).resolves.toEqual({ healthy: true });
+  });
+});
+
+describe("resolveHealthCommit", () => {
+  it("returns the 7-char lowercase prefix of a valid commit SHA", () => {
+    expect(
+      resolveHealthCommit("A1B2C3D4e5f60718293a4b5c6d7e8f9012345678")
+    ).toBe("a1b2c3d");
+    expect(resolveHealthCommit("  deadbeef  ")).toBe("deadbee");
+  });
+
+  it.each([undefined, "", "   ", "abc", "not-a-hex-sha", "ghijklm"])(
+    "falls back to 'dev' for %o",
+    (input) => {
+      expect(resolveHealthCommit(input)).toBe("dev");
+    }
+  );
+});
+
+describe("runConcurrentDatabaseProbe", () => {
+  it("runs all probes concurrently in parallel and succeeds on matching postgres-js and PGlite shapes", async () => {
+    let active = 0;
+    let peakActive = 0;
+    const executeProbe = vi.fn(async (probeId: number) => {
+      active += 1;
+      peakActive = Math.max(peakActive, active);
+      await Promise.resolve();
+      active -= 1;
+      return probeId === 1
+        ? [{ probe: probeId }]
+        : { rows: [{ probe: probeId }] };
+    });
+
+    await expect(
+      runConcurrentDatabaseProbe(executeProbe)
+    ).resolves.toBeUndefined();
+    expect(executeProbe).toHaveBeenCalledTimes(
+      DATABASE_HEALTH_CONCURRENT_PROBES
+    );
+    expect(peakActive).toBe(DATABASE_HEALTH_CONCURRENT_PROBES);
+  });
+
+  it("rejects if a pooler misroutes one query's reply to another probe", async () => {
+    const executeProbe = vi.fn((probeId: number) =>
+      Promise.resolve([{ probe: probeId === 1 ? 2 : probeId }])
+    );
+
+    await expect(runConcurrentDatabaseProbe(executeProbe)).rejects.toThrow(
+      "Database health probe reply mismatch"
+    );
   });
 });

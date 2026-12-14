@@ -1,0 +1,353 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+import {
+  type classifyMigrationFiles,
+  classifyMigrationSql,
+  extractConcurrentIndexTargets,
+  hasNonTransactionalPragma,
+  isBaselineMigrationFile,
+  lintMigrationFiles,
+  NON_TRANSACTIONAL_PRAGMA,
+} from "../../../../scripts/classify-migrations.mjs";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "classify-migrations-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("classifyMigrationSql — destructive DDL detection", () => {
+  it.each([
+    ["DROP TABLE", 'DROP TABLE "old_items";', "drop-table"],
+    ["DROP SCHEMA", "DROP SCHEMA IF EXISTS legacy CASCADE;", "drop-schema"],
+    ["DROP TYPE", 'DROP TYPE "public"."old_enum";', "drop-type"],
+    ["DROP INDEX", 'DROP INDEX "idx_old";', "drop-index"],
+    [
+      "ALTER TABLE DROP COLUMN",
+      'ALTER TABLE "machines" DROP COLUMN "legacy_col";',
+      "drop-column",
+    ],
+    [
+      "ALTER TABLE DROP bare column",
+      'ALTER TABLE "machines" DROP IF EXISTS legacy_col;',
+      "drop-column",
+    ],
+    [
+      "ALTER TABLE DROP CONSTRAINT",
+      'ALTER TABLE "issues" DROP CONSTRAINT "issues_check";',
+      "drop-constraint",
+    ],
+    [
+      "ALTER TABLE RENAME COLUMN",
+      'ALTER TABLE "machines" RENAME COLUMN "a" TO "b";',
+      "rename",
+    ],
+    [
+      "ALTER TABLE RENAME TO",
+      'ALTER TABLE "old_name" RENAME TO "new_name";',
+      "rename",
+    ],
+    ["ALTER INDEX RENAME", 'ALTER INDEX "idx_a" RENAME TO "idx_b";', "rename"],
+    [
+      "ALTER COLUMN TYPE",
+      'ALTER TABLE "issues" ALTER COLUMN "title" SET DATA TYPE varchar(200);',
+      "alter-column-type",
+    ],
+    [
+      "ALTER COLUMN TYPE shorthand",
+      'ALTER TABLE "issues" ALTER "title" TYPE varchar(200);',
+      "alter-column-type",
+    ],
+    [
+      "ADD COLUMN NOT NULL without DEFAULT",
+      'ALTER TABLE "machines" ADD COLUMN "serial" text NOT NULL;',
+      "add-column-not-null-without-default",
+    ],
+    [
+      "ALTER COLUMN SET NOT NULL",
+      'ALTER TABLE "machines" ALTER COLUMN "serial" SET NOT NULL;',
+      "set-not-null",
+    ],
+    ["TRUNCATE", 'TRUNCATE TABLE "audit_log";', "truncate"],
+    [
+      "DELETE FROM data rewrite",
+      "DELETE FROM \"issues\" WHERE status = 'closed';",
+      "data-rewrite-delete",
+    ],
+    [
+      "UPDATE data rewrite",
+      "UPDATE \"issues\" SET status = 'fixed' WHERE status = 'old';",
+      "data-rewrite-update",
+    ],
+    [
+      "CTE DELETE data rewrite",
+      'WITH doomed AS (SELECT id FROM "issues") DELETE FROM "issues" WHERE id IN (SELECT id FROM doomed);',
+      "data-rewrite-delete",
+    ],
+    [
+      "DO block UPDATE rewrite",
+      "DO $$ BEGIN IF true THEN UPDATE machines SET name = 'x'; END IF; END $$;",
+      "data-rewrite-update",
+    ],
+    [
+      "blocking ADD CONSTRAINT CHECK",
+      'ALTER TABLE "issues" ADD CONSTRAINT "issues_len" CHECK (length(title) > 0);',
+      "blocking-add-constraint",
+    ],
+    [
+      "blocking ADD CONSTRAINT FOREIGN KEY",
+      'ALTER TABLE "issues" ADD CONSTRAINT "fk_m" FOREIGN KEY ("m_id") REFERENCES "machines"("id");',
+      "blocking-add-constraint",
+    ],
+    [
+      "blocking CREATE UNIQUE INDEX",
+      'CREATE UNIQUE INDEX "idx_users_email" ON "user_profiles" ("email");',
+      "blocking-unique-index",
+    ],
+    [
+      "CREATE POLICY",
+      'CREATE POLICY "p1" ON "issues" FOR SELECT USING (true);',
+      "rls-create-policy",
+    ],
+    [
+      "ALTER POLICY",
+      'ALTER POLICY "p1" ON "issues" USING (false);',
+      "rls-alter-policy",
+    ],
+    [
+      "DROP POLICY",
+      'DROP POLICY IF EXISTS "p1" ON "issues";',
+      "rls-drop-policy",
+    ],
+    [
+      "DISABLE ROW LEVEL SECURITY",
+      'ALTER TABLE "issues" DISABLE ROW LEVEL SECURITY;',
+      "rls-disable",
+    ],
+  ])("classifies %s as destructive (%s)", (_label, sqlText, expectedRule) => {
+    const result = classifyMigrationSql(sqlText);
+    expect(result.destructive).toBe(true);
+    expect(result.reasons.map((r) => r.rule)).toContain(expectedRule);
+  });
+
+  it("inspects multi-clause ALTER TABLE statements independently", () => {
+    const sqlText =
+      'ALTER TABLE "machines" ADD COLUMN "a" text NOT NULL, ADD COLUMN "b" text NOT NULL DEFAULT \'ok\';';
+    const result = classifyMigrationSql(sqlText);
+    expect(result.destructive).toBe(true);
+    expect(result.reasons).toHaveLength(1);
+    expect(result.reasons[0]?.rule).toBe("add-column-not-null-without-default");
+  });
+
+  it.each([
+    [
+      "CREATE TABLE with inline NOT NULL & constraints",
+      `CREATE TABLE "widgets" (
+        "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        "name" text NOT NULL,
+        "slug" text UNIQUE NOT NULL
+      );`,
+    ],
+    ["ADD COLUMN nullable", 'ALTER TABLE "machines" ADD COLUMN "notes" text;'],
+    [
+      "ADD COLUMN NOT NULL with DEFAULT",
+      'ALTER TABLE "machines" ADD COLUMN "archived" boolean NOT NULL DEFAULT false;',
+    ],
+    [
+      "ADD COLUMN GENERATED ALWAYS AS STORED NOT NULL",
+      'ALTER TABLE "machines" ADD COLUMN "full_label" text GENERATED ALWAYS AS (name) STORED NOT NULL;',
+    ],
+    [
+      "non-blocking CHECK constraint NOT VALID",
+      'ALTER TABLE "issues" ADD CONSTRAINT "issues_len" CHECK (length(title) > 0) NOT VALID;',
+    ],
+    [
+      "VALIDATE CONSTRAINT step 2",
+      'ALTER TABLE "issues" VALIDATE CONSTRAINT "issues_len";',
+    ],
+    [
+      "UNIQUE constraint USING INDEX step 2",
+      'ALTER TABLE "machines" ADD CONSTRAINT "machines_slug_uq" UNIQUE USING INDEX "idx_machines_slug_uq";',
+    ],
+    [
+      "CREATE UNIQUE INDEX CONCURRENTLY",
+      `${NON_TRANSACTIONAL_PRAGMA}\nCREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "idx_machines_slug_uq" ON "machines" ("slug");`,
+    ],
+    [
+      "ALTER TYPE ADD VALUE",
+      `${NON_TRANSACTIONAL_PRAGMA}\nALTER TYPE "public"."issue_status" ADD VALUE IF NOT EXISTS 'triaged';`,
+    ],
+    [
+      "destructive keywords inside comments and string literals only",
+      `-- DROP TABLE machines; DELETE FROM issues;
+       /* TRUNCATE TABLE users; /* nested DROP SCHEMA public; */ */
+       ALTER TABLE "machines" ADD COLUMN "note" text NOT NULL DEFAULT 'DROP TABLE foo; UPDATE bar SET x = 1';`,
+    ],
+    [
+      "CREATE OR REPLACE FUNCTION body containing UPDATE",
+      `CREATE OR REPLACE FUNCTION public.touch_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
+       BEGIN
+         UPDATE public.machines SET updated_at = now() WHERE id = NEW.id;
+         RETURN NEW;
+       END;
+       $$;`,
+    ],
+  ])(
+    "classifies safe additive migration as non-destructive: %s",
+    (_label, sqlText) => {
+      const result = classifyMigrationSql(sqlText);
+      expect(result.destructive).toBe(false);
+      expect(result.reasons).toEqual([]);
+    }
+  );
+});
+
+describe("non-transactional pragma & concurrent index rules", () => {
+  it("recognizes -- pinpoint:non-transactional only in leading comment header", () => {
+    expect(
+      hasNonTransactionalPragma(
+        `-- generated\n${NON_TRANSACTIONAL_PRAGMA}\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx ON t (c);`
+      )
+    ).toBe(true);
+    expect(
+      hasNonTransactionalPragma(
+        `SELECT 1;\n${NON_TRANSACTIONAL_PRAGMA}\nCREATE INDEX CONCURRENTLY IF NOT EXISTS idx ON t (c);`
+      )
+    ).toBe(false);
+  });
+
+  it("flags CONCURRENTLY or ALTER TYPE ADD VALUE without the pragma", () => {
+    const concurrent = classifyMigrationSql(
+      'CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_a" ON "t" ("c");'
+    );
+    expect(concurrent.nonTransactional).toBe(false);
+    expect(concurrent.requiresNonTransactional).toBe(true);
+    expect(concurrent.lintErrors.map((e) => e.rule)).toContain(
+      "require-non-transactional-pragma"
+    );
+
+    const alterType = classifyMigrationSql(
+      "ALTER TYPE issue_severity ADD VALUE 'blocker';"
+    );
+    expect(alterType.lintErrors.map((e) => e.rule)).toContain(
+      "require-non-transactional-pragma"
+    );
+  });
+
+  it("requires IF NOT EXISTS on non-transactional CREATE INDEX CONCURRENTLY", () => {
+    const missingIfNotExists = classifyMigrationSql(
+      `${NON_TRANSACTIONAL_PRAGMA}\nCREATE UNIQUE INDEX CONCURRENTLY "idx_a" ON "public"."t" ("c");`
+    );
+    expect(missingIfNotExists.nonTransactional).toBe(true);
+    expect(missingIfNotExists.lintErrors.map((e) => e.rule)).toContain(
+      "concurrent-index-require-if-not-exists"
+    );
+  });
+
+  it("forbids explicit BEGIN/COMMIT in non-transactional migrations", () => {
+    const res = classifyMigrationSql(
+      `${NON_TRANSACTIONAL_PRAGMA}\nBEGIN;\nCREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_a" ON "t" ("c");\nCOMMIT;`
+    );
+    expect(res.lintErrors.map((e) => e.rule)).toContain(
+      "non-transactional-forbids-explicit-tx"
+    );
+  });
+
+  it("extracts schema-qualified and unqualified concurrent index targets", () => {
+    const targets = extractConcurrentIndexTargets(`
+      ${NON_TRANSACTIONAL_PRAGMA}
+      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_unqualified" ON "machines" ("name");
+      CREATE UNIQUE INDEX CONCURRENTLY "public"."idx_qualified" ON "public"."machines" ("slug");
+    `);
+    expect(targets).toEqual([
+      expect.objectContaining({
+        schema: null,
+        name: "idx_unqualified",
+        ifNotExists: true,
+      }),
+      expect.objectContaining({
+        schema: "public",
+        name: "idx_qualified",
+        ifNotExists: false,
+      }),
+    ]);
+  });
+});
+
+describe("lintMigrationFiles (Squawk + classifier) & CLI", () => {
+  it("grandfathers baseline migrations <= 0117 and lints >= 0118", () => {
+    expect(isBaselineMigrationFile("drizzle/0000_initv2.sql")).toBe(true);
+    expect(
+      isBaselineMigrationFile("drizzle/0117_organization-account.sql")
+    ).toBe(true);
+    expect(isBaselineMigrationFile("drizzle/0118_new-feature.sql")).toBe(false);
+  });
+
+  it("passes Squawk + classifier on valid additive and non-transactional migrations", () => {
+    const dir = makeTempDir();
+    const additive = path.join(dir, "0118_add-column.sql");
+    const concurrent = path.join(dir, "0119_add-index.sql");
+
+    writeFileSync(
+      additive,
+      'ALTER TABLE "machines" ADD COLUMN "notes" text;\n'
+    );
+    writeFileSync(
+      concurrent,
+      `${NON_TRANSACTIONAL_PRAGMA}\nCREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_machines_notes" ON "machines" ("notes");\n`
+    );
+
+    const report = lintMigrationFiles([additive, concurrent]);
+    expect(report.ok).toBe(true);
+    expect(report.errors).toEqual([]);
+    expect(report.checkedFiles).toEqual([additive, concurrent]);
+  });
+
+  it("fails Squawk on a blocking non-concurrent index in a post-baseline migration", () => {
+    const dir = makeTempDir();
+    const blocking = path.join(dir, "0118_blocking-index.sql");
+    writeFileSync(
+      blocking,
+      'CREATE INDEX "idx_machines_notes" ON "machines" ("notes");\n'
+    );
+
+    const report = lintMigrationFiles([blocking]);
+    expect(report.ok).toBe(false);
+    expect(report.errors.join("\n")).toContain(
+      "require-concurrent-index-creation"
+    );
+  });
+
+  it("CLI outputs machine-readable JSON for classifyMigrationFiles", () => {
+    const dir = makeTempDir();
+    const file = path.join(dir, "0118_drop-col.sql");
+    writeFileSync(file, 'ALTER TABLE "machines" DROP COLUMN "legacy";\n');
+
+    const cli = spawnSync(
+      process.execPath,
+      [path.resolve(process.cwd(), "scripts/classify-migrations.mjs"), file],
+      { encoding: "utf8" }
+    );
+    expect(cli.status).toBe(0);
+    const parsed = JSON.parse(cli.stdout) as ReturnType<
+      typeof classifyMigrationFiles
+    >;
+    expect(parsed.destructive).toBe(true);
+    expect(parsed.nonTransactional).toBe(false);
+    expect(parsed.reasons).toHaveLength(1);
+    expect(parsed.reasons[0]?.rule).toBe("drop-column");
+  });
+});

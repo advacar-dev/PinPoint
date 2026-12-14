@@ -1,0 +1,16 @@
+# Squawk PostgreSQL migration linter configuration.
+# Postgres major version matches supabase/config.toml.template (major_version = 17).
+pg_version = "17.0"
+
+# Drizzle runs normal migrations inside a transaction block. Non-transactional
+# migrations opt out via `-- pinpoint:non-transactional` (the migration lint
+# wrapper passes `--no-assume-in-transaction` automatically for those files).
+assume_in_transaction = true
+
+# scripts/migrate-production.ts enforces lock_timeout = '5s' and
+# statement_timeout = '30s' centrally on every migration session/transaction,
+# so Drizzle-generated SQL files do not repeat SET timeout statements.
+excluded_rules = [
+  "require-lock-timeout",
+  "require-statement-timeout",
+]

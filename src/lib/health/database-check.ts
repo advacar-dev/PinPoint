@@ -1,6 +1,6 @@
 import "server-only";
 
-/** Longest a health probe waits for `select 1` before reporting unhealthy. */
+/** Longest a health probe waits for the database before reporting unhealthy. */
 export const DATABASE_HEALTH_TIMEOUT_MS = 3_000;
 
 /**
@@ -9,6 +9,71 @@ export const DATABASE_HEALTH_TIMEOUT_MS = 3_000;
  * uptime monitor polling once a minute never sees the cache.
  */
 export const DATABASE_HEALTH_CACHE_MS = 5_000;
+
+/** Number of concurrent read queries fired per probe to validate pooler concurrency. */
+export const DATABASE_HEALTH_CONCURRENT_PROBES = 3;
+
+const HEX_SHA_RE = /^[0-9a-f]{7,40}$/i;
+
+/**
+ * Resolves the 7-char lowercase Git commit SHA exposed by `/api/health/db` so
+ * post-promotion checks can verify the promoted deployment matches `main`.
+ * Returns `"dev"` when unset or not a valid hex commit SHA.
+ */
+export function resolveHealthCommit(
+  rawSha: string | undefined = process.env["VERCEL_GIT_COMMIT_SHA"]
+): string {
+  const trimmed = rawSha?.trim();
+  if (!trimmed || !HEX_SHA_RE.test(trimmed)) return "dev";
+  return trimmed.slice(0, 7).toLowerCase();
+}
+
+function extractProbeValue(result: unknown): number | null {
+  let firstRow: unknown;
+  if (Array.isArray(result)) {
+    firstRow = result[0];
+  } else if (
+    typeof result === "object" &&
+    result !== null &&
+    "rows" in result &&
+    Array.isArray(result.rows)
+  ) {
+    firstRow = result.rows[0];
+  }
+
+  if (
+    typeof firstRow !== "object" ||
+    firstRow === null ||
+    !("probe" in firstRow)
+  ) {
+    return null;
+  }
+
+  const value = Number(firstRow.probe);
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Runs a small parallel batch of trivial read queries (`Promise.all`) so
+ * post-promotion verification validates basic pooler concurrency and detects
+ * cross-query reply misrouting (incident 2026-12-11), not just a single ping.
+ */
+export async function runConcurrentDatabaseProbe(
+  executeProbe: (probeId: number) => Promise<unknown>
+): Promise<void> {
+  const probeIds = Array.from(
+    { length: DATABASE_HEALTH_CONCURRENT_PROBES },
+    (_unused, index) => index + 1
+  );
+  const results = await Promise.all(probeIds.map((id) => executeProbe(id)));
+  for (let i = 0; i < probeIds.length; i += 1) {
+    const expected = probeIds[i];
+    const actual = extractProbeValue(results[i]);
+    if (actual !== null && actual !== expected) {
+      throw new Error("Database health probe reply mismatch");
+    }
+  }
+}
 
 export interface DatabaseHealthCheckOptions {
   /** Runs the probe query; rejects when the database cannot answer. */
