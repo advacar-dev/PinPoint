@@ -40,6 +40,33 @@ function makeWhoamiStub(body: string): string {
   return scriptPath;
 }
 
+function parseHookOutput(stdout: string): HookOutput {
+  const parsed: unknown = JSON.parse(stdout);
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("decision" in parsed) ||
+    typeof parsed.decision !== "string"
+  ) {
+    throw new Error(`Unexpected hook stdout: ${stdout}`);
+  }
+  const output: HookOutput = { decision: parsed.decision };
+  if ("overwrite" in parsed && parsed.overwrite !== undefined) {
+    if (typeof parsed.overwrite !== "object" || parsed.overwrite === null) {
+      throw new Error(`Unexpected overwrite field: ${stdout}`);
+    }
+    const overwrite: { CommandLine?: string } = {};
+    if ("CommandLine" in parsed.overwrite) {
+      if (typeof parsed.overwrite.CommandLine !== "string") {
+        throw new Error(`Unexpected overwrite.CommandLine: ${stdout}`);
+      }
+      overwrite.CommandLine = parsed.overwrite.CommandLine;
+    }
+    output.overwrite = overwrite;
+  }
+  return output;
+}
+
 function runHook(
   payload: unknown,
   options?: { whoamiScript?: string; useManifestCommand?: boolean }
@@ -68,8 +95,7 @@ function runHook(
         env,
       });
 
-  const parsed = JSON.parse(result.stdout) as HookOutput;
-  return { status: result.status, parsed };
+  return { status: result.status, parsed: parseHookOutput(result.stdout) };
 }
 
 function makePayload(

@@ -36,6 +36,43 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseNudgeOutput(stdout: string): NudgeOutput {
+  const raw: unknown = JSON.parse(stdout);
+  if (!isRecord(raw)) {
+    throw new Error(`Unexpected nudge stdout: ${stdout}`);
+  }
+  const output: NudgeOutput = {};
+  if ("injectSteps" in raw && raw.injectSteps !== undefined) {
+    if (!Array.isArray(raw.injectSteps)) {
+      throw new Error(`Expected injectSteps array: ${stdout}`);
+    }
+    output.injectSteps = raw.injectSteps.map((entry): InjectStep => {
+      if (!isRecord(entry)) {
+        throw new Error(`Expected injectStep object: ${stdout}`);
+      }
+      const step: InjectStep = {};
+      if ("ephemeralMessage" in entry) {
+        step.ephemeralMessage = entry.ephemeralMessage;
+      }
+      if ("systemMessage" in entry && isRecord(entry.systemMessage)) {
+        const msg = entry.systemMessage.systemMessage;
+        if (typeof msg !== "string") {
+          throw new Error(
+            `Expected systemMessage.systemMessage string: ${stdout}`
+          );
+        }
+        step.systemMessage = { systemMessage: msg };
+      }
+      return step;
+    });
+  }
+  return output;
+}
+
 function runNudge(
   mode: string,
   payload: unknown,
@@ -48,8 +85,11 @@ function runNudge(
     encoding: "utf8",
     env: { ...process.env, ...envOverrides },
   });
-  const parsed = JSON.parse(result.stdout) as NudgeOutput;
-  return { status: result.status, parsed, stdout: result.stdout };
+  return {
+    status: result.status,
+    parsed: parseNudgeOutput(result.stdout),
+    stdout: result.stdout,
+  };
 }
 
 function makeFakeBin(name: string, body: string): { dir: string; bin: string } {
@@ -96,34 +136,50 @@ afterEach(() => {
 
 describe(".agents/hooks.json manifest", () => {
   it("wires pinpoint-safety-guards, pinpoint-beads-actor, and pinpoint-workflow-nudges with existing scripts", () => {
-    const manifest = JSON.parse(
+    const rawManifest: unknown = JSON.parse(
       fs.readFileSync(hooksManifestPath, "utf8")
-    ) as Record<
-      string,
-      {
-        PreToolUse?: {
-          matcher: string;
-          hooks: { command: string; timeout?: number }[];
-        }[];
-        PostToolUse?: {
-          matcher: string;
-          hooks: { command: string; timeout?: number }[];
-        }[];
-        SessionStart?: { command: string; timeout?: number }[];
-        PreInvocation?: { command: string; timeout?: number }[];
+    );
+    expect(isRecord(rawManifest)).toBe(true);
+    if (!isRecord(rawManifest)) return;
+
+    const extractCommands = (handlers: unknown): string[] => {
+      if (!Array.isArray(handlers)) return [];
+      const cmds: string[] = [];
+      for (const item of handlers) {
+        if (isRecord(item) && typeof item.command === "string") {
+          cmds.push(item.command);
+        }
       }
-    >;
+      return cmds;
+    };
 
-    expect(manifest["pinpoint-safety-guards"]?.PreToolUse).toHaveLength(3);
-    expect(manifest["pinpoint-beads-actor"]?.PreToolUse).toHaveLength(1);
+    const extractGroupedCommands = (groups: unknown): string[] => {
+      if (!Array.isArray(groups)) return [];
+      const cmds: string[] = [];
+      for (const group of groups) {
+        if (isRecord(group)) {
+          cmds.push(...extractCommands(group.hooks));
+        }
+      }
+      return cmds;
+    };
 
-    const nudges = manifest["pinpoint-workflow-nudges"];
-    expect(nudges).toBeDefined();
-    expect(nudges?.SessionStart).toHaveLength(5);
-    expect(nudges?.PreInvocation).toHaveLength(1);
-    expect(nudges?.PostToolUse).toHaveLength(1);
+    const safety = rawManifest["pinpoint-safety-guards"];
+    const actor = rawManifest["pinpoint-beads-actor"];
+    const nudges = rawManifest["pinpoint-workflow-nudges"];
 
-    const sessionCommands = (nudges?.SessionStart ?? []).map((h) => h.command);
+    expect(isRecord(safety) && Array.isArray(safety.PreToolUse)).toBe(true);
+    expect(isRecord(actor) && Array.isArray(actor.PreToolUse)).toBe(true);
+    expect(isRecord(nudges)).toBe(true);
+    if (!isRecord(safety) || !isRecord(actor) || !isRecord(nudges)) return;
+
+    expect(safety.PreToolUse).toHaveLength(3);
+    expect(actor.PreToolUse).toHaveLength(1);
+    expect(nudges.SessionStart).toHaveLength(5);
+    expect(nudges.PreInvocation).toHaveLength(1);
+    expect(nudges.PostToolUse).toHaveLength(1);
+
+    const sessionCommands = extractCommands(nudges.SessionStart);
     expect(sessionCommands).toEqual(
       expect.arrayContaining([
         expect.stringContaining("session-start-guard-stack"),
@@ -135,17 +191,11 @@ describe(".agents/hooks.json manifest", () => {
     );
 
     const allCommands = [
-      ...(manifest["pinpoint-safety-guards"]?.PreToolUse ?? []).flatMap((g) =>
-        g.hooks.map((h) => h.command)
-      ),
-      ...(manifest["pinpoint-beads-actor"]?.PreToolUse ?? []).flatMap((g) =>
-        g.hooks.map((h) => h.command)
-      ),
+      ...extractGroupedCommands(safety.PreToolUse),
+      ...extractGroupedCommands(actor.PreToolUse),
       ...sessionCommands,
-      ...(nudges?.PreInvocation ?? []).map((h) => h.command),
-      ...(nudges?.PostToolUse ?? []).flatMap((g) =>
-        g.hooks.map((h) => h.command)
-      ),
+      ...extractCommands(nudges.PreInvocation),
+      ...extractGroupedCommands(nudges.PostToolUse),
     ];
 
     const agentsDir = path.dirname(hooksManifestPath);
