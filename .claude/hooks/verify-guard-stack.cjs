@@ -34,6 +34,7 @@ const REQUIRED_ASK = [
   "mcp__*__execute_sql",
   "mcp__*__apply_migration",
   "mcp__*__deploy_edge_function",
+  "mcp__*__create_edge_function_secret",
   "mcp__*__pause_project",
   "mcp__*__restore_project",
   "mcp__*__create_project",

@@ -27,6 +27,7 @@ const SUPABASE_ASK = [
   "mcp__*__execute_sql",
   "mcp__*__apply_migration",
   "mcp__*__deploy_edge_function",
+  "mcp__*__create_edge_function_secret",
   "mcp__*__pause_project",
   "mcp__*__restore_project",
   "mcp__*__create_project",
@@ -110,13 +111,17 @@ describe("verify-guard-stack.cjs", () => {
   });
 
   it("reports a missing Supabase write-tool ask rule", () => {
-    const ask = SUPABASE_ASK.filter((rule) => rule !== "mcp__*__execute_sql");
+    const ask = SUPABASE_ASK.filter(
+      (rule) =>
+        rule !== "mcp__*__execute_sql" &&
+        rule !== "mcp__*__create_edge_function_secret"
+    );
     const result = runWith(
       JSON.stringify({ hooks: WIRED, permissions: { ...HEALTHY, ask } })
     );
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(
-      "Supabase write-tool rules missing from permissions.ask: mcp__*__execute_sql"
+      "Supabase write-tool rules missing from permissions.ask: mcp__*__execute_sql, mcp__*__create_edge_function_secret"
     );
   });
 
