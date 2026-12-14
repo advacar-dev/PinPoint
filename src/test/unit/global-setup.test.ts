@@ -93,8 +93,10 @@ describe("e2e/global-setup", () => {
     endMock.mockReset();
     process.env = {
       ...envBackup,
-      // A developer shell may select the remote backend; tests opt in.
+      // A developer shell may select the remote backend or pooler lane; tests opt in.
       PINPOINT_SUPABASE_BACKEND: "local",
+      PINPOINT_TEST_USE_POOLER: undefined,
+      POSTGRES_POOLER_URL: undefined,
       NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321",
       POSTGRES_URL: "postgresql://postgres:postgres@localhost:54322/postgres",
       // Keep the Docker readiness retry loop fast and deterministic in tests:
@@ -409,5 +411,54 @@ describe("e2e/global-setup", () => {
     );
     // Supabase health check must NOT have been attempted
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  describe("Supavisor transaction-pooler lane (PINPOINT_TEST_USE_POOLER=1)", () => {
+    it("probes POSTGRES_POOLER_URL with pooler-safe options when enabled", async () => {
+      process.env.PINPOINT_TEST_USE_POOLER = "1";
+      process.env.POSTGRES_POOLER_URL =
+        "postgresql://postgres.pooler-dev:postgres@localhost:54329/postgres";
+      execSyncMock.mockReturnValue(undefined);
+      const { default: postgresMock } = await import("postgres");
+      const setup = await loadSetup();
+
+      await setup(EMPTY_CONFIG);
+
+      expect(postgresMock).toHaveBeenCalledWith(
+        "postgresql://postgres.pooler-dev:postgres@localhost:54329/postgres",
+        {
+          connect_timeout: 10,
+          prepare: false,
+          max_pipeline: 1,
+          max: 1,
+        }
+      );
+      expect(sqlTagMock).toHaveBeenCalledTimes(2);
+      expect(endMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("throws clear error when POSTGRES_POOLER_URL is missing", async () => {
+      process.env.PINPOINT_TEST_USE_POOLER = "1";
+      delete process.env.POSTGRES_POOLER_URL;
+      const setup = await loadSetup();
+
+      await expect(setup(EMPTY_CONFIG)).rejects.toThrow(
+        "PINPOINT_TEST_USE_POOLER=1 requires POSTGRES_POOLER_URL"
+      );
+    });
+
+    it("throws clear error when Supavisor pooler is unreachable", async () => {
+      process.env.PINPOINT_TEST_USE_POOLER = "1";
+      process.env.POSTGRES_POOLER_URL =
+        "postgresql://postgres.pooler-dev:postgres@localhost:54329/postgres";
+      sqlTagMock
+        .mockResolvedValueOnce([{ "?column?": 1 }])
+        .mockRejectedValueOnce(new Error("connection refused"));
+      const setup = await loadSetup();
+
+      await expect(setup(EMPTY_CONFIG)).rejects.toThrow(
+        "Cannot connect to Supavisor transaction pooler"
+      );
+    });
   });
 });

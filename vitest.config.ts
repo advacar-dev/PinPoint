@@ -7,6 +7,21 @@ export default defineConfig(({ mode }) => {
   // Load .env.local for tests
   const env = loadEnv(mode, process.cwd(), "");
 
+  const usePooler =
+    (process.env.PINPOINT_TEST_USE_POOLER ?? env.PINPOINT_TEST_USE_POOLER) ===
+    "1";
+  const poolerUrl = process.env.POSTGRES_POOLER_URL || env.POSTGRES_POOLER_URL;
+  if (usePooler && !poolerUrl) {
+    throw new Error(
+      "PINPOINT_TEST_USE_POOLER=1 requires POSTGRES_POOLER_URL to be set (check .env.local or setup-supabase pooler output)"
+    );
+  }
+  const directPostgresUrl =
+    process.env.POSTGRES_URL_NON_POOLING || env.POSTGRES_URL_NON_POOLING;
+  const resolvedPostgresUrl = usePooler
+    ? poolerUrl
+    : process.env.POSTGRES_URL || env.POSTGRES_URL;
+
   return {
     plugins: [react()],
     test: {
@@ -15,10 +30,15 @@ export default defineConfig(({ mode }) => {
       setupFiles: ["./src/test/setup.ts"],
       env: {
         ...env,
-        // Pass through POSTGRES_URL if available (omit to let setup.ts fallback work)
-        ...(env.POSTGRES_URL || process.env.POSTGRES_URL
-          ? { POSTGRES_URL: env.POSTGRES_URL || process.env.POSTGRES_URL }
+        // Pass through POSTGRES_URL if available (omit to let setup.ts fallback work).
+        // When PINPOINT_TEST_USE_POOLER=1, route POSTGRES_URL through Supavisor
+        // while keeping POSTGRES_URL_NON_POOLING on direct Postgres (PP-7whay.2).
+        ...(resolvedPostgresUrl ? { POSTGRES_URL: resolvedPostgresUrl } : {}),
+        ...(directPostgresUrl
+          ? { POSTGRES_URL_NON_POOLING: directPostgresUrl }
           : {}),
+        ...(poolerUrl ? { POSTGRES_POOLER_URL: poolerUrl } : {}),
+        ...(usePooler ? { PINPOINT_TEST_USE_POOLER: "1" } : {}),
       },
       coverage: {
         provider: "v8",

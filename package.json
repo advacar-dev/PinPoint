@@ -8,7 +8,7 @@
   },
   "description": "Pinball machine issue tracking for Austin Pinball Collective",
   "scripts": {
-    "dev": "bash -lc 'set -a; source .env.local; set +a; bash scripts/ensure-supabase.sh && exec bash scripts/workflow/heavy-run.sh dev ./node_modules/.bin/next dev --port \"$PORT\"'",
+    "dev": "bash -lc '_pg=\"${POSTGRES_URL:-}\"; set -a; source .env.local; set +a; [ -n \"$_pg\" ] && export POSTGRES_URL=\"$_pg\"; bash scripts/ensure-supabase.sh && exec bash scripts/workflow/heavy-run.sh dev ./node_modules/.bin/next dev --port \"$PORT\"'",
     "dev:status": "bash scripts/dev-status.sh",
     "agent-load": "bash scripts/workflow/agent-load.sh",
     "dev:stop": "bash scripts/dev-stop.sh",
@@ -55,7 +55,7 @@
     "db:_push": "node -e \"console.error('drizzle-kit push is disabled in this repo. Use: pnpm run db:generate && pnpm run db:migrate'); process.exit(1)\"",
     "db:migrate": "drizzle-kit migrate",
     "db:generate": "drizzle-kit generate",
-    "db:_seed": "node --env-file=.env.local -e 'require(\"child_process\").execFileSync(\"psql\", [process.env.POSTGRES_URL, \"-f\", \"supabase/seed.sql\"], {stdio: \"inherit\"})'",
+    "db:_seed": "node --env-file=.env.local -e 'require(\"child_process\").execFileSync(\"psql\", [process.env.POSTGRES_URL_NON_POOLING || process.env.POSTGRES_URL, \"-f\", \"supabase/seed.sql\"], {stdio: \"inherit\"})'",
     "db:_seed-users": "node --env-file=.env.local supabase/seed-users.mjs",
     "db:_seed-collections": "node --env-file=.env.local supabase/seed-collections.mjs",
     "db:_seed-tags": "node --env-file=.env.local supabase/seed-tags.mjs",
