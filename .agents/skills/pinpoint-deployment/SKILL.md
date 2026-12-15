@@ -23,7 +23,7 @@ Full pooler/endpoint reference for PinPoint's Supabase Postgres setup. The one-l
 `postgresql://postgres.[ref]:password@aws-0-us-east-2.pooler.supabase.com:6543/postgres`
 
 - App + scripts use `POSTGRES_URL` — the Supavisor **transaction** pooler (`…pooler.supabase.com:6543`, IPv4).
-- In prod the Supabase↔Vercel integration injects `POSTGRES_URL_NON_POOLING` as the IPv4 **session** pooler (`…pooler.supabase.com:5432`) — the prepared-statement-capable, IPv4-reachable endpoint that `scripts/migrate-production.ts` uses for DDL on the IPv4-only Vercel build runner (verified 2026-06-18 via prod build logs + DNS, PP-xhqt).
+- In prod, `POSTGRES_URL_NON_POOLING` points to the IPv4 **session** pooler (`…pooler.supabase.com:5432`) — the prepared-statement-capable, IPv4-reachable endpoint that `scripts/migrate-production.ts` uses for DDL on the IPv4-only GitHub Actions deploy-gate runner (originally verified 2026-06-18 via prod build logs + DNS, PP-xhqt).
 - The **direct** connection (`db.<ref>.supabase.co:5432`) is **not** what NON_POOLING points to here: it is IPv6-only (prod's IPv4 add-on is **off**, confirmed — the host has no A record), so it is unreachable from CI/preview/Vercel; the session pooler is used instead.
 
 ### Canonical endpoint reference (Supabase docs, verified 2026-06-18)
@@ -125,15 +125,20 @@ Never resolve `drizzle/meta` conflicts manually — the folder holds binary-like
 
 Before merging any migration PR: every new `.sql` has a matching `_snapshot.json`; `pnpm db:generate` reports "No schema changes".
 
-## Production Deploys (Vercel)
+## Production Deploys (Vercel + Deploy Gate)
 
-Vercel's production build runs `pnpm run vercel-build` — which is `migrate:production && next build` (`package.json`). Two of the notes below follow from that ordering.
+Vercel's production build runs `pnpm run vercel-build` — which is `next build` only (`package.json`), never `migrate:production`. Every merge to `main` builds a **staged deployment** without automatically assigning live production domains (`autoAssignCustomDomains: false`), with **Skew Protection** enabled so open member sessions stay pinned to their build across promotions.
 
-### Migrations run first, so a failed build may already have migrated prod
+### Migration & promotion ownership (`.github/workflows/deploy-gate.yml`)
 
-`migrate:production` finishes **before** `next build` starts. A build that dies later — on the `next.config.ts` env assertion (`assertVercelDeploymentEnv`), on a compile error, on anything — has **already applied the PR's migrations to production**.
+Production migrations and domain promotion are owned exclusively by `.github/workflows/deploy-gate.yml` (4× daily waking-hours schedule CT plus on-demand `workflow_dispatch`), never by Vercel's build step:
 
-Vercel does not promote a failed build, so production keeps serving the **previous** deployment and stays healthy (curl it before assuming an outage). But if the PR carried migrations, prod's database is now migrated while prod's code is still the old build. Verify the new schema is forward-compatible with that old code rather than assuming nothing happened.
+1. **Isolated pooler gate:** Verifies the candidate against an isolated Supavisor `:6543` transaction-pooler environment before touching production.
+2. **Pre-migration backup + migration:** When pending migrations exist, triggers the off-GitHub GCP Cloud Run encrypted backup job (`pinpoint-prod-backup` via keyless OIDC, fail-closed) and then runs `DEPLOY_GATE_MIGRATE=1 pnpm run migrate:production` over the `:5432` session pooler.
+3. **Promote + health check:** Calls Vercel Promote on the staged deployment for the pinned commit, then verifies `https://pinpoint.austinpinballcollective.org/api/health/db` returns HTTP 200 (`status: "ok"`) and reports the promoted commit SHA.
+4. **Automatic Instant Rollback:** If post-promotion health verification fails on a safe or additive deployment, the gate automatically executes Vercel Instant Rollback to the prior live deployment and pauses future scheduled promotions. Destructive migrations are **never** auto-rolled back — they require attended `workflow_dispatch` with `allow_destructive` and alert immediately on failure.
+
+Because `vercel-build` runs `next build` only, a failed Vercel build never mutates the production database. If a migration succeeds inside `deploy-gate.yml` and promotion subsequently fails or rolls back, production continues serving the previous deployment against the newly migrated schema (migrations never run backward), so additive migrations must stay forward-compatible with the currently live build (`CORE-ARCH-017`).
 
 ### Stuck migration fix
 
