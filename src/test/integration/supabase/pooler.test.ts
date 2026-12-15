@@ -16,18 +16,19 @@ import { asc, eq, sql as drizzleSql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { RUNTIME_POOLER_OPTIONS } from "~/server/db/pooler-options";
 import * as schema from "~/server/db/schema";
 import { issues, machines } from "~/server/db/schema";
 
 const poolerUrl = process.env.POSTGRES_POOLER_URL;
 const directUrl = process.env.POSTGRES_URL_NON_POOLING;
-const requirePooler = process.env.PINPOINT_TEST_USE_POOLER === "1";
+const requirePooler =
+  process.env.PINPOINT_TEST_USE_POOLER === "1" || process.env.CI === "true";
 
 // Intentionally tighter than the 20-query burst and 12-tx burst below so every
 // test forces connection-pool queuing well past `max`, which is the exact
 // regime where pipelining (#2733) drops or misroutes replies on Supavisor.
 const POOL_MAX = 4;
-const RUNTIME_POOL_MAX = 10;
 const TEST_MACHINE_INITIALS = "ZPLR";
 
 interface TaggedQueryRow {
@@ -63,14 +64,14 @@ function getSuiteClients(): PoolerSuiteClients {
   return suiteClients;
 }
 
-// Fail loudly if the pooler lane was explicitly requested without a pooler URL,
-// instead of letting describe.skipIf hide a misconfigured CI/pooler run.
+// Fail loudly if the pooler lane or CI is active without a pooler URL,
+// instead of letting describe.skipIf silently skip the regression suite.
 describe.runIf(requirePooler && !poolerUrl)(
   "Supavisor transaction-mode pooler configuration",
   () => {
-    it("requires POSTGRES_POOLER_URL when PINPOINT_TEST_USE_POOLER=1", () => {
+    it("requires POSTGRES_POOLER_URL in CI or when PINPOINT_TEST_USE_POOLER=1", () => {
       throw new Error(
-        "Missing POSTGRES_POOLER_URL with PINPOINT_TEST_USE_POOLER=1.\n" +
+        "Missing POSTGRES_POOLER_URL while CI=true or PINPOINT_TEST_USE_POOLER=1.\n" +
           "  Local: regenerate .env.local with `python3 scripts/worktree_setup.py` and restart Supabase.\n" +
           "  CI: ensure `.github/actions/setup-supabase` runs with `pooler: 'true'`."
       );
@@ -87,26 +88,16 @@ describe.skipIf(!poolerUrl)(
       }
 
       const poolerSql = postgres(poolerUrl, {
-        prepare: false,
+        ...RUNTIME_POOLER_OPTIONS,
         max: POOL_MAX,
-        idle_timeout: 20,
-        max_lifetime: 60 * 5,
-        max_pipeline: 1,
-        query_timeout: 7,
       });
       const poolerDb = drizzle(poolerSql, { schema });
 
-      // Mirrors src/server/db/index.ts runtime pooler options explicitly against
-      // POSTGRES_POOLER_URL so the >10 burst always exercises Supavisor even when
+      // Reuses src/server/db's exact runtime pooler options against
+      // POSTGRES_POOLER_URL so the burst above `max` always exercises Supavisor
+      // with the production client configuration even when
       // PINPOINT_TEST_USE_POOLER is unset.
-      const runtimePoolerSql = postgres(poolerUrl, {
-        prepare: false,
-        max: RUNTIME_POOL_MAX,
-        idle_timeout: 20,
-        max_lifetime: 60 * 30,
-        max_pipeline: 1,
-        query_timeout: 7,
-      });
+      const runtimePoolerSql = postgres(poolerUrl, RUNTIME_POOLER_OPTIONS);
       const runtimePoolerDb = drizzle(runtimePoolerSql, { schema });
 
       // Direct Postgres client (when available) for independent read-back ground
@@ -350,9 +341,9 @@ describe.skipIf(!poolerUrl)(
 
     it("runtime-sized pooler Drizzle client handles >10 parallel queries without misrouting", async () => {
       const { runtimePoolerDb } = getSuiteClients();
-      // Matches src/server/db/index.ts (`max: 10`); 14 parallel queries exceed
-      // the pool size and always target POSTGRES_POOLER_URL directly.
-      const burstSize = RUNTIME_POOL_MAX + 4;
+      // Exceeds RUNTIME_POOLER_OPTIONS.max (currently 10) and always targets
+      // POSTGRES_POOLER_URL directly.
+      const burstSize = RUNTIME_POOLER_OPTIONS.max + 4;
       const rows = await Promise.all(
         Array.from({ length: burstSize }, async (_, i) => {
           const marker = `runtime-pooler-${i}`;
