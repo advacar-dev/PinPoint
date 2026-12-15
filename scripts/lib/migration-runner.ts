@@ -13,6 +13,7 @@ export const LOCK_TIMEOUT = "5s";
 export const STATEMENT_TIMEOUT = "30s";
 export const NON_TRANSACTIONAL_STATEMENT_TIMEOUT = "150s";
 export const DEFAULT_OVERALL_TIMEOUT_MS = 180_000;
+export const RESET_SESSION_TIMEOUT_MS = 2_000;
 export const DEFAULT_MAX_LOCK_RETRIES = 3;
 export const DEFAULT_LOCK_RETRY_BACKOFF_MS: readonly number[] = [
   1_000, 2_000, 4_000,
@@ -576,6 +577,21 @@ async function withOverallTimeout<T>(
   }
 }
 
+async function runBoundedReset(
+  operation: () => Promise<void>,
+  timeoutMs: number
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs);
+  });
+  try {
+    await Promise.race([operation().catch(() => undefined), timeoutPromise]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -675,9 +691,11 @@ export async function runMigrations(
   const appliedTags: string[] = [];
   const cleanedInvalidIndexes: string[] = [];
 
-  const cancelOnTimeout = executor.cancelOnTimeout
-    ? () => executor.cancelOnTimeout?.()
-    : undefined;
+  const timeoutState = { timedOut: false };
+  const cancelOnTimeout = () => {
+    timeoutState.timedOut = true;
+    return executor.cancelOnTimeout?.();
+  };
 
   try {
     await withOverallTimeout(
@@ -766,7 +784,7 @@ export async function runMigrations(
               now
             );
             if (delayMs >= remaining) {
-              await Promise.resolve(cancelOnTimeout?.()).catch(() => undefined);
+              await Promise.resolve(cancelOnTimeout()).catch(() => undefined);
               throw new MigrationOverallTimeoutError(overallTimeoutMs);
             }
             await sleep(delayMs);
@@ -848,12 +866,16 @@ export async function runMigrations(
             );
           });
         } finally {
-          await executor
-            .executeUnsafe("RESET statement_timeout")
-            .catch(() => undefined);
-          await executor
-            .executeUnsafe("RESET lock_timeout")
-            .catch(() => undefined);
+          if (!timeoutState.timedOut) {
+            await runBoundedReset(
+              () => executor.executeUnsafe("RESET statement_timeout"),
+              RESET_SESSION_TIMEOUT_MS
+            );
+            await runBoundedReset(
+              () => executor.executeUnsafe("RESET lock_timeout"),
+              RESET_SESSION_TIMEOUT_MS
+            );
+          }
         }
         appliedTags.push(migration.tag);
       }

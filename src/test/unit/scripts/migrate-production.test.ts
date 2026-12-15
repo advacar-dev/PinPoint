@@ -603,4 +603,40 @@ describe("runMigrations — timeouts, lock retry, and non-transactional executio
     expect(indexCalls[0]?.sql).not.toContain("idx_two");
     expect(indexCalls[1]?.sql).toContain("idx_two");
   });
+
+  it("skips RESET session timeouts in finally after a non-transactional overall timeout so a wedged connection cannot hang", async () => {
+    const dir = makeMigrationFolder([
+      {
+        tag: "0000_wedged_non_tx",
+        when: 1000,
+        sql: `${NON_TRANSACTIONAL_PRAGMA}\nCREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_hang" ON "public"."t" ("a");`,
+      },
+    ]);
+    const onCancelOnTimeout = vi.fn();
+    const fake = createFakeExecutor({
+      onCancelOnTimeout,
+      onExecuteUnsafe(statement) {
+        if (
+          statement.includes("CREATE INDEX CONCURRENTLY") ||
+          statement.startsWith("RESET ")
+        ) {
+          return new Promise<void>(() => undefined);
+        }
+        return undefined;
+      },
+    });
+
+    const err = await runMigrations(fake.executor, {
+      migrationsFolder: dir,
+      overallTimeoutMs: 25,
+      log: () => undefined,
+    }).catch((caught: unknown) => caught);
+
+    expect(onCancelOnTimeout).toHaveBeenCalledTimes(1);
+    expect(err).toBeInstanceOf(MigrationExecutionError);
+    if (err instanceof MigrationExecutionError) {
+      expect(err.sanitized.summary).toContain("overall_migration_timeout");
+    }
+    expect(fake.calls.some((c) => c.sql.startsWith("RESET "))).toBe(false);
+  });
 });

@@ -144,6 +144,14 @@ describe("classifyMigrationSql — destructive DDL detection", () => {
     expect(result.reasons.map((r) => r.rule)).toContain(expectedRule);
   });
 
+  it("does not misclassify multiline DROP\\n  CONSTRAINT as drop-column", () => {
+    const result = classifyMigrationSql(
+      'ALTER TABLE "issues" DROP\n  CONSTRAINT "issues_check";'
+    );
+    expect(result.destructive).toBe(true);
+    expect(result.reasons.map((r) => r.rule)).toEqual(["drop-constraint"]);
+  });
+
   it("inspects multi-clause ALTER TABLE statements independently", () => {
     const sqlText =
       'ALTER TABLE "machines" ADD COLUMN "a" text NOT NULL, ADD COLUMN "b" text NOT NULL DEFAULT \'ok\';';
@@ -207,11 +215,11 @@ describe("classifyMigrationSql — destructive DDL detection", () => {
        $$;`,
     ],
     [
-      "ALTER COLUMN DROP DEFAULT / DROP NOT NULL / DROP IDENTITY / DROP EXPRESSION",
-      `ALTER TABLE "machines" ALTER COLUMN "notes" DROP DEFAULT;
-       ALTER TABLE "machines" ALTER COLUMN "notes" DROP NOT NULL;
-       ALTER TABLE "machines" ALTER COLUMN "seq" DROP IDENTITY IF EXISTS;
-       ALTER TABLE "machines" ALTER COLUMN "computed" DROP EXPRESSION IF EXISTS;`,
+      "ALTER COLUMN DROP DEFAULT / DROP NOT NULL / DROP IDENTITY / DROP EXPRESSION (including multiline whitespace)",
+      `ALTER TABLE "machines" ALTER COLUMN "notes" DROP\n  DEFAULT;
+       ALTER TABLE "machines" ALTER COLUMN "notes" DROP\n  NOT NULL;
+       ALTER TABLE "machines" ALTER COLUMN "seq" DROP   IDENTITY IF EXISTS;
+       ALTER TABLE "machines" ALTER COLUMN "computed" DROP\n  EXPRESSION IF EXISTS;`,
     ],
   ])(
     "classifies safe additive migration as non-destructive: %s",
@@ -263,6 +271,32 @@ describe("non-transactional pragma & concurrent index rules", () => {
     expect(missingIfNotExists.lintErrors.map((e) => e.rule)).toContain(
       "concurrent-index-require-if-not-exists"
     );
+  });
+
+  it("requires idempotency guards on non-transactional ALTER TYPE ADD VALUE and DROP INDEX CONCURRENTLY", () => {
+    const alterTypeNoGuard = classifyMigrationSql(
+      `${NON_TRANSACTIONAL_PRAGMA}\nALTER TYPE "public"."issue_status" ADD VALUE 'triaged';`
+    );
+    expect(alterTypeNoGuard.lintErrors.map((e) => e.rule)).toContain(
+      "non-transactional-alter-type-require-if-not-exists"
+    );
+
+    const alterTypeWithGuard = classifyMigrationSql(
+      `${NON_TRANSACTIONAL_PRAGMA}\nALTER TYPE "public"."issue_status" ADD VALUE IF NOT EXISTS 'triaged';`
+    );
+    expect(alterTypeWithGuard.lintErrors).toEqual([]);
+
+    const dropIndexNoGuard = classifyMigrationSql(
+      `${NON_TRANSACTIONAL_PRAGMA}\nDROP INDEX CONCURRENTLY "idx_old";`
+    );
+    expect(dropIndexNoGuard.lintErrors.map((e) => e.rule)).toContain(
+      "non-transactional-drop-index-require-if-exists"
+    );
+
+    const dropIndexWithGuard = classifyMigrationSql(
+      `${NON_TRANSACTIONAL_PRAGMA}\nDROP INDEX CONCURRENTLY IF EXISTS "idx_old";`
+    );
+    expect(dropIndexWithGuard.lintErrors).toEqual([]);
   });
 
   it("forbids explicit BEGIN/COMMIT in non-transactional migrations", () => {

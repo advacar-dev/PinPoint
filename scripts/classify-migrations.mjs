@@ -651,7 +651,7 @@ function inspectStatement(stmt, state) {
       }
 
       if (
-        /^DROP\s+(?:COLUMN\s+)?(?!(?:CONSTRAINT|DEFAULT|NOT\s+NULL|IDENTITY|EXPRESSION)\b)/i.test(
+        /^DROP\s+(?!\s*(?:CONSTRAINT|DEFAULT|NOT\s+NULL|IDENTITY|EXPRESSION)\b)(?:COLUMN\s+)?/i.test(
           clause
         )
       ) {
@@ -783,6 +783,32 @@ export function classifyMigrationSql(sqlText, file = null) {
           rule: "concurrent-index-require-if-not-exists",
           message: `Non-transactional CREATE INDEX CONCURRENTLY (${target.name}) must include IF NOT EXISTS so retries are idempotent`,
           statement: target.statement,
+        });
+      }
+    }
+
+    for (const stmt of statements) {
+      if (
+        /^ALTER\s+TYPE\b[\s\S]*\bADD\s+VALUE\b/i.test(stmt) &&
+        !/\bADD\s+VALUE\s+IF\s+NOT\s+EXISTS\b/i.test(stmt)
+      ) {
+        lintErrors.push({
+          rule: "non-transactional-alter-type-require-if-not-exists",
+          message:
+            "Non-transactional ALTER TYPE ... ADD VALUE must include IF NOT EXISTS so retries are idempotent",
+          statement: previewStatement(stmt),
+        });
+      }
+
+      if (
+        /^DROP\s+INDEX\s+CONCURRENTLY\b/i.test(stmt) &&
+        !/^DROP\s+INDEX\s+CONCURRENTLY\s+IF\s+EXISTS\b/i.test(stmt)
+      ) {
+        lintErrors.push({
+          rule: "non-transactional-drop-index-require-if-exists",
+          message:
+            "Non-transactional DROP INDEX CONCURRENTLY must include IF EXISTS so retries are idempotent",
+          statement: previewStatement(stmt),
         });
       }
     }
