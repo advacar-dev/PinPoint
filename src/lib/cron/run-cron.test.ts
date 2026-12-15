@@ -198,7 +198,7 @@ describe("runCron", () => {
       expect(calledUrl).toBe(`${OPS_URL}/cron-heartbeat`);
       expect(calledInit?.method).toBe("POST");
       expect(calledInit?.headers).toEqual({
-        Authorization: `Bearer ${OPS_SECRET}`,
+        "X-Pinpoint-Ops-Token": OPS_SECRET,
         "Content-Type": "application/json",
       });
       expect(calledInit?.signal).toBeInstanceOf(AbortSignal);

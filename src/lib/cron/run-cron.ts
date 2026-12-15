@@ -77,7 +77,7 @@ async function sendCronHeartbeat(payload: CronHeartbeatPayload): Promise<void> {
     const response = await fetch(`${baseUrl}/cron-heartbeat`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${secret}`,
+        "X-Pinpoint-Ops-Token": secret,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(payload),
