@@ -90,23 +90,46 @@ failure or a real regression does not.
 ### How to log
 
 Find (or create) the current ISO week's sighting bead (`date -u +%G-W%V`) under
-the `gha-flake-log` root and append a signed sighting comment directly with
-`bd comments add`:
+the `gha-flake-log` root and append one single-line signed sighting comment via
+`bd comments add`. Always sort matching open week beads by `created_at` and
+pick the **oldest** one — both before and after creating — so concurrent
+sessions converge on the same bead instead of splitting sightings:
 
 ```bash
-root=$(bd list --label gha-flake-log --json | jq -r '.[0].id')
-week="GHA flakes $(date -u +%G-W%V)"
-bead=$(bd list --label gha-flake-week --status open --json | jq -r --arg t "$week" '[.[] | select(.title == $t)][0].id // empty')
+root=$(bd list --label gha-flake-log --json | jq -r '.[0].id // empty')
+[ -n "$root" ] || { echo "error: gha-flake-log root bead not found" >&2; exit 1; }
+
+week=$(date -u +%G-W%V)
+week_title="GHA flakes ${week}"
+find_week() {
+  bd list --label gha-flake-week --status open --json \
+    | jq -r --arg t "$week_title" '[.[] | select(.title == $t)] | sort_by(.created_at) | .[0].id // empty'
+}
+
+bead=$(find_week)
 if [ -z "$bead" ]; then
-  bead=$(bd create "$week" -t task --parent "$root" --no-inherit-labels -l gha-flake-week --json | jq -r '.id')
+  bd create "$week_title" -t task --parent "$root" --no-inherit-labels -l gha-flake-week \
+    -d "Raw GHA infra-flake sightings for ISO week ${week}. Ledger root: ${root}. Runbook: docs/runbooks/gha-flake-log.md" \
+    >/dev/null 2>&1 || true
+  bead=$(find_week)
 fi
-bd comments add "$bead" "class=<class> pr=#<pr#> run=https://github.com/advacar-dev/PinPoint/actions/runs/<run-id> job=<job> step=<step> — <symptom> [rerun=green|red|n/a] —<AgentName>"
+[ -n "$bead" ] || { echo "error: could not find or create ${week_title}" >&2; exit 1; }
+
+# Best-effort failing job/step lookup (falls back to unknown/unknown):
+job_step=$(gh run view <run-id> --json jobs --jq \
+  '[.jobs[] | select(.conclusion=="failure")] as $f | ($f[0].name // "unknown") + "\t" + (([$f[0].steps[]? | select(.conclusion=="failure") | .name] | first) // "unknown")' \
+  2>/dev/null || true)
+job=${job_step%%$'\t'*}; job=${job:-unknown}
+step=${job_step#*$'\t'}; [ "$job_step" = "$step" ] && step=unknown; step=${step:-unknown}
+
+agent=${BEADS_ACTOR:-$(git config user.name 2>/dev/null || echo Claude)}
+bd comments add "$bead" "class=<class> pr=#<pr#> run=https://github.com/advacar-dev/PinPoint/actions/runs/<run-id> job=${job} step=${step} — <one-line symptom> [rerun=green|red|n/a] —${agent}"
 ```
 
-- `<pr#>` — the PR the failed run belongs to (bare number; `0` if none).
-- `<run-id>` — the run id (the number in the run URL).
-- `<class>` — one signature class from the taxonomy below.
-- `<symptom>` — one-line human description of what you saw.
+- `<pr#>` — the PR the failed run belongs to (bare integer; `0` if none).
+- `<run-id>` — the run id (bare integer from the run URL).
+- `<class>` — one signature class from the taxonomy below (reject unknown classes).
+- `<one-line symptom>` — non-empty single-line human description (no newlines so each sighting remains one greppable line).
 - `rerun=green|red|n/a` — the outcome if you reran (`n/a` if you haven't rerun
   yet). A rerun that goes **green with no code change** is the strongest
   infra-flake signal — record it.

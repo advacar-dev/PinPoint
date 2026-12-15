@@ -481,8 +481,8 @@ def test_gh_is_asked_from_the_repo_and_only_when_it_could_matter(world: World) -
 
 
 def test_an_unreachable_gh_reaps_nothing_that_needed_it(world: World) -> None:
-    """Unknown is never mergedness. The dry run still exits 0 with its report:
-    orchestration-status.sh drops the whole report on a non-zero exit."""
+    """Unknown is never mergedness. The dry run still exits 0 so callers
+    (such as briefings and SessionStart hooks) render its full report."""
     landed = world.add_worktree("feat/landed")
     world.set_prs("feat/landed", merged(30, world.commit_in(landed, "a.py", "1\n")))
     idle = world.add_worktree("worktree-idle")
