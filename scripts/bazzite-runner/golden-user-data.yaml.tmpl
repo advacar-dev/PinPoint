@@ -68,7 +68,7 @@ runcmd:
       | grep ' supabase_@SUPABASE_VERSION@_linux_amd64.tar.gz$' | sha256sum -c - &&
       tar xzf supabase_@SUPABASE_VERSION@_linux_amd64.tar.gz supabase &&
       cd /root/sb/project && /root/sb/cli/supabase init &&
-      /root/sb/cli/supabase start -x studio,realtime,storage-api,edge-runtime,logflare,vector,imgproxy,supavisor,postgres-meta &&
+      /root/sb/cli/supabase start -x studio,realtime,storage-api,edge-runtime,logflare,vector,imgproxy,postgres-meta &&
       /root/sb/cli/supabase stop --no-backup &&
       cd / && rm -rf /root/sb
   - [bash, -c, "apt-get clean && rm -rf /var/lib/apt/lists/*"]

@@ -383,6 +383,37 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
     await client.end();
   }
 
+  // 2b. Supavisor transaction pooler connectivity (when pooler lane is active)
+  if (process.env["PINPOINT_TEST_USE_POOLER"] === "1") {
+    const poolerUrl = process.env["POSTGRES_POOLER_URL"];
+    if (!poolerUrl) {
+      throw new Error(
+        "PINPOINT_TEST_USE_POOLER=1 requires POSTGRES_POOLER_URL to be set.\n" +
+          "  Regenerate .env.local with: python3 scripts/worktree_setup.py"
+      );
+    }
+    console.log("🔍 Checking Supavisor transaction pooler...");
+    const poolerClient = postgres(poolerUrl, {
+      connect_timeout: probeTimeoutSeconds,
+      prepare: false,
+      max_pipeline: 1,
+      max: 1,
+    });
+    try {
+      await poolerClient`SELECT 1`;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "connection failed";
+      throw new Error(
+        `Cannot connect to Supavisor transaction pooler (${msg}).\n` +
+          `  URL: ${redactUrl(poolerUrl)}\n` +
+          `  Ensure [db.pooler] is enabled and restart Supabase: pnpm supabase:start`,
+        { cause: error }
+      );
+    } finally {
+      await poolerClient.end();
+    }
+  }
+
   console.log("✅ Pre-flight checks passed");
 
   // Sweep throwaway invite-signup users (…@example.com) that accumulate in

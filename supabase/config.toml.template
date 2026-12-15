@@ -27,7 +27,10 @@ shadow_port = 54320
 major_version = 17
 
 [db.pooler]
-enabled = false
+# Enabled in transaction mode so local/CI runs can exercise the Supavisor
+# pooler path (PP-7whay.2, incident 2026-12-11). Worktrees remap 54329 via
+# slot math in scripts/worktree_setup.py; CI remaps it to 24329.
+enabled = true
 port = 54329
 pool_mode = "transaction"
 default_pool_size = 20

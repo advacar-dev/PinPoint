@@ -36,6 +36,16 @@ if (webServerMode !== "dev" && webServerMode !== "start") {
   );
 }
 const useProductionBuild = webServerMode === "start";
+// Opt-in Supavisor transaction-pooler lane (PP-7whay.2): routes the Next.js
+// app server through POSTGRES_POOLER_URL while global-setup, migrations,
+// resets, and cleanup keep using POSTGRES_URL_NON_POOLING (direct Postgres).
+const usePooler = process.env["PINPOINT_TEST_USE_POOLER"] === "1";
+const poolerUrl = process.env["POSTGRES_POOLER_URL"];
+if (usePooler && !poolerUrl) {
+  throw new Error(
+    "PINPOINT_TEST_USE_POOLER=1 requires POSTGRES_POOLER_URL to be set (check .env.local or setup-supabase pooler output)"
+  );
+}
 // `next build` and `next start` load .env.production*, which the dev-mode
 // loadEnvConfig above never reads. A checkout holding production env files
 // would quietly mix production values into the E2E server, so refuse.
@@ -51,7 +61,7 @@ if (
 }
 
 console.log(
-  `[playwright.config.ts] Resolved baseURL: ${baseURL} (web server: ${webServerMode})`
+  `[playwright.config.ts] Resolved baseURL: ${baseURL} (web server: ${webServerMode}${usePooler ? ", db: pooler" : ""})`
 );
 
 export default defineConfig({
@@ -143,9 +153,11 @@ export default defineConfig({
       ? `pnpm exec next build && pnpm exec next start --port ${port}`
       : `PORT=${port} pnpm run dev`,
     url: `${baseURL}/api/health`,
-    // An explicit `start` never reuses a running server: the one already on
-    // the port is most likely a dev server, which would void the switch.
-    reuseExistingServer: !process.env["CI"] && !useProductionBuild,
+    // An explicit `start` or pooler run never reuses a running server: the one
+    // already on the port is most likely a direct-Postgres dev server, which
+    // would silently void the switch.
+    reuseExistingServer:
+      !process.env["CI"] && !useProductionBuild && !usePooler,
     // `next build` must finish inside this window too (about 35s on a CI
     // runner); `next dev` only has to boot.
     timeout: useProductionBuild
@@ -176,6 +188,14 @@ export default defineConfig({
       // production deployment, so test-only behavior (fail-open rate limits,
       // localhost site URL, mock uploads) stays available.
       ...(useProductionBuild && { VERCEL_ENV: "development" }),
+      // Supavisor transaction-pooler lane (PP-7whay.2): point the app server's
+      // POSTGRES_URL at the local pooler without changing direct/admin tooling.
+      ...(usePooler &&
+        poolerUrl && {
+          PINPOINT_TEST_USE_POOLER: "1",
+          POSTGRES_POOLER_URL: poolerUrl,
+          POSTGRES_URL: poolerUrl,
+        }),
     },
   },
 });

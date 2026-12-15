@@ -80,6 +80,7 @@ MANAGED_ENV_KEYS = {
     "NEXT_PUBLIC_SUPABASE_URL",
     "POSTGRES_URL",
     "POSTGRES_URL_NON_POOLING",
+    "POSTGRES_POOLER_URL",
     "PORT",
     "NEXT_PUBLIC_SITE_URL",
     "EMAIL_TRANSPORT",
@@ -192,7 +193,7 @@ def slot_ports_in_use(slot: int, timeout: float = 1.0) -> bool:
     if remote_host:
         hosts.append(remote_host)
     for host in hosts:
-        for port in (ports.api_port, ports.db_port):
+        for port in (ports.api_port, ports.db_port, ports.pooler_port):
             try:
                 with socket.create_connection((host, port), timeout=timeout):
                     return True
@@ -509,7 +510,7 @@ def format_env_file(
     lines = [
         ENV_HEADER.rstrip(),
         f"# Worktree: {port_config.name} (slot {port_config.slot})",
-        f"# Ports: Next.js={port_config.nextjs_port}, Supabase API={port_config.api_port}, DB={port_config.db_port}",
+        f"# Ports: Next.js={port_config.nextjs_port}, Supabase API={port_config.api_port}, DB={port_config.db_port}, Pooler={port_config.pooler_port}",
         "",
         "# === Managed by worktree_setup.py (do not edit) ===",
         "# Supabase backend: local or remote. Switch with `pnpm supabase:use <backend>`.",
@@ -517,6 +518,7 @@ def format_env_file(
         f"NEXT_PUBLIC_SUPABASE_URL={managed_values['NEXT_PUBLIC_SUPABASE_URL']}",
         f"POSTGRES_URL={managed_values['POSTGRES_URL']}",
         f"POSTGRES_URL_NON_POOLING={managed_values['POSTGRES_URL_NON_POOLING']}",
+        f"POSTGRES_POOLER_URL={managed_values['POSTGRES_POOLER_URL']}",
         f"PORT={managed_values['PORT']}",
         f"NEXT_PUBLIC_SITE_URL={managed_values['NEXT_PUBLIC_SITE_URL']}",
         "",
@@ -694,6 +696,7 @@ def merge_env_local(worktree_path: Path, port_config: PortConfig) -> str:
         "NEXT_PUBLIC_SUPABASE_URL": f"http://{host}:{port_config.api_port}",
         "POSTGRES_URL": f"postgresql://postgres:postgres@{host}:{port_config.db_port}/postgres",
         "POSTGRES_URL_NON_POOLING": f"postgresql://postgres:postgres@{host}:{port_config.db_port}/postgres",
+        "POSTGRES_POOLER_URL": f"postgresql://postgres.pooler-dev:postgres@{host}:{port_config.pooler_port}/postgres",
         "PORT": str(port_config.nextjs_port),
         "NEXT_PUBLIC_SITE_URL": port_config.site_url,
         "EMAIL_TRANSPORT": "smtp",
@@ -1335,7 +1338,8 @@ def main() -> int:
         f"project_id={port_config.project_id} "
         f"nextjs={port_config.nextjs_port} "
         f"api={port_config.api_port} "
-        f"db={port_config.db_port}",
+        f"db={port_config.db_port} "
+        f"pooler={port_config.pooler_port}",
         file=sys.stderr,
     )
     if not is_ready:
