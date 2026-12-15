@@ -35,6 +35,8 @@ const {
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 const UI_STATE_FILENAME = "pinpoint-ui-reminder.json";
+const UI_STATE_TTL_MS = 24 * 60 * 60 * 1000;
+const UI_STATE_MAX_ENTRIES = 64;
 
 function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -143,17 +145,112 @@ function readUiState(stateFile) {
   }
 }
 
-function writeUiState(stateFile, state) {
+function canonicalDir(dirPath) {
   try {
-    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
-    fs.writeFileSync(stateFile, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+    return fs.realpathSync(dirPath);
   } catch {
-    // Fail open: a write failure never breaks a hook.
+    return path.resolve(dirPath);
+  }
+}
+
+/**
+ * Resolve the enclosing git worktree root for `cwd` (falling back to `cwd`
+ * when not inside a git worktree). Ensures subdirectory `cwd` values still
+ * locate `.prototype-mode`, `scripts/worktree_reap.py`, and consistent state
+ * keys.
+ */
+function resolveWorktreeRoot(cwd, repoRoot = REPO_ROOT) {
+  const base = cwd || repoRoot;
+  const top = runCommandSafe("git", ["rev-parse", "--show-toplevel"], {
+    cwd: base,
+    timeout: 2000,
+    input: "",
+  });
+  if (top) {
+    return canonicalDir(top);
+  }
+  return canonicalDir(base);
+}
+
+function didToolCallFail(payload) {
+  if (typeof payload.error === "string" && payload.error.trim().length > 0) {
+    return true;
+  }
+  if (payload.error && typeof payload.error !== "string") {
+    return true;
+  }
+  if (payload.isError === true || payload.failed === true) {
+    return true;
+  }
+  if (typeof payload.exitCode === "number" && payload.exitCode !== 0) {
+    return true;
+  }
+  if (typeof payload.exit_code === "number" && payload.exit_code !== 0) {
+    return true;
+  }
+  for (const field of ["toolResponse", "toolResult"]) {
+    const nested = payload[field];
+    if (isPlainObject(nested)) {
+      if (nested.isError === true) return true;
+      if (typeof nested.exitCode === "number" && nested.exitCode !== 0) {
+        return true;
+      }
+      if (typeof nested.exit_code === "number" && nested.exit_code !== 0) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function pruneUiState(state, nowMs = Date.now()) {
+  const kept = [];
+  for (const [key, entry] of Object.entries(state)) {
+    if (!isPlainObject(entry)) continue;
+    const stampStr =
+      typeof entry.updatedAt === "string"
+        ? entry.updatedAt
+        : typeof entry.deliveredAt === "string"
+          ? entry.deliveredAt
+          : "";
+    const stampMs = stampStr ? Date.parse(stampStr) : NaN;
+    if (Number.isFinite(stampMs) && nowMs - stampMs > UI_STATE_TTL_MS) {
+      continue;
+    }
+    kept.push([key, entry, Number.isFinite(stampMs) ? stampMs : nowMs]);
+  }
+  kept.sort((a, b) => b[2] - a[2]);
+  const pruned = {};
+  for (const [key, entry] of kept.slice(0, UI_STATE_MAX_ENTRIES)) {
+    pruned[key] = entry;
+  }
+  return pruned;
+}
+
+function writeUiState(stateFile, state) {
+  let tmpFile = "";
+  try {
+    const dir = path.dirname(stateFile);
+    fs.mkdirSync(dir, { recursive: true });
+    const pruned = pruneUiState(state);
+    const suffix = `${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2, 8)}`;
+    tmpFile = path.join(dir, `.${path.basename(stateFile)}.${suffix}.tmp`);
+    fs.writeFileSync(tmpFile, `${JSON.stringify(pruned, null, 2)}\n`, "utf8");
+    fs.renameSync(tmpFile, stateFile);
+  } catch {
+    if (tmpFile) {
+      try {
+        fs.unlinkSync(tmpFile);
+      } catch {
+        // Ignore cleanup errors.
+      }
+    }
   }
 }
 
 function runPrototypePoll(cwd, repoRoot, env) {
-  const markerPath = path.join(cwd, ".prototype-mode");
+  const worktreeRoot = resolveWorktreeRoot(cwd, repoRoot);
+  const markerPath = path.join(worktreeRoot, ".prototype-mode");
   if (!fs.existsSync(markerPath)) {
     return "";
   }
@@ -167,8 +264,8 @@ function runPrototypePoll(cwd, repoRoot, env) {
     return "";
   }
   return runCommandSafe("bash", [pollScript], {
-    cwd,
-    env: { ...env, CLAUDE_PROJECT_DIR: cwd },
+    cwd: worktreeRoot,
+    env: { ...env, CLAUDE_PROJECT_DIR: worktreeRoot },
     timeout: 3000,
     input: "",
   });
@@ -250,6 +347,7 @@ function handleSessionStartWorktreeReap(payload, options = {}) {
   }
   const repoRoot = options.repoRoot || REPO_ROOT;
   const cwd = resolveCwd(payload, repoRoot);
+  const worktreeRoot = resolveWorktreeRoot(cwd, repoRoot);
   const env = options.env || process.env;
   const reapScript = path.join(
     repoRoot,
@@ -261,8 +359,8 @@ function handleSessionStartWorktreeReap(payload, options = {}) {
     return {};
   }
   const out = runCommandSafe("bash", [reapScript], {
-    cwd,
-    env: { ...env, CLAUDE_PROJECT_DIR: cwd },
+    cwd: worktreeRoot,
+    env: { ...env, CLAUDE_PROJECT_DIR: worktreeRoot },
     timeout: typeof options.timeoutMs === "number" ? options.timeoutMs : 24000,
     input: "",
   });
@@ -272,7 +370,7 @@ function handleSessionStartWorktreeReap(payload, options = {}) {
 function handlePostToolUiReminder(payload, options = {}) {
   try {
     if (!isPlainObject(payload)) return {};
-    if (typeof payload.error === "string" && payload.error.trim().length > 0) {
+    if (didToolCallFail(payload)) {
       return {};
     }
     const toolCall = payload.toolCall;
@@ -291,6 +389,11 @@ function handlePostToolUiReminder(payload, options = {}) {
       return {};
     }
 
+    const headSha = getHeadSha(commitDir);
+    if (!headSha) {
+      return {};
+    }
+
     const uiPathsFile =
       options.uiPathsFile ||
       path.join(repoRoot, "scripts", "workflow", "ui-paths.txt");
@@ -299,11 +402,23 @@ function handlePostToolUiReminder(payload, options = {}) {
     }
 
     const stateFile = resolveUiStateFile(payload, options);
-    const key = resolveConversationKey(payload, commitDir);
+    const fallbackKey = resolveWorktreeRoot(cwd, repoRoot);
+    const key = resolveConversationKey(payload, fallbackKey);
     const state = readUiState(stateFile);
+    const existing = state[key];
+    // If HEAD has not advanced since we already delivered a reminder for this
+    // commit (e.g., an aborted/no-op commit whose error wasn't surfaced), do
+    // not re-arm a duplicate reminder.
+    if (
+      isPlainObject(existing) &&
+      existing.pending === false &&
+      existing.headSha === headSha
+    ) {
+      return {};
+    }
     state[key] = {
       pending: true,
-      headSha: getHeadSha(commitDir),
+      headSha,
       updatedAt: new Date().toISOString(),
     };
     writeUiState(stateFile, state);
@@ -323,7 +438,8 @@ function handlePreInvocation(payload, options = {}) {
   //    delivers immediately after `git commit`, before E2E edits).
   const stateFile = resolveUiStateFile(payload, options);
   if (fs.existsSync(stateFile)) {
-    const key = resolveConversationKey(payload, cwd);
+    const fallbackKey = resolveWorktreeRoot(cwd, repoRoot);
+    const key = resolveConversationKey(payload, fallbackKey);
     const state = readUiState(stateFile);
     const entry = state[key];
     if (isPlainObject(entry) && entry.pending === true) {

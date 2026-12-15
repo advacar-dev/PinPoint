@@ -435,6 +435,28 @@ describe("PreInvocation & PostToolUse UI screenshot + prototype nudges", () => {
         conversationId: "conv-no-ui",
         artifactDirectoryPath: artifactDir,
         cwd: repo,
+        exitCode: 1,
+        toolCall: {
+          name: "run_command",
+          args: { CommandLine: 'git commit -m "failed exitCode"' },
+        },
+      },
+      {
+        hookEventName: "PostToolUse",
+        conversationId: "conv-no-ui",
+        artifactDirectoryPath: artifactDir,
+        cwd: repo,
+        toolResponse: { exitCode: 128 },
+        toolCall: {
+          name: "run_command",
+          args: { CommandLine: 'git commit -m "failed toolResponse"' },
+        },
+      },
+      {
+        hookEventName: "PostToolUse",
+        conversationId: "conv-no-ui",
+        artifactDirectoryPath: artifactDir,
+        cwd: repo,
         toolCall: {
           name: "run_command",
           args: { CommandLine: 'git commit --dry-run -m "preview"' },
@@ -495,6 +517,84 @@ describe("PreInvocation & PostToolUse UI screenshot + prototype nudges", () => {
     });
     expect(followUp.status).toBe(0);
     expect(followUp.parsed).toEqual({});
+  });
+
+  it("resolves worktree root from subdirectory cwd for .prototype-mode and consistent UI state keys, and prunes stale state atomically", () => {
+    const repo = makeGitRepo();
+    const subDir = path.join(repo, "src", "components");
+    fs.mkdirSync(subDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(repo, ".prototype-mode"),
+      "Design question: Subdir root check?\n"
+    );
+    commitFile(repo, "src/components/Panel.tsx", "export const P = 1;\n");
+
+    const artifactDir = makeTempDir("agy-subdir-artifacts-");
+    const scratchDir = path.join(artifactDir, "scratch");
+    fs.mkdirSync(scratchDir, { recursive: true });
+    const stateFile = path.join(scratchDir, "pinpoint-ui-reminder.json");
+    // Seed a stale entry (>24h old) to verify pruning on atomic write.
+    fs.writeFileSync(
+      stateFile,
+      JSON.stringify({
+        "stale-conv": {
+          pending: false,
+          headSha: "deadbeef",
+          updatedAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString(),
+        },
+      })
+    );
+
+    // Without conversationId, PostToolUse (`git -C <repo>`) and PreInvocation
+    // (from subdir cwd) must resolve to the exact same canonical fallback key.
+    runNudge("post-tool-ui-reminder", {
+      hookEventName: "PostToolUse",
+      artifactDirectoryPath: artifactDir,
+      cwd: subDir,
+      toolCall: {
+        name: "run_command",
+        args: { CommandLine: `git -C "${repo}" commit -m "add panel"` },
+      },
+    });
+
+    const invoke = runNudge("pre-invocation", {
+      hookEventName: "PreInvocation",
+      artifactDirectoryPath: artifactDir,
+      cwd: subDir,
+      invocationNum: 0,
+    });
+    expect(invoke.status).toBe(0);
+    expect(invoke.parsed.injectSteps).toHaveLength(2);
+    expect(
+      invoke.parsed.injectSteps?.[0]?.systemMessage?.systemMessage
+    ).toContain("UI-touching change");
+    expect(
+      invoke.parsed.injectSteps?.[1]?.systemMessage?.systemMessage
+    ).toContain("Design question: Subdir root check?");
+
+    // Re-running PostToolUse on the same HEAD (e.g., aborted commit) must not re-arm.
+    runNudge("post-tool-ui-reminder", {
+      hookEventName: "PostToolUse",
+      artifactDirectoryPath: artifactDir,
+      cwd: subDir,
+      toolCall: {
+        name: "run_command",
+        args: { CommandLine: 'git commit -m "no-op"' },
+      },
+    });
+    const followUp = runNudge("pre-invocation", {
+      hookEventName: "PreInvocation",
+      artifactDirectoryPath: artifactDir,
+      cwd: subDir,
+      invocationNum: 1,
+    });
+    expect(followUp.parsed).toEqual({});
+
+    // Verify stale entry was pruned and no temp files remain.
+    const savedRaw: unknown = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+    expect(isRecord(savedRaw) && !("stale-conv" in savedRaw)).toBe(true);
+    const scratchEntries = fs.readdirSync(scratchDir);
+    expect(scratchEntries.filter((f) => f.endsWith(".tmp"))).toEqual([]);
   });
 
   it("fails open with {} on malformed JSON, empty stdin, or unknown mode", () => {

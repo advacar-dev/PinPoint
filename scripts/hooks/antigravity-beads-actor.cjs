@@ -27,7 +27,7 @@ const SAFE_NAME_RE = /^[A-Za-z0-9_-]+$/;
 const WHOAMI_TIMEOUT_MS = 2500;
 
 const SHELL_KEYWORD_PREFIX_RE =
-  /^(?:if|then|elif|else|fi|do|done|while|until|for|case|in|time|!|\{|\})\b/;
+  /^(?:(?:if|then|elif|else|fi|do|done|while|until|for|case|in|time)\b|[!{}](?:\s|$))/;
 
 function isPlainObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -166,7 +166,10 @@ function injectBeadsActor(commandLine, actor, cwd) {
   if (isSimpleSingleBdCommand(commandLine, segments)) {
     return `BEADS_ACTOR=${safeActor} ${commandLine.trimStart()}`;
   }
-  return `export BEADS_ACTOR=${safeActor}; ${commandLine}`;
+  if (/[\n#]/.test(commandLine)) {
+    return `(export BEADS_ACTOR=${safeActor};\n${commandLine}\n)`;
+  }
+  return `(export BEADS_ACTOR=${safeActor}; ${commandLine})`;
 }
 
 function evaluateBeadsActor(payload, options = {}) {

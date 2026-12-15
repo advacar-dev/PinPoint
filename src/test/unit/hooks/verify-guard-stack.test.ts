@@ -279,6 +279,74 @@ describe("verify-guard-stack.cjs", () => {
     );
   });
 
+  it("accepts combined regex matchers in .agents/hooks.json and rejects narrow or invalid regexes", () => {
+    const combined = {
+      "pinpoint-safety-guards": {
+        PreToolUse: [
+          {
+            matcher: "run_command|call_mcp_tool|mcp_.*",
+            hooks: [
+              {
+                type: "command",
+                command: "node ../scripts/hooks/antigravity-safety-guard.cjs",
+              },
+            ],
+          },
+        ],
+      },
+    };
+    expect(runWith({ antigravityHooks: JSON.stringify(combined) })).toEqual({
+      status: 0,
+      stdout: "",
+    });
+
+    // Narrow MCP matcher that misses GitHub MCP merge tools must still warn.
+    const narrowMcp = {
+      "pinpoint-safety-guards": {
+        PreToolUse: [
+          {
+            matcher: "run_command|call_mcp_tool|mcp_supabase_.*",
+            hooks: [
+              {
+                type: "command",
+                command: "node ../scripts/hooks/antigravity-safety-guard.cjs",
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const narrowResult = runWith({
+      antigravityHooks: JSON.stringify(narrowMcp),
+    });
+    expect(narrowResult.status).toBe(0);
+    expect(narrowResult.stdout).toContain(
+      "Antigravity safety guards missing from .agents/hooks.json: mcp_.*"
+    );
+
+    // Invalid regex fails safe and warns.
+    const badRegex = {
+      "pinpoint-safety-guards": {
+        PreToolUse: [
+          {
+            matcher: "[unclosed",
+            hooks: [
+              {
+                type: "command",
+                command: "node ../scripts/hooks/antigravity-safety-guard.cjs",
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const badResult = runWith({ antigravityHooks: JSON.stringify(badRegex) });
+    expect(badResult.status).toBe(0);
+    expect(badResult.stdout).toContain(
+      "Antigravity safety guards missing from .agents/hooks.json: run_command, call_mcp_tool, mcp_.*"
+    );
+  });
+
   it("finds the checked-in .claude/settings.json and .agents/hooks.json healthy", () => {
     expect(run(hookPath)).toEqual({ status: 0, stdout: "" });
   });

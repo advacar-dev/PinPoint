@@ -52,11 +52,27 @@ const REQUIRED_ASK = [
 
 const REQUIRED_ANTIGRAVITY_GUARD_SCRIPT =
   "scripts/hooks/antigravity-safety-guard.cjs";
-const REQUIRED_ANTIGRAVITY_GUARD_MATCHERS = [
-  "run_command",
-  "call_mcp_tool",
-  "mcp_.*",
+const REQUIRED_ANTIGRAVITY_GUARD_PROBES = [
+  { label: "run_command", samples: ["run_command"] },
+  { label: "call_mcp_tool", samples: ["call_mcp_tool"] },
+  {
+    label: "mcp_.*",
+    samples: ["mcp_supabase__execute_sql", "mcp_github__merge_pull_request"],
+  },
 ];
+const REQUIRED_ANTIGRAVITY_GUARD_MATCHERS =
+  REQUIRED_ANTIGRAVITY_GUARD_PROBES.map((probe) => probe.label);
+
+function matcherCoversSample(matcher, sample) {
+  if (matcher === "" || matcher === "*") {
+    return true;
+  }
+  try {
+    return new RegExp(`^(?:${matcher})$`).test(sample);
+  } catch {
+    return false;
+  }
+}
 
 const ANTIGRAVITY_FLAT_EVENTS = [
   "SessionStart",
@@ -131,7 +147,7 @@ function findAntigravityProblems(hooksManifest, rootDir = ROOT) {
   }
 
   const commands = [];
-  const coveredMatchers = new Set();
+  const coveredSamples = new Set();
 
   for (const spec of Object.values(hooksManifest)) {
     if (!isPlainObject(spec)) continue;
@@ -167,12 +183,12 @@ function findAntigravityProblems(hooksManifest, rootDir = ROOT) {
                 REQUIRED_ANTIGRAVITY_GUARD_SCRIPT
             );
             if (runsSafetyGuard) {
-              if (matcher === "*" || matcher === "") {
-                for (const req of REQUIRED_ANTIGRAVITY_GUARD_MATCHERS) {
-                  coveredMatchers.add(req);
+              for (const probe of REQUIRED_ANTIGRAVITY_GUARD_PROBES) {
+                for (const sample of probe.samples) {
+                  if (matcherCoversSample(matcher, sample)) {
+                    coveredSamples.add(sample);
+                  }
                 }
-              } else {
-                coveredMatchers.add(matcher);
               }
             }
           }
@@ -194,9 +210,9 @@ function findAntigravityProblems(hooksManifest, rootDir = ROOT) {
     }
   }
 
-  const missingMatchers = REQUIRED_ANTIGRAVITY_GUARD_MATCHERS.filter(
-    (matcher) => !coveredMatchers.has(matcher)
-  );
+  const missingMatchers = REQUIRED_ANTIGRAVITY_GUARD_PROBES.filter(
+    (probe) => !probe.samples.every((sample) => coveredSamples.has(sample))
+  ).map((probe) => probe.label);
 
   const problems = [];
   if (missingScripts.size > 0) {

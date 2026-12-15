@@ -995,6 +995,32 @@ def test_orphans_only_quiet_nudge_and_clean_silence(world: World) -> None:
     assert "--orphans-only --apply" in err
 
 
+def test_orphans_only_protects_locked_unmounted_worktree_stack_and_slot(
+    world: World,
+) -> None:
+    """A locked worktree whose directory is temporarily missing (e.g., an
+    unmounted volume) is NOT marked `prunable` by git and must keep protecting
+    its Supabase stack and slot under `--orphans-only --apply`."""
+    import shutil
+
+    unmounted = world.add_worktree("feat/unmounted", age_hours=1)
+    pid = reap.derive_project_id(unmounted, "feat/unmounted")
+    git("worktree", "lock", str(unmounted), cwd=world.repo)
+    world.add_stack(pid, workdir=str(unmounted))
+    world.set_slots({str(unmounted): 13})
+
+    # Simulate the volume being temporarily unmounted while git still locks it.
+    shutil.rmtree(unmounted)
+    assert not unmounted.exists()
+
+    code, _, err = world.run("--orphans-only", "--apply")
+
+    assert code == reap.EXIT_OK, err
+    assert world.cleanup_calls() == []
+    assert world.removals() == []
+    assert world.slots() == {str(unmounted): 13}
+
+
 def test_orphans_only_is_mutually_exclusive_with_branch(world: World) -> None:
     with pytest.raises(SystemExit) as exc:
         world.run("--orphans-only", "--branch", "feat/x")

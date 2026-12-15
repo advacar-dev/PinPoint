@@ -149,7 +149,7 @@ describe("antigravity-beads-actor.cjs", () => {
     });
   });
 
-  it("uses export BEADS_ACTOR=... for compound and pipelined bd commands", () => {
+  it("wraps compound and pipelined bd commands in a subshell so BEADS_ACTOR does not leak", () => {
     const stub = makeWhoamiStub('echo "Antigravity-Compound"');
     const cmd = "cd ~/beads && bd update PP-123 --status in_progress";
     const { status, parsed } = runHook(makePayload(cmd), {
@@ -159,21 +159,54 @@ describe("antigravity-beads-actor.cjs", () => {
     expect(parsed).toEqual({
       decision: "allow",
       overwrite: {
-        CommandLine: `export BEADS_ACTOR=Antigravity-Compound; ${cmd}`,
+        CommandLine: `(export BEADS_ACTOR=Antigravity-Compound; ${cmd})`,
       },
     });
   });
 
-  it("uses export BEADS_ACTOR=... when bd runs inside a command substitution", () => {
+  it("wraps command substitutions, leading negation (! bd), and brace groups in a subshell", () => {
     const stub = makeWhoamiStub('echo "Antigravity-Sub"');
-    const cmd = 'id=$(bd create --title "x" --json) && echo "$id"';
-    const { parsed } = runHook(makePayload(cmd), { whoamiScript: stub });
-    expect(parsed).toEqual({
+    const subCmd = 'id=$(bd create --title "x" --json) && echo "$id"';
+    expect(runHook(makePayload(subCmd), { whoamiScript: stub }).parsed).toEqual(
+      {
+        decision: "allow",
+        overwrite: {
+          CommandLine: `(export BEADS_ACTOR=Antigravity-Sub; ${subCmd})`,
+        },
+      }
+    );
+
+    const negCmd = "! bd show PP-missing";
+    expect(runHook(makePayload(negCmd), { whoamiScript: stub }).parsed).toEqual(
+      {
+        decision: "allow",
+        overwrite: {
+          CommandLine: `(export BEADS_ACTOR=Antigravity-Sub; ${negCmd})`,
+        },
+      }
+    );
+
+    const commentCmd = "cd /tmp && bd list # show open beads";
+    expect(
+      runHook(makePayload(commentCmd), { whoamiScript: stub }).parsed
+    ).toEqual({
       decision: "allow",
       overwrite: {
-        CommandLine: `export BEADS_ACTOR=Antigravity-Sub; ${cmd}`,
+        CommandLine: `(export BEADS_ACTOR=Antigravity-Sub;\n${commentCmd}\n)`,
       },
     });
+
+    // Verify subshell scoping does not leak BEADS_ACTOR into subsequent shell statements.
+    const check = spawnSync(
+      "sh",
+      [
+        "-c",
+        'unset BEADS_ACTOR; (export BEADS_ACTOR=Antigravity-Sub; ! false); printf "after=%s" "${BEADS_ACTOR:-unset}"',
+      ],
+      { encoding: "utf8" }
+    );
+    expect(check.status).toBe(0);
+    expect(check.stdout).toBe("after=unset");
   });
 
   it("falls back to Antigravity when session is unregistered, lookup fails, script is missing, or name is unsafe", () => {
@@ -252,7 +285,7 @@ describe("antigravity-beads-actor.cjs", () => {
     expect(parsed).toEqual({
       decision: "allow",
       overwrite: {
-        CommandLine: `export BEADS_ACTOR=Antigravity-Mixed; ${cmd}`,
+        CommandLine: `(export BEADS_ACTOR=Antigravity-Mixed; ${cmd})`,
       },
     });
   });

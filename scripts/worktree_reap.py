@@ -70,7 +70,6 @@ from worktree_setup import (  # noqa: E402
     DockerUnavailableError,
     derive_project_id,
     is_main_worktree,
-    list_worktrees,
     load_slots,
     read_config_project_id,
     read_stored_backend,
@@ -535,16 +534,51 @@ def remove_project(pid: str, project: Project, daemon: Daemon, quiet: bool) -> b
     return ok
 
 
-def gone_slots() -> dict[str, int] | None:
+def list_worktree_inventory(repo_dir: Path) -> tuple[dict[str, str], set[str]]:
+    """Return `({path: branch}, prunable_paths)` from `git worktree list --porcelain`.
+
+    Git marks a missing worktree `prunable` only when it is not locked (e.g., a
+    temporarily unmounted volume kept via `git worktree lock` carries `locked`,
+    not `prunable`). Only `prunable` entries whose directory is gone from disk
+    stop protecting their Supabase stack and slot.
+    """
+    result = subprocess.run(
+        ["git", "-C", str(repo_dir), "worktree", "list", "--porcelain"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    worktrees: dict[str, str] = {}
+    prunable: set[str] = set()
+    current = ""
+    for line in result.stdout.splitlines():
+        if line.startswith("worktree "):
+            current = line[len("worktree ") :]
+            worktrees[current] = ""
+        elif line.startswith("branch refs/heads/") and current:
+            worktrees[current] = line[len("branch refs/heads/") :]
+        elif (line == "prunable" or line.startswith("prunable ")) and current:
+            prunable.add(current)
+    return worktrees, prunable
+
+
+def gone_slots(protected_paths: set[str] | None = None) -> dict[str, int] | None:
     """Manifest entries whose worktree directory (or its `.git`) is gone, or
-    None when the manifest can't be read (unknown, not zero)."""
+    None when the manifest can't be read (unknown, not zero).
+
+    Paths in `protected_paths` (non-prunable git-registered worktrees, such as
+    locked/temporarily unmounted paths) are never reported as gone.
+    """
     slots = load_slots(worktree_cleanup.MANIFEST_PATH)
     if slots is None:
         return None
+    protected = {os.path.realpath(p) for p in (protected_paths or set())}
     return {
         path: slot
         for path, slot in sorted(slots.items())
-        if isinstance(slot, int) and not (Path(path) / ".git").exists()
+        if isinstance(slot, int)
+        and os.path.realpath(path) not in protected
+        and not (Path(path) / ".git").exists()
     }
 
 
@@ -615,7 +649,7 @@ def main() -> int:
             print(message, file=sys.stderr)
 
     try:
-        worktrees = list_worktrees(repo_dir)
+        worktrees, prunable = list_worktree_inventory(repo_dir)
     except (OSError, subprocess.CalledProcessError) as exc:
         # Without the inventory every stack would look orphaned. Stop.
         detail = str(getattr(exc, "stderr", "") or exc).strip()
@@ -665,11 +699,15 @@ def main() -> int:
     if args.branch is None:
         active_ids: set[str] = set()
         unreadable_ids: list[str] = []
+        protected_paths: set[str] = set()
         for p, b in worktrees.items():
-            if not Path(p).exists():
-                # Deleted worktree not yet pruned from git metadata: its
-                # directory is gone from disk, so it no longer claims a stack.
+            if p in prunable and not Path(p).exists():
+                # Git marked this worktree prunable and its directory is gone
+                # from disk, so it no longer claims a stack. Locked/temporarily
+                # unmounted worktrees are NOT marked prunable and keep
+                # protecting their stack and slot.
                 continue
+            protected_paths.add(p)
             pid = read_config_project_id(Path(p))
             if pid is None and (Path(p) / "supabase" / "config.toml").exists():
                 unreadable_ids.append(p)
@@ -710,7 +748,7 @@ def main() -> int:
                     f"  - {pid}: {len(p.volumes)} volume(s) with no workdir label; "
                     "not attributable to this machine, never removed — check by hand"
                 )
-        found_slots = gone_slots()
+        found_slots = gone_slots(protected_paths)
         slots_unknown = found_slots is None
         slots = found_slots or {}
         log(
