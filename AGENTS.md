@@ -26,7 +26,7 @@
 ### 2.2 Process rules
 
 1. **Escape parentheses in paths**: `src/app/\(app\)/page.tsx`.
-2. **Run `pnpm run check` + targeted tests locally before committing.** `pnpm run check` (~13s) is a **static** gate (types, lint, format, shell/YAML/Python linters — no unit tests, no pytest). Pair it with targeted unit/integration tests for changed code (§5 "Which tests to run"). Do **not** run full `preflight` locally on the Mac or Crabbox before opening a PR — **CI, the Merge Queue, and the Scheduled Deploy Gate are authoritative.**
+2. **Run `pnpm run check` + targeted tests locally before committing.** `pnpm run check` (~13s) is a **static** gate (types, lint, format, shell/YAML/Python linters — no unit tests, no pytest). Pair it with targeted unit/integration tests for changed code (§5 "Which tests to run"). Do **not** run full `preflight` locally on the Mac or Crabbox as a mandatory pre-PR gate — **PR CI and the Merge Queue (plus the upcoming deploy gate) are authoritative** (`pnpm run preflight` remains available as an optional fallback for risky migrations, auth, or middleware until the deploy gate lands).
 3. **Don't kill processes you didn't start** — see §4 Process safety.
 4. **Sync with merge, never rebase** — see §5 Branches.
 5. **Root checkout is read-only.** It stays on `main`. All work — including planning docs — happens in a linked worktree.
@@ -100,9 +100,9 @@ Only when the user explicitly asks for "prototype mode" / "rapid iteration" / "j
 
 1. **Docs, hooks, config, non-source** → `pnpm run check` (~13s), plus `pnpm run check:python` if touching `scripts/` or `.claude/hooks/`.
 2. **Pure logic / utils / UI components** → `pnpm run check` + targeted unit tests (`pnpm exec vitest run --project unit <path>`). For non-trivial UI changes, **stop for Early UI Review** before authoring/running E2E specs.
-3. **DB queries / Server Actions / permissions** → `pnpm run check` + targeted PGlite integration tests (`pnpm run test:integration:target -- <path>`).
-4. **Targeted E2E spec** → `pnpm exec playwright test e2e/path/file.spec.ts --project=chromium` (~15–30s). **Never** invoke `pnpm exec playwright test` with no spec path — it runs every spec in one process and cross-contaminates seed state.
-5. **Heavy suites & final pre-review** → do **not** run mandatory local `preflight`, full E2E sweeps, or full DB-reset suites on the Mac/Crabbox before opening a PR. Push and let **CI**, the **Merge Queue**, and the **Scheduled Deploy Gate** run authoritative full validation (use Crabbox only when reproducing/debugging a heavy failure).
+3. **DB queries / Server Actions / permissions / schema & migrations** → `pnpm run check` + targeted PGlite integration tests (`pnpm run test:integration:target -- <path>`), plus `pnpm run db:migrate` locally for schema/migration changes.
+4. **Auth / permissions / middleware & targeted E2E** → targeted E2E/smoke specs (`pnpm exec playwright test e2e/path/file.spec.ts --project=chromium`, ~15–30s) or let CI cover them. **Never** invoke `pnpm exec playwright test` with no spec path — it runs every spec in one process and cross-contaminates seed state.
+5. **Heavy suites & final pre-review** → do **not** run mandatory local `preflight`, full E2E sweeps, or full DB-reset suites on the Mac/Crabbox before opening a PR. Push and let **PR CI and the Merge Queue** (plus the upcoming deploy gate) run authoritative full validation; `pnpm run preflight` remains available as an optional fallback for risky migrations/auth/middleware until the deploy gate lands, and Crabbox is available when reproducing/debugging a heavy failure.
 
 Report flaky tests; don't retry in a loop.
 
