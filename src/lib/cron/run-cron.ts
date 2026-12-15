@@ -2,7 +2,9 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { assertCronAuthorized } from "~/lib/cron/auth";
+import { log } from "~/lib/logger";
 import { reportError } from "~/lib/observability/report-error";
+import { isVercelProduction } from "~/lib/runtime-env";
 
 /**
  * The one failure status every cron route returns when its job throws.
@@ -30,6 +32,73 @@ export interface CronMonitor {
 
 /** Wait for queued check-ins before Vercel may freeze the function. */
 const CHECK_IN_FLUSH_TIMEOUT_MS = 2_000;
+
+/** Timeout for best-effort dead-man heartbeat pings to `pinpoint-ops`. */
+const HEARTBEAT_TIMEOUT_MS = 3_000;
+
+/** Matches `pinpoint-ops` cron-watchdog errorMessage length cap. */
+const MAX_HEARTBEAT_ERROR_MESSAGE_LENGTH = 500;
+
+interface CronHeartbeatPayload {
+  cronName: string;
+  status: "ok" | "error";
+  durationMs: number;
+  errorMessage?: string;
+}
+
+function formatHeartbeatErrorMessage(err: unknown): string {
+  const raw =
+    err instanceof Error
+      ? err.message
+      : typeof err === "string"
+        ? err
+        : "Unknown cron error";
+  const compact = raw.replace(/[\r\n\t]+/g, " ").trim();
+  if (!compact) return "Unknown cron error";
+  return compact.slice(0, MAX_HEARTBEAT_ERROR_MESSAGE_LENGTH);
+}
+
+/**
+ * Best-effort dead-man watchdog ping to `pinpoint-ops` (`POST /cron-heartbeat`).
+ * Strictly gated to Vercel production and requires both `PINPOINT_OPS_URL` and
+ * `PINPOINT_OPS_HEARTBEAT_SECRET`. All failures are swallowed so a heartbeat
+ * blip never alters the cron route's HTTP response.
+ */
+async function sendCronHeartbeat(payload: CronHeartbeatPayload): Promise<void> {
+  if (!isVercelProduction()) return;
+
+  const rawUrl = process.env["PINPOINT_OPS_URL"]?.trim();
+  const secret = process.env["PINPOINT_OPS_HEARTBEAT_SECRET"]?.trim();
+  if (!rawUrl || !secret) return;
+
+  const baseUrl = rawUrl.replace(/\/+$/, "");
+
+  try {
+    const response = await fetch(`${baseUrl}/cron-heartbeat`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(HEARTBEAT_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      log.warn(
+        { action: payload.cronName, status: response.status },
+        "Cron heartbeat rejected by pinpoint-ops"
+      );
+    }
+  } catch (err) {
+    log.warn(
+      {
+        action: payload.cronName,
+        error: formatHeartbeatErrorMessage(err),
+      },
+      "Cron heartbeat failed"
+    );
+  }
+}
 
 /**
  * Shared shell for every `/api/cron/*` route: the CRON_SECRET gate, then the
@@ -62,15 +131,19 @@ export async function runCron(
   const denied = assertCronAuthorized(request);
   if (denied) return denied;
 
-  const checksIn =
-    monitor !== undefined && process.env["VERCEL_ENV"] === "production";
+  const checksIn = monitor !== undefined && isVercelProduction();
+  const startedAt = Date.now();
+  let heartbeatStatus: "ok" | "error" = "error";
+  let heartbeatErrorMessage: string | undefined;
 
   try {
     const body = checksIn
       ? await Sentry.withMonitor(monitor.slug, fn, monitor.config)
       : await fn();
+    heartbeatStatus = "ok";
     return NextResponse.json(body);
   } catch (err) {
+    heartbeatErrorMessage = formatHeartbeatErrorMessage(err);
     reportError(err, { action: actionName });
     return NextResponse.json(
       { error: "Cron job failed", action: actionName },
@@ -78,10 +151,25 @@ export async function runCron(
     );
   } finally {
     // Nothing else flushes after a route handler that returns normally, and
-    // Vercel may freeze the function once the response is sent. A flush
-    // failure must not replace the job's response, so it is swallowed.
+    // Vercel may freeze the function once the response is sent. Flush and
+    // heartbeat failures must not replace the job's response, so both are
+    // swallowed and awaited in parallel.
+    const durationMs = Math.max(0, Date.now() - startedAt);
+    const sideEffects: Promise<unknown>[] = [
+      sendCronHeartbeat({
+        cronName: actionName,
+        status: heartbeatStatus,
+        durationMs,
+        ...(heartbeatErrorMessage !== undefined
+          ? { errorMessage: heartbeatErrorMessage }
+          : {}),
+      }),
+    ];
     if (checksIn) {
-      await Sentry.flush(CHECK_IN_FLUSH_TIMEOUT_MS).catch(() => false);
+      sideEffects.push(
+        Sentry.flush(CHECK_IN_FLUSH_TIMEOUT_MS).catch(() => false)
+      );
     }
+    await Promise.allSettled(sideEffects);
   }
 }

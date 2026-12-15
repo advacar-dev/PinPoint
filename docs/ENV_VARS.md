@@ -112,6 +112,8 @@ the degradation is a known, documented choice — not an oversight.
 | `MCP_OAUTH_DCR_CANARY`                           | 🟢    | ⚪                  | `src/lib/mcp/verify-token.ts`                              | unset/false keeps the final client-allowlist + resource-audience gate; `true` temporarily accepts Tim's DCR client with Supabase's default `authenticated` audience during the documented OAuth canary. Never leave enabled after pinning the client.                                                                                                                                                                                                                                                                                                                                                             |
 | `DISCORD_PBM_ALERT_CHANNEL_ID`                   | 🟢    | ⚪                  | `src/lib/pinballmap/region-alerts.ts`                      | region machine-change alerts are off: the hourly cron makes **no** PBM call and records nothing, so nothing is queued and nothing floods when it is later set. Not a secret (a channel snowflake), but never `NEXT_PUBLIC_`.                                                                                                                                                                                                                                                                                                                                                                                      |
 | `ISCORED_USER`                                   | 🟢    | ⚪                  | `src/lib/iscored/config.ts`                                | on a Vercel production deployment: iScored integration disabled; leaderboard cards render quiet empty states. Everywhere else: the committed fixture gameroom (`src/lib/iscored/fixture.ts`) serves scores and the game picker, so local dev, CI, and previews render every iScored surface without calling iscored.info; `supabase/seed-users.mjs` links seeded machines to it. Public gameroom username (e.g. `Apcscore`), not a secret, but never `NEXT_PUBLIC_`.                                                                                                                                              |
+| `PINPOINT_OPS_URL`                               | 🟢    | ⚪                  | `src/lib/cron/run-cron.ts`                                 | cron dead-man heartbeat pings to `pinpoint-ops` (`POST /cron-heartbeat`) are skipped; cron jobs still execute and report errors to Sentry. Active only when `VERCEL_ENV=production` and `PINPOINT_OPS_HEARTBEAT_SECRET` is also set. Base Cloud Run URL, never `NEXT_PUBLIC_`.                                                                                                                                                                                                                                                                                                                                    |
+| `PINPOINT_OPS_HEARTBEAT_SECRET`                  | 🔴    | ⚪                  | `src/lib/cron/run-cron.ts`                                 | as above — shared bearer secret matching `CRON_HEARTBEAT_SECRET` on `pinpoint-ops`. Never `NEXT_PUBLIC_`, never reused as another secret (CORE-SEC-009).                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 > **PinballMap api_token (PP-o355.23).** A **platform capability, not tenant
 > data** — PBM issues it to an approved account against a use-plan, i.e. to
@@ -219,6 +221,15 @@ the degradation is a known, documented choice — not an oversight.
 > `SENTRY_ENVIRONMENT` is browser-visible despite its bare name. Never put a
 > secret there. A `NEXT_PUBLIC_`-prefixed alias for the client read path would
 > make the naming convention hold by name; deferred as optional hardening.
+>
+> **Cron dead-man heartbeats (`pinpoint-ops`, Wave 3 PR 3A).** `PINPOINT_OPS_URL`
+> and `PINPOINT_OPS_HEARTBEAT_SECRET` enable `src/lib/cron/run-cron.ts` to send a
+> best-effort `POST ${PINPOINT_OPS_URL}/cron-heartbeat` (3 s timeout, all errors
+> swallowed) on every production cron completion or failure so `pinpoint-ops` can
+> alert if any of the 7 scheduled crons misses its window. Both are strictly
+> gated on `isVercelProduction()` (`VERCEL_ENV=production`) and deliberately
+> **not** build-gated in `next.config.ts` (§4.1): PinPoint remains fully
+> functional and deployable if `pinpoint-ops` is unconfigured or unreachable.
 
 ### 4.3 Local / CI / test-only config
 
