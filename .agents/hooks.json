@@ -32,5 +32,67 @@
         ]
       }
     ]
+  },
+  "pinpoint-beads-actor": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ../scripts/hooks/antigravity-beads-actor.cjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "pinpoint-workflow-nudges": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ../scripts/hooks/antigravity-nudges.cjs session-start-guard-stack",
+        "timeout": 5
+      },
+      {
+        "type": "command",
+        "command": "node ../scripts/hooks/antigravity-nudges.cjs session-start-prototype",
+        "timeout": 5
+      },
+      {
+        "type": "command",
+        "command": "node ../scripts/hooks/antigravity-nudges.cjs session-start-chores",
+        "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "node ../scripts/hooks/antigravity-nudges.cjs session-start-bd-prime",
+        "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "node ../scripts/hooks/antigravity-nudges.cjs session-start-worktree-reap",
+        "timeout": 25
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ../scripts/hooks/antigravity-nudges.cjs pre-invocation",
+        "timeout": 5
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ../scripts/hooks/antigravity-nudges.cjs post-tool-ui-reminder",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }

@@ -860,3 +860,168 @@ def test_a_dry_run_bounds_every_docker_call(
     assert code == reap.EXIT_OK
     assert f"Supabase stacks on {REMOTE}" in err
     assert "UNKNOWN, not zero" in err
+
+
+# --- --orphans-only mode (§6.5–6.6) ------------------------------------------
+
+
+def test_orphans_only_reclaims_only_orphans_and_never_touches_live_worktrees(
+    world: World,
+) -> None:
+    """Even when merged or settled-empty live worktrees exist on disk,
+    `--orphans-only --apply` must NEVER inspect them, NEVER call `gh`, and
+    NEVER delete them — reclaiming only orphaned stacks and gone slots."""
+    landed = world.add_worktree("feat/landed")
+    world.set_prs("feat/landed", merged(60, world.commit_in(landed, "a.py", "1\n")))
+    idle = world.add_worktree("worktree-idle")
+    live_stopped = world.add_worktree("feat/live-stopped", age_hours=1)
+    (live_stopped / "supabase").mkdir()
+    (live_stopped / "supabase/config.toml").write_text(
+        'project_id = "pinpoint-live-stopped"\n'
+    )
+    world.add_stack("pinpoint-live-stopped", running=False)
+    world.add_stack(reap.derive_project_id(idle, "worktree-idle"), workdir=str(idle))
+
+    gone = world.gone("deleted-by-antigravity")
+    gone_free = world.gone("deleted-no-stack")
+    world.add_stack("pinpoint-orphan-stack", workdir=gone)
+    world.set_slots({gone: 7, gone_free: 10, str(landed): 8, str(live_stopped): 9})
+
+    # Dry-run reports orphans without Finished worktrees or gh calls.
+    code, out, err = world.run("--orphans-only")
+    assert code == reap.EXIT_OK, err
+    assert out == ""
+    assert "Finished worktrees" not in err
+    assert "Supabase stacks on local Docker: 1 orphan(s)" in err
+    assert "pinpoint-orphan-stack" in err
+    assert (
+        f"slot 7 {gone}: held — stack pinpoint-orphan-stack still references it" in err
+    )
+    assert f"slot 10 {gone_free}: reclaimable" in err
+    assert "--orphans-only --apply" in err
+    assert not world.gh_cwds.exists()
+    assert world.cleanup_calls() == []
+    assert world.removals() == []
+
+    # --apply removes only the orphan stack and gone slots; live worktrees survive.
+    code, out, err = world.run("--orphans-only", "--apply")
+    assert code == reap.EXIT_OK, err
+    assert out == ""
+    assert not world.gh_cwds.exists()
+    assert world.cleanup_calls() == []
+    assert landed.exists() and idle.exists() and live_stopped.exists()
+    assert world.removals() == [
+        ["rm", "-f", "supabase_db_pinpoint-orphan-stack"],
+        ["network", "rm", "supabase_network_pinpoint-orphan-stack"],
+        ["volume", "rm", "supabase_db_pinpoint-orphan-stack"],
+    ]
+    assert world.slots() == {str(landed): 8, str(live_stopped): 9}
+    assert "Removed 1 of 1 orphan stack(s), released 2 of 2 slot(s)." in err
+
+
+def test_orphans_only_reclaims_stack_of_rm_rf_deleted_unpruned_worktree(
+    world: World,
+) -> None:
+    """When Antigravity or a crash deletes a worktree directory directly
+    without `git worktree prune`, `git worktree list` still lists it as
+    prunable. `--orphans-only --apply` must treat its stack and slot as
+    orphans because its directory is gone from disk."""
+    import shutil
+
+    doomed = world.add_worktree("feat/crashed", age_hours=1)
+    pid = reap.derive_project_id(doomed, "feat/crashed")
+    world.add_stack(pid, workdir=str(doomed))
+    world.set_slots({str(doomed): 12})
+
+    # Delete directory directly without `git worktree remove` or `prune`.
+    shutil.rmtree(doomed)
+    assert not doomed.exists()
+
+    code, _, err = world.run("--orphans-only", "--apply")
+
+    assert code == reap.EXIT_OK, err
+    assert world.cleanup_calls() == []
+    assert world.removals() == [
+        ["rm", "-f", f"supabase_db_{pid}"],
+        ["network", "rm", f"supabase_network_{pid}"],
+        ["volume", "rm", f"supabase_db_{pid}"],
+    ]
+    assert world.slots() == {}
+
+
+def test_orphans_only_reclaims_remote_orphans_and_respects_unknown(
+    world: World,
+) -> None:
+    """Remote orphans belonging to this machine are reclaimed under
+    `--orphans-only --apply`, while unreachable Docker stays UNKNOWN and fails
+    `--apply` without releasing slots."""
+    world.mp.setenv("PINPOINT_REMOTE_DOCKER_HOST", REMOTE)
+    gone = world.gone("remote-dead")
+    world.add_stack("pinpoint-remote-dead", workdir=gone, host=REMOTE)
+    world.set_slots({gone: 5})
+
+    world.fail("volume ls", 255, "ssh: connection refused", host=REMOTE)
+    code, _, err = world.run("--orphans-only", "--apply")
+    assert code == reap.EXIT_FAILED
+    assert "UNKNOWN, not zero" in err
+    assert world.removals(REMOTE) == []
+    assert world.slots() == {gone: 5}
+
+    # Once reachable again, the remote orphan stack and slot are reclaimed.
+    world.daemon(REMOTE)["fail"] = {}
+    world.save_docker()
+    code, _, err = world.run("--orphans-only", "--apply")
+    assert code == reap.EXIT_OK, err
+    assert world.removals(REMOTE) == [
+        ["rm", "-f", "supabase_db_pinpoint-remote-dead"],
+        ["network", "rm", "supabase_network_pinpoint-remote-dead"],
+        ["volume", "rm", "supabase_db_pinpoint-remote-dead"],
+    ]
+    assert world.slots() == {}
+
+
+def test_orphans_only_quiet_nudge_and_clean_silence(world: World) -> None:
+    """Under `--orphans-only --quiet`, live reapable worktrees stay silent;
+    only orphans trigger a nudge, and `--apply --quiet` is silent when clean."""
+    world.add_worktree("worktree-idle")  # would be REAP in normal mode
+    assert world.run("--orphans-only", "--quiet") == (reap.EXIT_OK, "", "")
+    assert world.run("--orphans-only", "--apply", "--quiet") == (reap.EXIT_OK, "", "")
+
+    gone = world.gone("dead-slot")
+    world.set_slots({gone: 4})
+    code, out, err = world.run("--orphans-only", "--quiet")
+    assert (code, out) == (reap.EXIT_OK, "")
+    assert "0 orphan stack(s) and 1 orphan slot(s) reclaimable (dry-run)" in err
+    assert "--orphans-only --apply" in err
+
+
+def test_orphans_only_protects_locked_unmounted_worktree_stack_and_slot(
+    world: World,
+) -> None:
+    """A locked worktree whose directory is temporarily missing (e.g., an
+    unmounted volume) is NOT marked `prunable` by git and must keep protecting
+    its Supabase stack and slot under `--orphans-only --apply`."""
+    import shutil
+
+    unmounted = world.add_worktree("feat/unmounted", age_hours=1)
+    pid = reap.derive_project_id(unmounted, "feat/unmounted")
+    git("worktree", "lock", str(unmounted), cwd=world.repo)
+    world.add_stack(pid, workdir=str(unmounted))
+    world.set_slots({str(unmounted): 13})
+
+    # Simulate the volume being temporarily unmounted while git still locks it.
+    shutil.rmtree(unmounted)
+    assert not unmounted.exists()
+
+    code, _, err = world.run("--orphans-only", "--apply")
+
+    assert code == reap.EXIT_OK, err
+    assert world.cleanup_calls() == []
+    assert world.removals() == []
+    assert world.slots() == {str(unmounted): 13}
+
+
+def test_orphans_only_is_mutually_exclusive_with_branch(world: World) -> None:
+    with pytest.raises(SystemExit) as exc:
+        world.run("--orphans-only", "--branch", "feat/x")
+    assert exc.value.code == 2
