@@ -169,8 +169,6 @@ jobs:
               - '!.github/renovate.json'
               - '!.github/CODEOWNERS'
               - '!.github/workflows/ownerless-renovate-issues.yaml'
-              - '!.github/workflows/preview-control.yaml'
-              - '!.github/workflows/preview-reaper.yaml'
       # Separate filter for dependency changes using default "some" quantifier
       # so deps=true when ANY changed file is a dependency file (not ALL).
       - id: deps-filter
@@ -392,8 +390,6 @@ jobs:
           files: |
             .github/actions/setup-mise/action.yml
             .github/workflows/ci.yml
-            .github/workflows/preview-control.yaml
-            .github/workflows/preview-reaper.yaml
 
   # PGlite integration tests, plus `pnpm audit` when the lockfile changed.
   test-integration:
