@@ -1081,6 +1081,7 @@ def test_package_json_vercel_build_contract() -> None:
     scripts = pkg.get("scripts", {})
     assert scripts.get("vercel-build") == "pnpm run migrate:production && next build"
     assert "mise" not in scripts.get("vercel-build", "")
+    assert scripts.get("migrate:production") == "tsx scripts/migrate-production.ts"
 
 
 def test_offline_python_and_ruff_resolution() -> None:
