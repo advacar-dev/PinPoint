@@ -5,11 +5,13 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import {
   extractConcurrentIndexTargets,
   hasNonTransactionalPragma,
+  splitExecutableSqlStatements,
 } from "../classify-migrations.mjs";
 import { describeTarget, isCloudDatabaseUrl } from "./db-target.mjs";
 
 export const LOCK_TIMEOUT = "5s";
 export const STATEMENT_TIMEOUT = "30s";
+export const NON_TRANSACTIONAL_STATEMENT_TIMEOUT = "150s";
 export const DEFAULT_OVERALL_TIMEOUT_MS = 180_000;
 export const DEFAULT_MAX_LOCK_RETRIES = 3;
 export const DEFAULT_LOCK_RETRY_BACKOFF_MS: readonly number[] = [
@@ -154,7 +156,7 @@ export class MigrationExecutionError extends Error {
   }
 }
 
-export type MigrationQueryParam = string | number | string[];
+export type MigrationQueryParam = string | number;
 
 export interface MigrationTxExecutor {
   query(
@@ -166,6 +168,7 @@ export interface MigrationTxExecutor {
 
 export interface MigrationSqlExecutor extends MigrationTxExecutor {
   inTransaction(fn: (tx: MigrationTxExecutor) => Promise<void>): Promise<void>;
+  cancelOnTimeout?(): Promise<void> | void;
 }
 
 export interface RunMigrationsOptions {
@@ -215,7 +218,12 @@ function isLocalTarget(
   if (isCloudDatabaseUrl(connectionString)) return false;
   let host: string;
   try {
-    host = new URL(connectionString).hostname.toLowerCase();
+    const rawHost = new URL(connectionString).hostname.toLowerCase();
+    // Node's URL.hostname retains brackets around IPv6 literals (e.g. "[::1]").
+    host =
+      rawHost.startsWith("[") && rawHost.endsWith("]")
+        ? rawHost.slice(1, -1)
+        : rawHost;
   } catch {
     return false;
   }
@@ -359,7 +367,8 @@ export function sanitizeMigrationError(
   if (sqlstate !== null) {
     summary = SQLSTATE_SUMMARIES[sqlstate] ?? "postgres_error";
   } else if (runtimeCode === "MIGRATION_TIMEOUT") {
-    summary = "overall_migration_timeout";
+    summary =
+      "overall_migration_timeout (connection closed; in-flight DDL outcome may be unknown — inspect database state before retrying)";
   } else if (runtimeCode !== null) {
     summary = `connection_error (${runtimeCode})`;
   } else {
@@ -467,13 +476,19 @@ export function loadMigrationsFromFolder(
     const concurrentIndexes = nonTransactional
       ? extractConcurrentIndexTargets(rawSql)
       : [];
+    // For non-transactional migrations, always split into individual statements
+    // even if a file omits `--> statement-breakpoint`, because Postgres wraps
+    // multi-statement protocol messages in an implicit transaction block.
+    const statements = nonTransactional
+      ? meta.sql.flatMap((chunk) => splitExecutableSqlStatements(chunk))
+      : meta.sql;
 
     return {
       idx: entry.idx,
       tag: entry.tag,
       hash: meta.hash,
       folderMillis: meta.folderMillis,
-      sql: meta.sql,
+      sql: statements,
       nonTransactional,
       concurrentIndexes,
     };
@@ -542,12 +557,14 @@ async function withOverallTimeout<T>(
   operation: () => Promise<T>,
   deadlineMs: number,
   overallTimeoutMs: number,
-  now: () => number
+  now: () => number,
+  onTimeout?: () => Promise<void> | void
 ): Promise<T> {
   const remaining = remainingTimeMs(deadlineMs, overallTimeoutMs, now);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
+      Promise.resolve(onTimeout?.()).catch(() => undefined);
       reject(new MigrationOverallTimeoutError(overallTimeoutMs));
     }, remaining);
   });
@@ -572,15 +589,22 @@ async function cleanupInvalidConcurrentIndexes(
 ): Promise<string[]> {
   if (targets.length === 0) return [];
 
-  const names = [...new Set(targets.map((target) => target.name))];
+  const names = [...new Set(targets.map((target) => target.name))].filter(
+    (name) => SAFE_IDENTIFIER_RE.test(name)
+  );
+  if (names.length === 0) return [];
+
+  // Pass a comma-separated string of validated SQL identifiers (never contains
+  // commas) so postgres.unsafe and PGlite handle it identically without array
+  // parameter serialization quirks.
   const invalidRows = await executor.query(
     `SELECT n.nspname AS schema_name, c.relname AS index_name
      FROM pg_index i
      JOIN pg_class c ON c.oid = i.indexrelid
      JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE NOT i.indisvalid
-       AND c.relname = ANY($1::text[])`,
-    [names]
+       AND c.relname = ANY(string_to_array($1, ','))`,
+    [names.join(",")]
   );
 
   const dropped: string[] = [];
@@ -651,6 +675,10 @@ export async function runMigrations(
   const appliedTags: string[] = [];
   const cleanedInvalidIndexes: string[] = [];
 
+  const cancelOnTimeout = executor.cancelOnTimeout
+    ? () => executor.cancelOnTimeout?.()
+    : undefined;
+
   try {
     await withOverallTimeout(
       async () => {
@@ -667,7 +695,8 @@ export async function runMigrations(
       },
       deadlineMs,
       overallTimeoutMs,
-      now
+      now,
+      cancelOnTimeout
     );
 
     const appliedRows = await withOverallTimeout(
@@ -677,7 +706,8 @@ export async function runMigrations(
         ),
       deadlineMs,
       overallTimeoutMs,
-      now
+      now,
+      cancelOnTimeout
     );
 
     const lastAppliedCreatedAt =
@@ -711,7 +741,13 @@ export async function runMigrations(
     ): Promise<void> => {
       for (let attempt = 0; ; attempt += 1) {
         try {
-          await withOverallTimeout(fn, deadlineMs, overallTimeoutMs, now);
+          await withOverallTimeout(
+            fn,
+            deadlineMs,
+            overallTimeoutMs,
+            now,
+            cancelOnTimeout
+          );
           return;
         } catch (err) {
           const sanitized = sanitizeMigrationError(err, activeTag);
@@ -730,6 +766,7 @@ export async function runMigrations(
               now
             );
             if (delayMs >= remaining) {
+              await Promise.resolve(cancelOnTimeout?.()).catch(() => undefined);
               throw new MigrationOverallTimeoutError(overallTimeoutMs);
             }
             await sleep(delayMs);
@@ -773,28 +810,51 @@ export async function runMigrations(
         log(
           `🔓 Running non-transactional migration outside transaction: ${migration.tag}`
         );
-        await executeWithLockRetry(migration.tag, async () => {
-          await executor.executeUnsafe(`SET lock_timeout = '${LOCK_TIMEOUT}'`);
-          await executor.executeUnsafe(
-            `SET statement_timeout = '${STATEMENT_TIMEOUT}'`
-          );
-          const dropped = await cleanupInvalidConcurrentIndexes(
-            executor,
-            migration.concurrentIndexes,
-            log
-          );
-          cleanedInvalidIndexes.push(...dropped);
+        const executableStatements = migration.sql.filter(
+          (stmt) => stmt.trim().length > 0
+        );
+        // Track completed statements so a lock-timeout retry resumes at the
+        // failed statement instead of re-running already-committed statements.
+        let nextStatementIdx = 0;
+        try {
+          await executeWithLockRetry(migration.tag, async () => {
+            await executor.executeUnsafe(
+              `SET lock_timeout = '${LOCK_TIMEOUT}'`
+            );
+            await executor.executeUnsafe(
+              `SET statement_timeout = '${NON_TRANSACTIONAL_STATEMENT_TIMEOUT}'`
+            );
+            const dropped = await cleanupInvalidConcurrentIndexes(
+              executor,
+              migration.concurrentIndexes,
+              log
+            );
+            cleanedInvalidIndexes.push(...dropped);
 
-          for (const stmt of migration.sql) {
-            if (stmt.trim().length === 0) continue;
-            await executor.executeUnsafe(stmt);
-          }
+            for (
+              let i = nextStatementIdx;
+              i < executableStatements.length;
+              i += 1
+            ) {
+              const stmt = executableStatements[i];
+              if (!stmt) continue;
+              await executor.executeUnsafe(stmt);
+              nextStatementIdx = i + 1;
+            }
 
-          await executor.query(
-            `INSERT INTO ${schemaIdent}.${tableIdent} ("hash", "created_at") VALUES ($1, $2)`,
-            [migration.hash, migration.folderMillis]
-          );
-        });
+            await executor.query(
+              `INSERT INTO ${schemaIdent}.${tableIdent} ("hash", "created_at") VALUES ($1, $2)`,
+              [migration.hash, migration.folderMillis]
+            );
+          });
+        } finally {
+          await executor
+            .executeUnsafe("RESET statement_timeout")
+            .catch(() => undefined);
+          await executor
+            .executeUnsafe("RESET lock_timeout")
+            .catch(() => undefined);
+        }
         appliedTags.push(migration.tag);
       }
     }

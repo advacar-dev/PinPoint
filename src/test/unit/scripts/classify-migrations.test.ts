@@ -6,11 +6,13 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   classifyMigrationSql,
+  DRIZZLE_STATEMENT_BREAKPOINT,
   extractConcurrentIndexTargets,
   hasNonTransactionalPragma,
   isBaselineMigrationFile,
   lintMigrationFiles,
   NON_TRANSACTIONAL_PRAGMA,
+  splitExecutableSqlStatements,
 } from "../../../../scripts/classify-migrations.mjs";
 
 const tempDirs: string[] = [];
@@ -204,6 +206,13 @@ describe("classifyMigrationSql — destructive DDL detection", () => {
        END;
        $$;`,
     ],
+    [
+      "ALTER COLUMN DROP DEFAULT / DROP NOT NULL / DROP IDENTITY / DROP EXPRESSION",
+      `ALTER TABLE "machines" ALTER COLUMN "notes" DROP DEFAULT;
+       ALTER TABLE "machines" ALTER COLUMN "notes" DROP NOT NULL;
+       ALTER TABLE "machines" ALTER COLUMN "seq" DROP IDENTITY IF EXISTS;
+       ALTER TABLE "machines" ALTER COLUMN "computed" DROP EXPRESSION IF EXISTS;`,
+    ],
   ])(
     "classifies safe additive migration as non-destructive: %s",
     (_label, sqlText) => {
@@ -263,6 +272,35 @@ describe("non-transactional pragma & concurrent index rules", () => {
     expect(res.lintErrors.map((e) => e.rule)).toContain(
       "non-transactional-forbids-explicit-tx"
     );
+  });
+
+  it("requires --> statement-breakpoint between multiple statements in non-transactional migrations", () => {
+    const missingBreakpoints = classifyMigrationSql(
+      `${NON_TRANSACTIONAL_PRAGMA}\nCREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_a" ON "t" ("a");\nCREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_b" ON "t" ("b");`
+    );
+    expect(missingBreakpoints.lintErrors.map((e) => e.rule)).toContain(
+      "non-transactional-require-statement-breakpoints"
+    );
+
+    const withBreakpoints = classifyMigrationSql(
+      `${NON_TRANSACTIONAL_PRAGMA}\nCREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_a" ON "t" ("a");\n${DRIZZLE_STATEMENT_BREAKPOINT}\nCREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_b" ON "t" ("b");`
+    );
+    expect(withBreakpoints.lintErrors).toEqual([]);
+  });
+
+  it("splitExecutableSqlStatements splits multi-statement SQL while preserving literals and dollar-quoted blocks", () => {
+    const parts = splitExecutableSqlStatements(`
+      -- comment with ; semicolon
+      ALTER TYPE status ADD VALUE IF NOT EXISTS 'a;b';
+      CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_x" ON "t" ("c");
+      DO $$ BEGIN PERFORM 1; PERFORM 2; END $$;
+    `);
+    expect(parts).toHaveLength(3);
+    expect(parts[0]).toContain("'a;b'");
+    expect(parts[1]).toContain(
+      'CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_x"'
+    );
+    expect(parts[2]).toContain("PERFORM 1; PERFORM 2;");
   });
 
   it("extracts schema-qualified and unqualified concurrent index targets", () => {

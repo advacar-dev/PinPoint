@@ -7,6 +7,7 @@ import {
   formatSanitizedMigrationError,
   LOCK_TIMEOUT,
   MigrationExecutionError,
+  NON_TRANSACTIONAL_STATEMENT_TIMEOUT,
   resolveMigrationConnection,
   runMigrations,
   sanitizeMigrationError,
@@ -17,7 +18,10 @@ import {
   type MigrationSqlExecutor,
   type MigrationTxExecutor,
 } from "../../../../scripts/lib/migration-runner";
-import { NON_TRANSACTIONAL_PRAGMA } from "../../../../scripts/classify-migrations.mjs";
+import {
+  DRIZZLE_STATEMENT_BREAKPOINT,
+  NON_TRANSACTIONAL_PRAGMA,
+} from "../../../../scripts/classify-migrations.mjs";
 
 const tempDirs: string[] = [];
 
@@ -65,6 +69,7 @@ function createFakeExecutor(options?: {
     inTx: boolean,
     attempt: number
   ) => void | Promise<void>;
+  onCancelOnTimeout?: () => void;
 }) {
   const calls: FakeCall[] = [];
   const applied = [...(options?.appliedRows ?? [])];
@@ -129,6 +134,9 @@ function createFakeExecutor(options?: {
         applied.push(...snapshot);
         throw err;
       }
+    },
+    cancelOnTimeout() {
+      options?.onCancelOnTimeout?.();
     },
   };
 
@@ -198,9 +206,16 @@ describe("resolveMigrationConnection", () => {
     expect(res).toEqual({ ok: true, connectionString: PROD_5432 });
   });
 
-  it("accepts local non-6543 DB without DEPLOY_GATE_MIGRATE", () => {
-    const res = resolveMigrationConnection({ POSTGRES_URL: LOCAL_54322 });
-    expect(res).toEqual({ ok: true, connectionString: LOCAL_54322 });
+  it("accepts local non-6543 DB without DEPLOY_GATE_MIGRATE (including IPv6 [::1])", () => {
+    expect(resolveMigrationConnection({ POSTGRES_URL: LOCAL_54322 })).toEqual({
+      ok: true,
+      connectionString: LOCAL_54322,
+    });
+    const ipv6Local = "postgres://postgres:postgres@[::1]:54322/postgres";
+    expect(resolveMigrationConnection({ POSTGRES_URL: ipv6Local })).toEqual({
+      ok: true,
+      connectionString: ipv6Local,
+    });
   });
 });
 
@@ -396,11 +411,13 @@ describe("runMigrations — timeouts, lock retry, and non-transactional executio
     expect(sleep).not.toHaveBeenCalled();
   });
 
-  it("enforces the overall migration timeout", async () => {
+  it("enforces the overall migration timeout, cancels connection, and warns outcome may be unknown", async () => {
     const dir = makeMigrationFolder([
       { tag: "0000_hang", when: 1000, sql: "ALTER TABLE a ADD COLUMN x text;" },
     ]);
+    const onCancelOnTimeout = vi.fn();
     const fake = createFakeExecutor({
+      onCancelOnTimeout,
       onExecuteUnsafe(statement) {
         if (statement.startsWith("ALTER TABLE")) {
           return new Promise<void>(() => undefined);
@@ -415,14 +432,18 @@ describe("runMigrations — timeouts, lock retry, and non-transactional executio
       log: () => undefined,
     }).catch((caught: unknown) => caught);
 
+    expect(onCancelOnTimeout).toHaveBeenCalledTimes(1);
     expect(err).toBeInstanceOf(MigrationExecutionError);
     if (err instanceof MigrationExecutionError) {
-      expect(err.sanitized.summary).toBe("overall_migration_timeout");
+      expect(err.sanitized.summary).toContain("overall_migration_timeout");
+      expect(err.sanitized.summary).toContain(
+        "in-flight DDL outcome may be unknown"
+      );
       expect(err.sanitized.migrationTag).toBe("0000_hang");
     }
   });
 
-  it("runs -- pinpoint:non-transactional migrations outside transactions and drops INVALID indexes before retry", async () => {
+  it("runs -- pinpoint:non-transactional migrations outside transactions, uses extended statement_timeout, resets session timeouts, and drops INVALID indexes before retry", async () => {
     const dir = makeMigrationFolder([
       { tag: "0000_tx_before", when: 1000, sql: "CREATE TABLE t (c text);" },
       {
@@ -473,6 +494,30 @@ describe("runMigrations — timeouts, lock retry, and non-transactional executio
     expect(result.lockRetries).toBe(1);
     expect(result.cleanedInvalidIndexes).toEqual(["public.idx_t_c"]);
 
+    // Non-transactional statement_timeout uses the extended timeout and resets
+    // both session timeouts afterward.
+    expect(
+      fake.calls.some(
+        (c) =>
+          !c.inTx &&
+          c.sql ===
+            `SET statement_timeout = '${NON_TRANSACTIONAL_STATEMENT_TIMEOUT}'`
+      )
+    ).toBe(true);
+    expect(
+      fake.calls.some((c) => !c.inTx && c.sql === "RESET statement_timeout")
+    ).toBe(true);
+    expect(
+      fake.calls.some((c) => !c.inTx && c.sql === "RESET lock_timeout")
+    ).toBe(true);
+
+    // Invalid-index lookup passes a comma-separated string to string_to_array.
+    const pgIndexCalls = fake.calls.filter((c) =>
+      c.sql.includes("string_to_array($1, ',')")
+    );
+    expect(pgIndexCalls).toHaveLength(2);
+    expect(pgIndexCalls[0]?.params).toEqual(["idx_t_c"]);
+
     const concurrentCalls = fake.calls.filter((c) =>
       c.sql.includes("CREATE INDEX CONCURRENTLY")
     );
@@ -484,5 +529,78 @@ describe("runMigrations — timeouts, lock retry, and non-transactional executio
     );
     expect(dropCalls).toHaveLength(1);
     expect(dropCalls[0]?.inTx).toBe(false);
+  });
+
+  it("resumes multi-statement non-transactional retries at the failed statement without re-running committed statements", async () => {
+    const dir = makeMigrationFolder([
+      {
+        tag: "0000_multi_non_tx",
+        when: 1000,
+        sql: [
+          NON_TRANSACTIONAL_PRAGMA,
+          `CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_first" ON "public"."t" ("a");`,
+          DRIZZLE_STATEMENT_BREAKPOINT,
+          `CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_second" ON "public"."t" ("b");`,
+        ].join("\n"),
+      },
+    ]);
+
+    let secondAttempts = 0;
+    const sleep = vi.fn(() => Promise.resolve());
+    const fake = createFakeExecutor({
+      onExecuteUnsafe(statement) {
+        if (statement.includes("idx_second")) {
+          secondAttempts += 1;
+          if (secondAttempts === 1) {
+            throw Object.assign(new Error("lock timeout"), {
+              code: SQLSTATE_LOCK_NOT_AVAILABLE,
+            });
+          }
+        }
+      },
+    });
+
+    const result = await runMigrations(fake.executor, {
+      migrationsFolder: dir,
+      lockRetryBackoffMs: [0, 0, 0],
+      sleep,
+      log: () => undefined,
+    });
+
+    expect(result.appliedTags).toEqual(["0000_multi_non_tx"]);
+    expect(result.lockRetries).toBe(1);
+    // idx_first succeeded on attempt 1 and must NOT be re-executed on retry.
+    const firstRuns = fake.calls.filter((c) => c.sql.includes("idx_first"));
+    const secondRuns = fake.calls.filter((c) => c.sql.includes("idx_second"));
+    expect(firstRuns).toHaveLength(1);
+    expect(secondRuns).toHaveLength(2);
+  });
+
+  it("splits multi-statement non-transactional files into individual calls even without statement-breakpoint", async () => {
+    const dir = makeMigrationFolder([
+      {
+        tag: "0000_no_breakpoint",
+        when: 1000,
+        sql: [
+          NON_TRANSACTIONAL_PRAGMA,
+          `CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_one" ON "public"."t" ("a");`,
+          `CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_two" ON "public"."t" ("b");`,
+        ].join("\n"),
+      },
+    ]);
+
+    const fake = createFakeExecutor();
+    await runMigrations(fake.executor, {
+      migrationsFolder: dir,
+      log: () => undefined,
+    });
+
+    const indexCalls = fake.calls.filter((c) =>
+      c.sql.includes("CREATE INDEX CONCURRENTLY")
+    );
+    expect(indexCalls).toHaveLength(2);
+    expect(indexCalls[0]?.sql).toContain("idx_one");
+    expect(indexCalls[0]?.sql).not.toContain("idx_two");
+    expect(indexCalls[1]?.sql).toContain("idx_two");
   });
 });

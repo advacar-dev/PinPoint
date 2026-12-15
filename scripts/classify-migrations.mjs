@@ -20,6 +20,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const NON_TRANSACTIONAL_PRAGMA = "-- pinpoint:non-transactional";
+export const DRIZZLE_STATEMENT_BREAKPOINT = "--> statement-breakpoint";
 
 /**
  * Historical migrations through 0117 are already applied in production and are
@@ -239,6 +240,116 @@ export function splitSqlStatements(strippedSql) {
 
   const tail = strippedSql.slice(start).trim();
   if (tail.length > 0) statements.push(tail);
+  return statements;
+}
+
+/**
+ * Splits raw executable SQL into individual statements on top-level `;` while
+ * preserving string literals, double-quoted identifiers, comments, and
+ * dollar-quoted blocks verbatim. Used by the migration runner to ensure
+ * non-transactional migrations never pass multiple statements in a single
+ * protocol message (which PostgreSQL runs in an implicit transaction block).
+ *
+ * @param {string} rawSql
+ * @returns {string[]}
+ */
+export function splitExecutableSqlStatements(rawSql) {
+  const statements = [];
+  let start = 0;
+  let i = 0;
+  const len = rawSql.length;
+
+  const pushIfExecutable = (segment) => {
+    const trimmed = segment.trim();
+    if (trimmed.length === 0) return;
+    if (stripSqlCommentsAndLiterals(trimmed).trim().length === 0) return;
+    statements.push(trimmed);
+  };
+
+  while (i < len) {
+    const ch = rawSql[i];
+    const next = rawSql[i + 1];
+
+    if (ch === "-" && next === "-") {
+      i += 2;
+      while (i < len && rawSql[i] !== "\n") i += 1;
+      continue;
+    }
+
+    if (ch === "/" && next === "*") {
+      let depth = 1;
+      i += 2;
+      while (i < len && depth > 0) {
+        if (rawSql[i] === "/" && rawSql[i + 1] === "*") {
+          depth += 1;
+          i += 2;
+        } else if (rawSql[i] === "*" && rawSql[i + 1] === "/") {
+          depth -= 1;
+          i += 2;
+        } else {
+          i += 1;
+        }
+      }
+      continue;
+    }
+
+    if (ch === "$") {
+      const tag = readDollarTag(rawSql, i);
+      if (tag !== null) {
+        const closeIdx = rawSql.indexOf(tag, i + tag.length);
+        i = closeIdx === -1 ? len : closeIdx + tag.length;
+        continue;
+      }
+    }
+
+    if (ch === "'") {
+      const isEscapeString =
+        i > 0 &&
+        (rawSql[i - 1] === "E" || rawSql[i - 1] === "e") &&
+        (i === 1 || !/[A-Za-z0-9_$]/.test(rawSql[i - 2]));
+      i += 1;
+      while (i < len) {
+        if (isEscapeString && rawSql[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (rawSql[i] === "'") {
+          if (rawSql[i + 1] === "'") {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      i += 1;
+      while (i < len) {
+        if (rawSql[i] === '"') {
+          if (rawSql[i + 1] === '"') {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === ";") {
+      pushIfExecutable(rawSql.slice(start, i));
+      start = i + 1;
+    }
+    i += 1;
+  }
+
+  pushIfExecutable(rawSql.slice(start));
   return statements;
 }
 
@@ -539,7 +650,11 @@ function inspectStatement(stmt, state) {
         continue;
       }
 
-      if (/^DROP\s+(?:COLUMN\s+)?/i.test(clause)) {
+      if (
+        /^DROP\s+(?:COLUMN\s+)?(?!(?:CONSTRAINT|DEFAULT|NOT\s+NULL|IDENTITY|EXPRESSION)\b)/i.test(
+          clause
+        )
+      ) {
         addReason(
           "drop-column",
           "ALTER TABLE ... DROP COLUMN removes an existing column"
@@ -648,6 +763,19 @@ export function classifyMigrationSql(sqlText, file = null) {
   }
 
   if (nonTransactional) {
+    const breakpointChunks = sqlText.split(DRIZZLE_STATEMENT_BREAKPOINT);
+    const hasUnseparatedStatements = breakpointChunks.some(
+      (chunk) =>
+        splitSqlStatements(stripSqlCommentsAndLiterals(chunk)).length > 1
+    );
+    if (hasUnseparatedStatements) {
+      lintErrors.push({
+        rule: "non-transactional-require-statement-breakpoints",
+        message: `Multi-statement migration marked "${NON_TRANSACTIONAL_PRAGMA}" must separate statements with "${DRIZZLE_STATEMENT_BREAKPOINT}" so PostgreSQL does not wrap them in an implicit transaction block`,
+        statement: file ?? "<sql>",
+      });
+    }
+
     const concurrentIndexes = extractConcurrentIndexTargets(sqlText);
     for (const target of concurrentIndexes) {
       if (!target.ifNotExists) {

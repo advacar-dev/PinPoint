@@ -37,7 +37,10 @@ const sql = postgres(connectionString, {
   max_pipeline: 1,
 });
 
-function createPostgresExecutor(client: postgres.Sql): MigrationSqlExecutor {
+function createPostgresExecutor(
+  client: postgres.Sql,
+  onEnded: () => void
+): MigrationSqlExecutor {
   const wrap = (runner: Pick<postgres.Sql, "unsafe">): MigrationTxExecutor => ({
     async query(
       text: string,
@@ -60,17 +63,28 @@ function createPostgresExecutor(client: postgres.Sql): MigrationSqlExecutor {
         await fn(wrap(txSql));
       });
     },
+    async cancelOnTimeout(): Promise<void> {
+      onEnded();
+      await client.end({ timeout: 1 });
+    },
   };
 }
 
 async function main() {
   console.log("🔄 Running production migrations...");
 
+  const state = { closedOnTimeout: false };
+
   try {
     const migrationsFolder = join(process.cwd(), "drizzle");
-    await runMigrations(createPostgresExecutor(sql), {
-      migrationsFolder,
-    });
+    await runMigrations(
+      createPostgresExecutor(sql, () => {
+        state.closedOnTimeout = true;
+      }),
+      {
+        migrationsFolder,
+      }
+    );
   } catch (error) {
     const sanitized =
       error instanceof MigrationExecutionError
@@ -98,7 +112,9 @@ async function main() {
 
     process.exit(1);
   } finally {
-    await sql.end();
+    if (!state.closedOnTimeout) {
+      await sql.end();
+    }
   }
 }
 
