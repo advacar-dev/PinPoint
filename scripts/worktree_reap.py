@@ -33,7 +33,7 @@ and its ports are free.
 **Unknown is never zero.** A failed `gh` or Docker query, an unreadable slot
 manifest, or a live worktree whose config.toml has no readable project_id
 makes that part UNKNOWN: it is printed and nothing is removed on its strength. A dry run exits
-0 (orchestration-status.sh shows its report); `--apply` exits 1 when a removal
+0 so callers (such as briefings and hooks) still render its report; `--apply` exits 1 when a removal
 failed or anything it would have acted on was UNKNOWN.
 
 `--branch` limits the run to one worktree and skips orphans: the post-merge step

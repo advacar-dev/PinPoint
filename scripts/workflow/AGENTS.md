@@ -1,6 +1,6 @@
 # PR Workflow Scripts
 
-Bash/Node/Python scripts for the GitHub PR lifecycle: CI monitoring, the PR dashboard, UI screenshots and approval, and the trusted helpers behind the required review checks. No script here merges.
+Bash/Node/Python scripts for the GitHub PR lifecycle: CI monitoring, UI screenshots and approval, and the trusted helpers behind the required review checks. No script here merges.
 
 ## Architecture
 
@@ -8,39 +8,12 @@ Scripts are designed for the **PinPoint orchestrator workflow** where multiple s
 
 Merging is native GitHub. Ruleset `6326455` enforces the gates: required checks `CI Gate`, `Claude Review`, and `UI Approval`, every conversation resolved, and merging through the merge queue. Tim decides whether a PinPoint PR merges; after his explicit request the owning agent runs `gh pr merge <PR> --squash` (or `--auto --squash`), never `--admin` (AGENTS.md §2.2 "Process rules", `pinpoint-pr-workflow` Phase 4).
 
-## Codex Git Mutations
-
-Codex uses the rule-approved fixed interface for Git operations whose free-form flags
-can bypass hooks or rewrite remote history:
-
-```bash
-bash scripts/workflow/codex-git.sh commit "<conventional commit message>"
-bash scripts/workflow/codex-git.sh push
-bash scripts/workflow/codex-git.sh branch codex/<name>
-bash scripts/workflow/codex-git.sh merge-main
-```
-
-The wrapper rejects extra arguments, creates only `codex/` branches from an existing
-non-`main` worktree branch without a force or discard flag, pushes only the current
-non-`main` branch to the same branch name on `origin`, and merges only `origin/main`.
-Raw `git commit`, `git push`, `git checkout`, `git switch`, and `git merge` invocations
-intentionally require approval.
-`merge-main` fetches `origin` immediately before the merge so the tracking ref cannot be
-stale.
-
-Codex prefix rules in `.codex/rules/pinpoint.rules` allow `gh pr list|view|checks|diff`,
-`gh run list|view`, and `gh pr update-branch` directly, prompt for `gh pr merge` (a prefix
-rule cannot deny a later `--admin` flag, so a human stays in the loop), and forbid
-`gh pr checkout`/`gh pr co`/`gh co`. Other `gh` commands fall through to Codex's default
-approval policy.
-
 ## Scripts
 
 ### PR Monitoring
 
 | Script                                | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pr-dashboard.sh [PR...]`             | Status table: CI checks, review, UI approval, merge state, draft state. All open PRs if no args. One repository GraphQL snapshot supplies every column. Review and UI are the head's `Claude Review` and `UI Approval` required checks, counted only when the GitHub Actions app ran them: pass, fail, pending, skipped (the job did not run, as Claude Review on a draft), or — when absent. Anything the dashboard cannot read renders as `?`, never as green.    |
 | `pr-watch.py <PR>`                    | Wait on one PR head: `--phase ci` for its CI Gate and, once the PR is ready, its Claude Review; `--phase queue` for its merge-queue entry until it merges or the queue drops it. Both poll every 30s with `--expected-head <SHA>` until a terminal verdict (1h ceiling). Progress goes to stderr; stdout is exactly one terminal JSON verdict. A failed check or failed `merge_group` run writes `tmp/gh-monitor/failure-<run>.md` when the run log can be fetched. |
 | `claude-review-level.sh [<base-ref>]` | Trusted helper for `.github/workflows/claude-review.yaml`, not an agent step: prints the review level for HEAD against `origin/main`. Line 1 `low`, `medium`, `high`, or `ask`; line 2 the weighted size. Leaves out the lockfile, `drizzle/meta`, fixtures, binaries and feature specs; counts test code at half weight.                                                                                                                                           |
 | `claude-review-range.sh <PR> <SHA>`   | Trusted helper for `.github/workflows/claude-review.yaml` (run from main's copy): picks full, incremental (commits since the newest earlier passing check, main's changes left out), or skip. `CLAUDE_REVIEW_CHECK_NAME` keys it on another check; `CLAUDE_REVIEW_SKIP_LEVEL=1` skips the level.                                                                                                                                                                    |
@@ -143,9 +116,9 @@ call site.
 
 ### Shared helpers
 
-| Script      | Purpose                                                                                                                                                                                                                                                                                      |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh_cli.py` | Python's one `gh` wrapper: `run_gh(*args, error=...)` returns stdout and raises the caller's exception type on a non-zero exit. `pr-watch.py` and `pr-dashboard.py` import it and keep their own `gh()` seam; add any new Python workflow script's `gh` calls here rather than a third copy. |
+| Script      | Purpose                                                                                                                                                                                                                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gh_cli.py` | Python's one `gh` wrapper: `run_gh(*args, error=...)` returns stdout and raises the caller's exception type on a non-zero exit. `pr-watch.py` imports it and keeps its own `gh()` seam; add any new Python workflow script's `gh` calls here rather than duplicating subprocess calls. |
 
 ## Status Token Vocabulary
 
@@ -183,7 +156,7 @@ MCP field-naming gotcha: responses use snake_case (`is_resolved`, `submitted_at`
 - **MCP first for reads and per-op writes**: typed tool calls beat shell-escaped gh CLI for the agent's use cases.
 - **Mechanical script output**: scripts emit status tokens (PASS, WARN, WAIT, FAIL, BLOCK) and the table above says what to do per token.
 - **GitHub enforces the merge gates**: the ruleset is the one gate implementation, so no script re-evaluates it. A green check alone is not merge authorization; Tim's explicit request is. The ruleset's admin bypass is Tim's alone; agents never pass `--admin`.
-- **Fail closed on API errors**: a script that cannot determine state exits non-zero, and the dashboard shows `?`.
+- **Fail closed on API errors**: a script that cannot determine state exits non-zero.
 
 ## Dependencies
 

@@ -60,10 +60,24 @@ Launch these six groups simultaneously:
 ### Group A: Orchestration Baseline
 
 ```bash
-./scripts/workflow/orchestration-status.sh
+gh pr list --state open --limit 50 --json number,title,isDraft,mergeable,mergeStateStatus,statusCheckRollup,updatedAt
+python3 scripts/worktree_reap.py
+bd ready --limit 10
+bd list --status=in_progress
+gh api repos/advacar-dev/PinPoint/dependabot/alerts --jq '[.[] | select(.state=="open")] | length'
 ```
 
-Covers: open PRs (CI + merge), the location-agnostic `worktree_reap.py` dry-run (finished worktrees, plus orphan slots and Supabase stacks), beads ready/in-progress, and Dependabot alerts. The output template's "Open PRs" and "Worktree Health" sections are filled from this one call — don't re-run those reports separately.
+Covers: open PRs (CI + merge), the location-agnostic `worktree_reap.py` dry-run (finished worktrees, plus orphan slots and Supabase stacks), beads ready/in-progress, and open Dependabot alerts. The output template's "Open PRs" and "Worktree Health" sections are filled from this group.
+
+**Deriving the Open PRs table (`CI | Review | UI | Merge`) from `statusCheckRollup`:**
+
+- Keep only GitHub Actions workflow check runs (`__typename == "CheckRun"` with a non-empty `workflowName`) so checks posted by another app under the same name never read as green.
+- Deduplicate by check `name`, taking the latest run ordered by `startedAt` (falling back to `completedAt`; if multiple runs cannot be ordered, render `?`).
+- **CI:** `CI Gate` (`pass` on `SUCCESS`/`NEUTRAL`, `fail` on failure/cancelled/timed-out, `pending` while queued/in-progress, `—` if absent, `?` if unreadable).
+- **Review:** `Claude Review` (`pass` / `fail` / `pending` / `skipped` on drafts / `—` if absent / `?` if unreadable).
+- **UI:** `UI Approval` (`pass` / `fail` / `pending` / `—` / `?`), or `waiting` when `UI Approval` is absent or pending and `Tim's UI sign-off` has `status == "WAITING"`.
+- **Merge:** from `mergeable` + `mergeStateStatus` (`DRAFT` if `isDraft`; otherwise `CLEAN`, `BLOCKED`, `BEHIND`, `CONFLICTING`/`DIRTY`, or `?` if `UNKNOWN`/missing).
+- **Fail closed:** if `statusCheckRollup` is missing, malformed, or truncated (or `gh pr list` hits its `--limit`), render `?` — never green — and verify specific PRs with `gh pr checks <PR> --required`.
 
 ### Group B: Security Audit
 
