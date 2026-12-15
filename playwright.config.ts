@@ -190,7 +190,12 @@ export default defineConfig({
       ...(useProductionBuild && { VERCEL_ENV: "development" }),
       // Supavisor transaction-pooler lane (PP-7whay.2): point the app server's
       // POSTGRES_URL at the local pooler without changing direct/admin tooling.
-      ...(usePooler && poolerUrl && { POSTGRES_URL: poolerUrl }),
+      ...(usePooler &&
+        poolerUrl && {
+          PINPOINT_TEST_USE_POOLER: "1",
+          POSTGRES_POOLER_URL: poolerUrl,
+          POSTGRES_URL: poolerUrl,
+        }),
     },
   },
 });

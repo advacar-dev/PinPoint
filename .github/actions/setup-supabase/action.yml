@@ -162,6 +162,7 @@ runs:
             /^\[db\.pooler\]/ { in_pooler = 1; next }
             /^\[/ { in_pooler = 0 }
             in_pooler && /^[[:space:]]*port[[:space:]]*=/ {
+              sub(/#.*/, "", $0)
               gsub(/[^0-9]/, "", $0)
               print $0
               exit
@@ -172,9 +173,24 @@ runs:
             exit 1
           fi
           pooler_url="postgresql://postgres.pooler-dev:postgres@localhost:${pooler_port}/postgres"
+          probe_pooler() {
+            if command -v psql >/dev/null 2>&1; then
+              psql "$pooler_url" -XqAt -c 'SELECT 1' >/dev/null 2>&1
+            elif command -v pg_isready >/dev/null 2>&1; then
+              pg_isready -q -t 2 -d "$pooler_url" >/dev/null 2>&1
+            else
+              POOLER_PROBE_PORT="$pooler_port" node -e '
+                const net = require("node:net");
+                const sock = net.createConnection({ host: "127.0.0.1", port: Number(process.env.POOLER_PROBE_PORT) });
+                sock.setTimeout(2000, () => { sock.destroy(); process.exit(1); });
+                sock.on("connect", () => { sock.end(); process.exit(0); });
+                sock.on("error", () => process.exit(1));
+              ' >/dev/null 2>&1
+            fi
+          }
           pooler_ready=false
           for attempt in $(seq 1 15); do
-            if psql "$pooler_url" -XqAt -c 'SELECT 1' >/dev/null 2>&1; then
+            if probe_pooler; then
               pooler_ready=true
               echo "::notice::Supavisor transaction pooler ready on localhost:${pooler_port} (attempt ${attempt}/15)"
               break
@@ -183,7 +199,8 @@ runs:
           done
           if [ "$pooler_ready" != "true" ]; then
             echo "::error::Supavisor transaction pooler on localhost:${pooler_port} did not accept connections"
-            docker logs supabase_pooler_pinpoint --tail 40 2>/dev/null || true
+            project_id=$(sed -n 's/^[[:space:]]*project_id[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' supabase/config.toml | head -n 1)
+            docker logs "supabase_pooler_${project_id:-pinpoint}" --tail 40 2>/dev/null || true
             exit 1
           fi
           env_lines+=$'\n'"POSTGRES_POOLER_URL=${pooler_url}"
