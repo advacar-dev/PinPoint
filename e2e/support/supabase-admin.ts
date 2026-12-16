@@ -628,12 +628,32 @@ export async function setMachinePinballMapTitle(
   if (error) throw error;
 }
 
+interface StoredLineupSnapshot {
+  lmxes: Record<string, unknown>[];
+  machineCount: number;
+}
+
+function parseStoredLineupSnapshot(raw: unknown): StoredLineupSnapshot | null {
+  const value: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    !("lmxes" in value) ||
+    !Array.isArray(value.lmxes)
+  ) {
+    return null;
+  }
+  return value as StoredLineupSnapshot;
+}
+
 /**
  * Add one entry to the stored lineup, leaving the rest of the capture alone.
  *
  * Row-locked (`SELECT ... FOR UPDATE` inside a transaction) so concurrent
  * workers and browser projects in a unified E2E run never lose each other's
- * updates to the singleton `snapshot_json` blob.
+ * updates to the singleton `snapshot_json` blob. Uses `::text::jsonb` (matching
+ * `supabase/seed-pinballmap-state.ts`) so `postgres.js` does not double-encode
+ * the JSON string into a jsonb scalar string.
  */
 export async function addLmxToStoredLineup(entry: {
   pinballmapMachineId: number;
@@ -657,10 +677,7 @@ export async function addLmxToStoredLineup(entry: {
         WHERE id = 'singleton'
         FOR UPDATE
       `;
-      const snapshot = (rows[0]?.["snapshot_json"] ?? null) as {
-        lmxes: Record<string, unknown>[];
-        machineCount: number;
-      } | null;
+      const snapshot = parseStoredLineupSnapshot(rows[0]?.["snapshot_json"]);
       if (!snapshot) {
         throw new Error(
           "pinballmap_state has no stored lineup — run `pnpm run db:_seed-pinballmap-state` first."
@@ -679,7 +696,7 @@ export async function addLmxToStoredLineup(entry: {
 
       await tx`
         UPDATE pinballmap_state
-        SET snapshot_json = ${JSON.stringify(snapshot)}::jsonb
+        SET snapshot_json = ${JSON.stringify(snapshot)}::text::jsonb
         WHERE id = 'singleton'
       `;
     });
@@ -708,10 +725,7 @@ export async function removeLmxFromStoredLineup(lmxIds: number[]) {
         WHERE id = 'singleton'
         FOR UPDATE
       `;
-      const snapshot = (rows[0]?.["snapshot_json"] ?? null) as {
-        lmxes: Record<string, unknown>[];
-        machineCount: number;
-      } | null;
+      const snapshot = parseStoredLineupSnapshot(rows[0]?.["snapshot_json"]);
       if (!snapshot) return;
 
       snapshot.lmxes = snapshot.lmxes.filter(
@@ -721,7 +735,7 @@ export async function removeLmxFromStoredLineup(lmxIds: number[]) {
 
       await tx`
         UPDATE pinballmap_state
-        SET snapshot_json = ${JSON.stringify(snapshot)}::jsonb
+        SET snapshot_json = ${JSON.stringify(snapshot)}::text::jsonb
         WHERE id = 'singleton'
       `;
     });

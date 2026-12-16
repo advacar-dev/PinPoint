@@ -129,8 +129,13 @@ export default defineConfig({
       fullyParallel: false, // Serialize to prevent Supabase cookie rotation races
       use: { ...devices["Desktop Chrome"] },
     },
+    // Runs on the freshly seeded database before any mutating browser specs
+    // start, so exact per-page query counts are never perturbed by parallel
+    // specs writing issues/timeline events to seeded machines (e.g. front-room).
     {
-      name: "chromium",
+      name: "query-budgets",
+      testDir: "./e2e",
+      testMatch: "smoke/query-budgets.spec.ts",
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1024, height: 768 },
@@ -138,27 +143,39 @@ export default defineConfig({
       dependencies: ["auth-setup"],
     },
     {
+      name: "chromium",
+      testIgnore: "smoke/query-budgets.spec.ts",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1024, height: 768 },
+      },
+      dependencies: ["auth-setup", "query-budgets"],
+    },
+    {
       name: "firefox",
+      testIgnore: "smoke/query-budgets.spec.ts",
       use: {
         ...devices["Desktop Firefox"],
         viewport: { width: 1024, height: 768 },
       },
-      dependencies: ["auth-setup"],
+      dependencies: ["auth-setup", "query-budgets"],
     },
     {
       name: "Mobile Chrome",
+      testIgnore: "smoke/query-budgets.spec.ts",
       use: { ...devices["Pixel 5"] },
-      dependencies: ["auth-setup"],
+      dependencies: ["auth-setup", "query-budgets"],
     },
     {
       name: "Mobile Safari",
+      testIgnore: "smoke/query-budgets.spec.ts",
       use: {
         ...devices["iPhone 12"],
         viewport: { width: 375, height: 812 },
       },
       retries: process.env["CI"] ? 3 : 1,
       timeout: process.env["CI"] ? 120 * 1000 : 60 * 1000,
-      dependencies: ["auth-setup"],
+      dependencies: ["auth-setup", "query-budgets"],
     },
   ],
 
