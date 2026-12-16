@@ -300,7 +300,7 @@ describe("detectRollbackState", () => {
     expect(result.rolledBackFromSha).toBeNull();
   });
 
-  it.each(["PROMOTED", "ROLLBACK"] as const)(
+  it.each(["PROMOTED", "ROLLING", "ROLLBACK"] as const)(
     "detects rollback when a newer READY deployment with readySubstate %s is ahead of live",
     (readySubstate) => {
       const prevDeployment = normalizeVercelDeployment({
@@ -328,6 +328,43 @@ describe("detectRollbackState", () => {
       expect(result.rolledBackFromSha).toBe(SHA_ROLLED_BACK);
     }
   );
+
+  it("fails closed with a warning on an unknown non-STAGED readySubstate ahead of live", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const unknownSubstateDeployment = normalizeVercelDeployment({
+        uid: "dpl_future_substate",
+        meta: { githubCommitSha: SHA_ROLLED_BACK },
+        readyState: "READY",
+        readySubstate: "CANARY",
+        createdAt: 1_797_461_546_649,
+        aliasAssigned: 1_797_461_546_649,
+        target: "production",
+      });
+
+      if (!unknownSubstateDeployment) {
+        throw new Error("Expected normalized deployment");
+      }
+
+      const result = detectRollbackState({
+        liveDeployment,
+        lastAliasRequest: null,
+        recentProductionDeployments: [
+          unknownSubstateDeployment,
+          liveDeployment,
+        ],
+        isAncestor: (a, b) => a === SHA_LIVE && b === SHA_ROLLED_BACK,
+      });
+
+      expect(result.rollbackDetected).toBe(true);
+      expect(result.rolledBackFromSha).toBe(SHA_ROLLED_BACK);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('readySubstate "CANARY"')
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
 
   it("falls back to aliasAssigned when readySubstate is omitted (older API/fixtures)", () => {
     const promotedWithoutSubstate = normalizeVercelDeployment({
@@ -1094,6 +1131,79 @@ describe("executePromoteAndVerify", () => {
       expect.objectContaining({
         severity: "immediate",
         title: expect.stringContaining("Automatic rollback"),
+      })
+    );
+  });
+
+  it("does NOT roll back to an older STAGED deployment when no older non-STAGED READY candidate exists", async () => {
+    const vercel = makeFakeVercel({
+      listProductionDeployments: vi.fn().mockResolvedValue([
+        {
+          id: "dpl_live",
+          commitSha: SHA_LIVE,
+          state: "READY",
+          readySubstate: "PROMOTED",
+          createdAt: 1_700_000_100_000,
+          aliasAssigned: true,
+          target: "production",
+        },
+        {
+          id: "dpl_older_staged_only",
+          commitSha: SHA_OLD,
+          state: "READY",
+          readySubstate: "STAGED",
+          createdAt: 1_700_000_050_000,
+          aliasAssigned: true,
+          target: "production",
+        },
+      ]),
+      getProject: vi.fn().mockResolvedValue({
+        liveDeployment: {
+          id: "dpl_live",
+          commitSha: SHA_LIVE,
+          state: "READY",
+          readySubstate: "PROMOTED",
+          createdAt: 1_700_000_100_000,
+          aliasAssigned: true,
+          target: "production",
+        },
+        lastAliasRequest: {
+          type: "promote",
+          toDeploymentId: "dpl_live",
+          jobStatus: "SUCCEEDED",
+        },
+      }),
+    });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(() =>
+        Promise.resolve(makeJsonResponse(503, { status: "unavailable" }))
+      );
+    const sendAlert = vi.fn().mockResolvedValue({ sent: true, status: 200 });
+
+    const result = await executePromoteAndVerify(
+      {
+        headSha: SHA_LIVE,
+        previousDeploymentId: "dpl_live",
+        hasMigrations: false,
+        hasDestructiveMigrations: false,
+        opsUrl: "https://ops.example.test",
+        oidcToken: "oidc-jwt",
+        healthAttempts: 2,
+        healthIntervalMs: 1,
+      },
+      { vercel, fetchImpl: fetchMock, sleep: instantSleep, sendAlert }
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.outcome).toBe(
+      "health_failed_no_distinct_previous_deployment"
+    );
+    expect(vercel.rollbackDeployment).not.toHaveBeenCalled();
+    expect(sendAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: "immediate",
+        title: expect.stringContaining("no distinct previous deployment"),
       })
     );
   });

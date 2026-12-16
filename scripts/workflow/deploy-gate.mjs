@@ -625,18 +625,33 @@ export function listChangedFiles(baseSha, headSha, opts = {}) {
  *
  * Vercel assigns automatic branch aliases to staged builds too, so
  * `aliasAssigned` is a truthy timestamp on both staged and promoted builds.
- * When `readySubstate` is present, treat only `"PROMOTED"` and `"ROLLBACK"` as
- * previously promoted (explicitly skipping `"STAGED"`). Fall back to
- * `Boolean(dep.aliasAssigned)` when `readySubstate` is absent/null (older API
- * responses or fixtures).
+ * When `readySubstate` is present:
+ * - `"STAGED"` → `false` (never promoted)
+ * - `"PROMOTED"`, `"ROLLING"`, or `"ROLLBACK"` → `true`
+ * - Any other non-empty string (unknown future substate) → logs a warning and
+ *   returns `true` (fail-closed for rollback safety so a real rollback is not
+ *   silently ignored).
+ * Falls back to `Boolean(dep.aliasAssigned)` when `readySubstate` is
+ * absent/null (older API responses or fixtures).
  *
- * @param {{ readySubstate?: string | null, aliasAssigned?: boolean }} dep
+ * @param {{ id?: string, readySubstate?: string | null, aliasAssigned?: boolean }} dep
  * @returns {boolean}
  */
 function isPreviouslyPromotedDeployment(dep) {
   if (typeof dep.readySubstate === "string" && dep.readySubstate.trim()) {
     const substate = dep.readySubstate.trim().toUpperCase();
-    return substate === "PROMOTED" || substate === "ROLLBACK";
+    if (substate === "STAGED") return false;
+    if (
+      substate === "PROMOTED" ||
+      substate === "ROLLING" ||
+      substate === "ROLLBACK"
+    ) {
+      return true;
+    }
+    console.warn(
+      `Unknown Vercel deployment readySubstate "${substate}"${dep.id ? ` for ${dep.id}` : ""}; treating as previously promoted (fail-closed for rollback safety)`
+    );
+    return true;
   }
   return Boolean(dep.aliasAssigned);
 }
@@ -646,7 +661,8 @@ function isPreviouslyPromotedDeployment(dep) {
  * scheduled deploy gate never silently re-promotes over a rollback.
  *
  * Distinguishes previously-promoted deployments (`readySubstate` of
- * `"PROMOTED"` or `"ROLLBACK"`, falling back to `aliasAssigned` when
+ * `"PROMOTED"`, `"ROLLING"`, `"ROLLBACK"`, or an unknown non-`"STAGED"`
+ * substate failing closed; falling back to `aliasAssigned` when
  * `readySubstate` is absent) from never-promoted staged builds
  * (`readySubstate: "STAGED"`, even when `aliasAssigned` is truthy).
  *
@@ -1310,7 +1326,12 @@ export async function executePromoteAndVerify(input, deps) {
         .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
       const distinctPrevious =
         olderCandidates.find((d) => isPreviouslyPromotedDeployment(d)) ??
-        olderCandidates[0];
+        olderCandidates.find(
+          (d) =>
+            typeof d.readySubstate !== "string" ||
+            d.readySubstate.trim().toUpperCase() !== "STAGED"
+        ) ??
+        null;
       previousId = distinctPrevious?.id ?? "";
     } catch (lookupErr) {
       fallbackLookupError =
