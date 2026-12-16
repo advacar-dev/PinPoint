@@ -26,6 +26,7 @@ const {
 const DENIED_MCP_TOOLS = new Set([
   "merge_pull_request",
   "enable_pr_auto_merge",
+  "deploy_to_vercel",
 ]);
 
 // Prod-mutating Supabase MCP tools (CORE-SEC-010). Per CORE-SEC-010, the 11
@@ -50,7 +51,7 @@ const SUPABASE_ANY_SERVER_WRITE_MCP_TOOLS = new Set([
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EAGER_MCP_DENY_RE =
-  /^mcp_.+(?:__|_)(merge_pull_request|enable_pr_auto_merge)$/;
+  /^mcp_.+(?:__|_)(merge_pull_request|enable_pr_auto_merge|deploy_to_vercel)$/;
 const EAGER_MCP_ANY_SERVER_WRITE_RE = new RegExp(
   `^mcp_(.+?)(?:__|_)(${[...SUPABASE_ANY_SERVER_WRITE_MCP_TOOLS].join("|")})$`
 );
@@ -59,6 +60,27 @@ const EAGER_MCP_CREATE_BRANCH_RE = /^mcp_(.+?)(?:__|_)create_branch$/;
 const GH_API_PULLS_MERGE_RE = /pulls\/[^/\s]+\/merge(?:\b|$|[?#])/i;
 
 const GH_OPTS_WITH_ARG = new Set(["-R", "--repo", "--hostname"]);
+const VERCEL_OPTS_WITH_ARG = new Set([
+  "-t",
+  "--token",
+  "-S",
+  "--scope",
+  "-A",
+  "--local-config",
+  "-Q",
+  "--global-config",
+  "--cwd",
+  "-b",
+  "--build-env",
+  "-e",
+  "--env",
+  "-m",
+  "--meta",
+  "--regions",
+  "--target",
+]);
+const PROD_MIGRATION_SCRIPT_RE =
+  /(?:^|\/)scripts\/(?:migrate-production|mark-migration-applied)\.ts$/;
 const SUPABASE_OPTS_WITH_ARG = new Set([
   "--workdir",
   "--profile",
@@ -219,28 +241,28 @@ function checkGhCommand(argv) {
         return {
           decision: "deny",
           reason:
-            "Raw GitHub merge API calls (`pulls/*/merge`) are blocked (AGENTS.md §2.2.6). Use `gh pr merge` after explicit user instruction.",
+            "Raw GitHub merge API calls (`pulls/*/merge`) are blocked (AGENTS.md §2.2.6). Enqueue PRs via `github-pinpoint-mq` (`enqueue_pull_request`).",
         };
       }
       if (arg.includes("mergePullRequest")) {
         return {
           decision: "deny",
           reason:
-            "Raw GitHub GraphQL merge mutation (`mergePullRequest`) is blocked (AGENTS.md §2.2.6). Use `gh pr merge` after explicit user instruction.",
+            "Raw GitHub GraphQL merge mutation (`mergePullRequest`) is blocked (AGENTS.md §2.2.6). Enqueue PRs via `github-pinpoint-mq` (`enqueue_pull_request`).",
         };
       }
       if (arg.includes("enablePullRequestAutoMerge")) {
         return {
           decision: "deny",
           reason:
-            "Raw GitHub GraphQL auto-merge mutation (`enablePullRequestAutoMerge`) is blocked (AGENTS.md §2.2.6). Use `gh pr merge --auto --squash` after explicit user instruction.",
+            "Raw GitHub GraphQL auto-merge mutation (`enablePullRequestAutoMerge`) is blocked (AGENTS.md §2.2.6). Use `github-pinpoint` / `github-pinpoint-mq` MCP instead.",
         };
       }
       if (arg.includes("pending_deployments")) {
         return {
           decision: "deny",
           reason:
-            "Direct `pending_deployments` API calls are blocked (AGENTS.md §2.2.8). Record Tim's UI approval only via `bash scripts/workflow/approve-ui.sh`.",
+            "Direct `pending_deployments` API calls are blocked. Approving environment deployments is an owner-only action.",
         };
       }
     }
@@ -328,6 +350,134 @@ function checkSupabaseCommand(argv) {
       reason:
         "`supabase branches delete` deletes a Supabase branch and requires confirmation (CORE-SEC-010).",
     };
+  }
+
+  return null;
+}
+
+function checkVercelCommand(argv) {
+  for (let i = 1; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--") break;
+    if (arg === "--prod" || arg === "--target=production") {
+      return {
+        decision: "deny",
+        reason:
+          "`vercel --prod` / `--target production` is blocked: `deploy-gate.yml` owns production Vercel deployments.",
+      };
+    }
+    if (arg === "--target" && argv[i + 1] === "production") {
+      return {
+        decision: "deny",
+        reason:
+          "`vercel --target production` is blocked: `deploy-gate.yml` owns production Vercel deployments.",
+      };
+    }
+  }
+
+  const subs = extractSubcommands(argv, VERCEL_OPTS_WITH_ARG, 2);
+  const sub1 = subs[0]?.value;
+  const sub2 = subs[1]?.value;
+
+  if (!sub1) return null;
+
+  if (sub1 === "promote") {
+    return {
+      decision: "deny",
+      reason:
+        "`vercel promote` is blocked: `deploy-gate.yml` owns production promotions.",
+    };
+  }
+
+  if (sub1 === "rollback") {
+    return {
+      decision: "deny",
+      reason:
+        "`vercel rollback` is blocked: production rollbacks are owned by `deploy-gate.yml` or Tim directly.",
+    };
+  }
+
+  if (sub1 === "alias" && sub2 !== "ls" && sub2 !== "list") {
+    return {
+      decision: "deny",
+      reason:
+        "`vercel alias` mutations are blocked: `deploy-gate.yml` owns production domain assignments.",
+    };
+  }
+
+  if (
+    sub1 === "env" &&
+    (sub2 === "add" || sub2 === "rm" || sub2 === "remove" || sub2 === "update")
+  ) {
+    const rest = argv.slice(subs[1].index + 1).map((a) => a.toLowerCase());
+    const targetsProd = rest.includes("production");
+    const targetsNonProdOnly =
+      !targetsProd &&
+      (rest.includes("development") || rest.includes("preview"));
+    if (targetsProd || !targetsNonProdOnly) {
+      return {
+        decision: "deny",
+        reason: `\`vercel env ${sub2}\` targeting production (or unspecified environment) is blocked: agents must not mutate production Vercel configuration.`,
+      };
+    }
+  }
+
+  if (
+    sub1 === "domains" &&
+    (sub2 === "add" ||
+      sub2 === "rm" ||
+      sub2 === "remove" ||
+      sub2 === "buy" ||
+      sub2 === "move" ||
+      sub2 === "transfer-in")
+  ) {
+    return {
+      decision: "deny",
+      reason: `\`vercel domains ${sub2}\` is blocked: agents must not mutate production Vercel domains.`,
+    };
+  }
+
+  if (sub1 === "project" && (sub2 === "rm" || sub2 === "remove")) {
+    return {
+      decision: "deny",
+      reason: `\`vercel project ${sub2}\` is blocked: agents must not delete Vercel projects.`,
+    };
+  }
+
+  return null;
+}
+
+function checkProductionMigrationCommand(cmdName, argv) {
+  if (cmdName === "pnpm" || cmdName === "npm") {
+    const subs = extractSubcommands(
+      argv,
+      new Set(["-C", "--dir", "--filter"]),
+      2
+    );
+    const sub1 = subs[0]?.value;
+    const sub2 = subs[1]?.value;
+    if (
+      sub1 === "migrate:production" ||
+      (sub1 === "run" && sub2 === "migrate:production")
+    ) {
+      return {
+        decision: "deny",
+        reason:
+          "`migrate:production` is blocked locally: `deploy-gate.yml` owns production database migrations.",
+      };
+    }
+  }
+
+  if (cmdName === "tsx" || cmdName === "node") {
+    for (const arg of argv.slice(1)) {
+      if (arg === "--") break;
+      if (PROD_MIGRATION_SCRIPT_RE.test(arg)) {
+        return {
+          decision: "deny",
+          reason: `Direct execution of \`${arg}\` is blocked: \`deploy-gate.yml\` owns production database migrations.`,
+        };
+      }
+    }
   }
 
   return null;
@@ -539,6 +689,16 @@ function checkSegment(segment) {
 
   if (cmdName === "gh") return checkGhCommand(argv);
   if (cmdName === "supabase") return checkSupabaseCommand(argv);
+  if (cmdName === "vercel" || cmdName === "vc") return checkVercelCommand(argv);
+  if (
+    cmdName === "pnpm" ||
+    cmdName === "npm" ||
+    cmdName === "tsx" ||
+    cmdName === "node"
+  ) {
+    const migrationVerdict = checkProductionMigrationCommand(cmdName, argv);
+    if (migrationVerdict) return migrationVerdict;
+  }
   if (cmdName === "docker") return checkDockerCommand(argv);
   if (cmdName === "xargs") return checkXargsCommand(argv);
   if (cmdName === "git") return checkGitDestructiveCommand(segment);
@@ -618,9 +778,13 @@ function evaluateCallMcpTool(args) {
   }
 
   if (DENIED_MCP_TOOLS.has(toolName)) {
+    const detail =
+      toolName === "deploy_to_vercel"
+        ? "direct Vercel production deployments via MCP are blocked (`deploy-gate.yml` owns prod deploys)."
+        : "raw MCP merge channels stay denied (AGENTS.md §2.2.6). Use `github-pinpoint-mq` (`enqueue_pull_request`) instead.";
     return {
       decision: "deny",
-      reason: `MCP tool \`${toolName}\` is blocked (AGENTS.md §2.2.6): raw MCP merge channels stay denied. Use \`gh pr merge\` after explicit user instruction.`,
+      reason: `MCP tool \`${toolName}\` is blocked: ${detail}`,
     };
   }
 
@@ -640,9 +804,13 @@ function evaluateCallMcpTool(args) {
 function evaluateEagerMcpTool(fullToolName) {
   const denyMatch = fullToolName.match(EAGER_MCP_DENY_RE);
   if (denyMatch) {
+    const detail =
+      denyMatch[1] === "deploy_to_vercel"
+        ? "direct Vercel production deployments via MCP are blocked (`deploy-gate.yml` owns prod deploys)."
+        : "raw MCP merge channels stay denied (AGENTS.md §2.2.6). Use `github-pinpoint-mq` (`enqueue_pull_request`) instead.";
     return {
       decision: "deny",
-      reason: `MCP tool \`${fullToolName}\` is blocked (AGENTS.md §2.2.6): raw MCP merge channels stay denied. Use \`gh pr merge\` after explicit user instruction.`,
+      reason: `MCP tool \`${fullToolName}\` is blocked: ${detail}`,
     };
   }
 

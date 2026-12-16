@@ -8,8 +8,8 @@
 // (which reads git's local knowledge of origin/main — it does not fetch).
 //
 // UI-touching changes need Tim's visual sign-off before E2E work: capture local
-// screenshots, send them to him in chat, and the PR's "UI Approval" check waits
-// for his approval (see pinpoint-pr-workflow skill).
+// screenshots, send them to him in chat, and the PR's "pinpoint-gate" check waits
+// for his native GitHub Approve review (see pinpoint-pr-workflow skill).
 
 const path = require("node:path");
 const {

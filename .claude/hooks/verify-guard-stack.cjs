@@ -19,16 +19,24 @@ const path = require("node:path");
 
 const ROOT = path.join(__dirname, "..", "..");
 
-// The merge channels agents must never use: the admin bypass of the ruleset's
-// gates, and the raw API/MCP merges outside the documented `gh pr merge` path.
-// Keep in step with permissions.deny in .claude/settings.json.
+// The high-risk channels agents must never use: ruleset/queue bypasses, raw
+// API/MCP merges, direct Vercel production mutations, and local production
+// migration execution. Keep in step with permissions.deny in .claude/settings.json.
 const REQUIRED_DENY = [
   "Bash(gh pr merge *--admin*)",
   "Bash(gh api *pulls/*/merge*)",
   "Bash(gh api *mergePullRequest*)",
   "Bash(gh api *enablePullRequestAutoMerge*)",
+  "Bash(vercel --prod*)",
+  "Bash(vercel deploy *--prod*)",
+  "Bash(vercel promote*)",
+  "Bash(vercel rollback*)",
+  "Bash(vercel env add *production*)",
+  "Bash(vercel env rm *production*)",
+  "Bash(pnpm run migrate:production*)",
   "mcp__*__merge_pull_request",
   "mcp__*__enable_pr_auto_merge",
+  "mcp__*__deploy_to_vercel",
 ];
 
 // The prod-mutating Supabase MCP tools (CORE-SEC-010). The server segment is a
@@ -57,7 +65,11 @@ const REQUIRED_ANTIGRAVITY_GUARD_PROBES = [
   { label: "call_mcp_tool", samples: ["call_mcp_tool"] },
   {
     label: "mcp_.*",
-    samples: ["mcp_supabase__execute_sql", "mcp_github__merge_pull_request"],
+    samples: [
+      "mcp_supabase__execute_sql",
+      "mcp_github__merge_pull_request",
+      "mcp_vercel__deploy_to_vercel",
+    ],
   },
 ];
 const REQUIRED_ANTIGRAVITY_GUARD_MATCHERS =
@@ -130,7 +142,7 @@ function findClaudeProblems(settings, rootDir = ROOT) {
   }
   if (absent.length > 0) {
     problems.push(
-      `merge deny rules missing from permissions.deny: ${absent.join(", ")}`
+      `required deny rules missing from permissions.deny: ${absent.join(", ")}`
     );
   }
   if (unasked.length > 0) {

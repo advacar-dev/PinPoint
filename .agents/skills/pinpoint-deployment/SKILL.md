@@ -1,13 +1,8 @@
 ---
 name: pinpoint-deployment
 description: >-
-  Deployment reference for PinPoint — Postgres Supavisor poolers, Drizzle
-  migration loop, resolving drizzle/meta conflicts, Vercel production builds,
-  and the pnpm audit gate. Use when changing the schema or writing a migration;
-  touching src/server/db/**, scripts/migrate-production.ts, or
-  scripts/lib/pg-client.mjs; resolving drizzle/meta conflicts; when a
-  production deploy fails or env vars change; or when the local Supabase stack
-  fails to start.
+  PinPoint deployment, Supavisor poolers, Drizzle migrations, and `pnpm audit`.
+  Use when editing `src/server/db/**`, migrations, `drizzle/meta`, or deploys.
 ---
 
 # PinPoint Deployment
@@ -23,7 +18,7 @@ Full pooler/endpoint reference for PinPoint's Supabase Postgres setup. The one-l
 `postgresql://postgres.[ref]:password@aws-0-us-east-2.pooler.supabase.com:6543/postgres`
 
 - App + scripts use `POSTGRES_URL` — the Supavisor **transaction** pooler (`…pooler.supabase.com:6543`, IPv4).
-- In prod the Supabase↔Vercel integration injects `POSTGRES_URL_NON_POOLING` as the IPv4 **session** pooler (`…pooler.supabase.com:5432`) — the prepared-statement-capable, IPv4-reachable endpoint that `scripts/migrate-production.ts` uses for DDL on the IPv4-only Vercel build runner (verified 2026-06-18 via prod build logs + DNS, PP-xhqt).
+- In prod, `POSTGRES_URL_NON_POOLING` points to the IPv4 **session** pooler (`…pooler.supabase.com:5432`) — the prepared-statement-capable, IPv4-reachable endpoint that `scripts/migrate-production.ts` uses for DDL on the IPv4-only GitHub Actions deploy-gate runner (originally verified 2026-06-18 via prod build logs + DNS, PP-xhqt).
 - The **direct** connection (`db.<ref>.supabase.co:5432`) is **not** what NON_POOLING points to here: it is IPv6-only (prod's IPv4 add-on is **off**, confirmed — the host has no A record), so it is unreachable from CI/preview/Vercel; the session pooler is used instead.
 
 ### Canonical endpoint reference (Supabase docs, verified 2026-06-18)
@@ -125,23 +120,28 @@ Never resolve `drizzle/meta` conflicts manually — the folder holds binary-like
 
 Before merging any migration PR: every new `.sql` has a matching `_snapshot.json`; `pnpm db:generate` reports "No schema changes".
 
-## Production Deploys (Vercel)
+## Production Deploys (Vercel + Deploy Gate)
 
-Vercel's production build runs `pnpm run vercel-build` — which is `migrate:production && next build` (`package.json`). Two of the notes below follow from that ordering.
+Vercel's production build runs `pnpm run vercel-build` — which is `next build` only (`package.json`), never `migrate:production`. Every merge to `main` builds a **staged deployment** without automatically assigning live production domains (`autoAssignCustomDomains: false`), with **Skew Protection** enabled so open member sessions stay pinned to their build across promotions.
 
-### Migrations run first, so a failed build may already have migrated prod
+### Migration & promotion ownership (`.github/workflows/deploy-gate.yml`)
 
-`migrate:production` finishes **before** `next build` starts. A build that dies later — on the `next.config.ts` env assertion (`assertVercelDeploymentEnv`), on a compile error, on anything — has **already applied the PR's migrations to production**.
+Production migrations and domain promotion are owned exclusively by `.github/workflows/deploy-gate.yml` (4× daily waking-hours schedule CT plus on-demand `workflow_dispatch`), never by Vercel's build step:
 
-Vercel does not promote a failed build, so production keeps serving the **previous** deployment and stays healthy (curl it before assuming an outage). But if the PR carried migrations, prod's database is now migrated while prod's code is still the old build. Verify the new schema is forward-compatible with that old code rather than assuming nothing happened.
+1. **Isolated pooler gate:** Verifies the candidate against an isolated Supavisor `:6543` transaction-pooler environment before touching production.
+2. **Pre-migration backup + migration:** When pending migrations exist, triggers the off-GitHub GCP Cloud Run encrypted backup job (`pinpoint-prod-backup` via keyless OIDC, fail-closed) and then runs `DEPLOY_GATE_MIGRATE=1 pnpm run migrate:production` over the `:5432` session pooler.
+3. **Promote + health check:** Calls Vercel Promote on the staged deployment for the pinned commit, then verifies `https://pinpoint.austinpinballcollective.org/api/health/db` returns HTTP 200 (`status: "ok"`) and reports the promoted commit SHA.
+4. **Automatic Instant Rollback:** If post-promotion health verification fails on a safe or additive deployment, the gate automatically executes Vercel Instant Rollback to the prior live deployment and pauses future scheduled promotions. Destructive migrations are **never** auto-rolled back — they require attended `workflow_dispatch` with `allow_destructive` and alert immediately on failure.
+
+Because `vercel-build` runs `next build` only, a failed Vercel build never mutates the production database. If a migration succeeds inside `deploy-gate.yml` and promotion subsequently fails or rolls back, production continues serving the previous deployment against the newly migrated schema (migrations never run backward), so additive migrations must stay forward-compatible with the currently live build (`CORE-ARCH-017`).
 
 ### Stuck migration fix
 
 `MARK_MIGRATION_FORCE_PRODUCTION=1 POSTGRES_URL=<prod_url> tsx scripts/mark-migration-applied.ts <n>`. The token is required — the script refuses a remote target without it, and prompts once more when run in a TTY. It writes the row drizzle's migrator would (`migrationRecord` in `scripts/lib/migration-record.ts`: the file's sha256, with the journal `when` as `created_at`, so later entries still run) without running the migration's SQL, so later `db:migrate` runs skip it: verify every schema effect of that migration already exists in prod before using it. A wrong number makes prod's schema diverge from history permanently.
 
-### Diagnosing a failed production deploy without build logs
+### Diagnosing a failed production deploy
 
-The `claude_ai_Vercel` MCP's `get_deployment_build_logs` **401s** — `get_deployment` and `list_teams` work, the log tool does not; the Vercel CLI is the only path to build logs. Without them, infer from two signals:
+Use the `vercel` CLI (`vercel ls`, `vercel inspect <url> --logs`) as the primary path to build logs and deployment status. If logs aren't available, infer from two signals:
 
 - **The `buildingAt` → `ready` delta.** A very short one (~19s) means it died at **module evaluation**, not on a compile error — i.e. a top-level assertion or import-time throw, which is exactly what a missing registered env var looks like.
 - **Whether the previous production deploy succeeded**, which isolates the failure to the change that just landed.
@@ -160,7 +160,11 @@ Native Supabase auto-branching is **disabled** and on-demand `/preview` environm
 
 ## pnpm audit gate
 
-CI runs `pnpm audit` only when a PR changes `pnpm-lock.yaml` or `pnpm-workspace.yaml`, audits both the head and the base lockfile, and fails only on high/critical advisory IDs the head adds. An advisory published against a version already locked on `main` is Dependabot's job (its security-updates group), not a reason to block unrelated dependency PRs, so there is no per-PR override. The job log lists the advisories already on the base.
+Per `docs/feature-specs/release-pipeline.md` §2.3, CI runs `pnpm --pm-on-fail=ignore audit --audit-level=high` **fail-closed** whenever a PR changes `pnpm-lock.yaml` or `pnpm-workspace.yaml` (and daily on `main` in `.github/workflows/nightly.yml`):
+
+- Any actionable `high` or `critical` advisory fails the check.
+- Registry or network failures retry once and then fail closed rather than passing silently.
+- If a high/critical advisory is confirmed non-applicable (for example, dev-only tooling with no upstream patch yet), document and allowlist its GHSA explicitly via `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` rather than weakening the gate.
 
 ### Resolving advisories via overrides
 

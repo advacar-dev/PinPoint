@@ -381,7 +381,7 @@ describe("PreInvocation & PostToolUse UI screenshot + prototype nudges", () => {
       firstInvoke.parsed.injectSteps?.[0]?.systemMessage?.systemMessage ?? "";
     expect(msg).toContain("UI-touching change");
     expect(msg).toContain("pr-screenshots.mjs");
-    expect(msg).toContain("UI Approval");
+    expect(msg).toContain("pinpoint-gate");
     expect(
       firstInvoke.parsed.injectSteps?.[0]?.ephemeralMessage
     ).toBeUndefined();

@@ -466,23 +466,30 @@ describe("mark-migration-applied.ts — production confirmation gate", () => {
     expect(stderr).toContain("0042");
   });
 
-  it("permits the prod path once the token is set, without hanging on a non-TTY", () => {
-    // spawnSync gives the child a pipe, not a TTY, so the interactive confirm
-    // must be skipped entirely — otherwise this test would time out, which is
-    // exactly the CI-hang regression it guards against.
+  it("refuses a remote target in a non-TTY shell even when the token is set", () => {
+    // spawnSync gives the child a pipe, not a TTY. Non-TTY agent shells must
+    // fail closed instead of silently skipping the interactive human prompt.
     const { status, stderr } = runTsxScript(
       script,
       {
-        POSTGRES_URL: SPAWN_PROD_POOLER_URL,
+        POSTGRES_URL_NON_POOLING: SPAWN_PROD_DIRECT_URL,
         MARK_MIGRATION_FORCE_PRODUCTION: "1",
       },
       ["0001"]
     );
-    expect(stderr).not.toContain("Refusing to write");
-    // Past the gate; it now fails on the (unreachable, fake-credential)
-    // connection rather than on the guard.
     expect(status).toBe(1);
-    expect(stderr).toContain("Failed to mark migration as applied");
+    expect(stderr).toContain("Refusing to skip interactive confirmation");
+    expect(stderr).not.toContain("Failed to mark migration as applied");
+  });
+
+  it("refuses the :6543 transaction pooler even on localhost", () => {
+    const { status, stderr } = runTsxScript(
+      script,
+      { POSTGRES_URL: "postgres://postgres:pw@localhost:6543/postgres" },
+      ["0001"]
+    );
+    expect(status).toBe(1);
+    expect(stderr).toContain(":6543 transaction pooler");
   });
 
   it("still refuses when the token is set to a falsey STRING", () => {
@@ -507,6 +514,52 @@ describe("mark-migration-applied.ts — production confirmation gate", () => {
       "0001",
     ]);
     expect(stderr).not.toContain("Refusing to write");
+  });
+});
+
+describe("migrate-production.ts — deploy-gate and pooler guards", () => {
+  const script = "scripts/migrate-production.ts";
+
+  it("refuses the :6543 transaction pooler even when DEPLOY_GATE_MIGRATE=1 is set", () => {
+    const { status, stderr } = runTsxScript(script, {
+      POSTGRES_URL_NON_POOLING: SPAWN_PROD_POOLER_URL,
+      DEPLOY_GATE_MIGRATE: "1",
+    });
+    expect(status).toBe(1);
+    expect(stderr).toContain("transaction pooler :6543");
+    expect(stderr).not.toContain(":pw@");
+  });
+
+  it("refuses a non-local :5432 target when DEPLOY_GATE_MIGRATE is unset", () => {
+    const { status, stderr } = runTsxScript(script, {
+      POSTGRES_URL_NON_POOLING: SPAWN_PROD_DIRECT_URL,
+    });
+    expect(status).toBe(1);
+    expect(stderr).toContain("DEPLOY_GATE_MIGRATE=1");
+    expect(stderr).not.toContain(":pw@");
+  });
+
+  it("refuses a non-local :5432 target when DEPLOY_GATE_MIGRATE is not strictly '1'", () => {
+    for (const value of ["0", "false", "true", "yes"]) {
+      const { status, stderr } = runTsxScript(script, {
+        POSTGRES_URL_NON_POOLING: SPAWN_PROD_DIRECT_URL,
+        DEPLOY_GATE_MIGRATE: value,
+      });
+      expect(status).toBe(1);
+      expect(stderr).toContain("DEPLOY_GATE_MIGRATE=1");
+    }
+  });
+
+  it("allows a localhost non-6543 target through to the connection attempt with scrubbed error output", () => {
+    const { status, stderr } = runTsxScript(script, {
+      POSTGRES_URL: LOCAL_URL,
+    });
+    expect(status).toBe(1);
+    expect(stderr).not.toContain("DEPLOY_GATE_MIGRATE=1");
+    expect(stderr).not.toContain("transaction pooler :6543");
+    expect(stderr).toContain(
+      "Migration failed (details scrubbed for PII safety)"
+    );
   });
 });
 

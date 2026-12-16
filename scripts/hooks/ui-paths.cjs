@@ -5,7 +5,7 @@
 // - `scripts/hooks/antigravity-nudges.cjs` (Antigravity PostToolUse + PreInvocation)
 //
 // Reads `scripts/workflow/ui-paths.txt` (one extended regex per line) — the same
-// source of truth used by the GitHub Actions `UI Approval` check (§7.4).
+// source of truth used by the `pinpoint-gate` GitHub App check (§7.4).
 
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -24,7 +24,7 @@ const UI_REMINDER_MESSAGE =
   "UI-touching change — before updating E2E tests, capture screenshots with " +
   "`node scripts/workflow/pr-screenshots.mjs`, send the PNGs to Tim in chat " +
   "(and offer to start the dev server so he can look live), and get his UI " +
-  'approval. The PR\'s "UI Approval" check waits for it.';
+  'approval via a GitHub PR Approve review. The PR\'s "pinpoint-gate" check waits for it.';
 
 function loadUiGlobs(uiPathsFile = DEFAULT_UI_PATHS_FILE) {
   return fs

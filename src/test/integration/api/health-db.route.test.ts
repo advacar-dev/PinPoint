@@ -37,17 +37,32 @@ describe("GET /api/health/db (integration)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
     outage.error = undefined;
   });
 
-  it("answers 200 with a bare verdict when the database answers", async () => {
+  it("answers 200 with status and commit when the database answers", async () => {
+    vi.stubEnv("VERCEL_GIT_COMMIT_SHA", "");
     const GET = await loadGet();
 
     const response = await GET();
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(await response.json()).toEqual({ status: "ok" });
+    expect(await response.json()).toEqual({ status: "ok", commit: "dev" });
+  });
+
+  it("reports the 7-char VERCEL_GIT_COMMIT_SHA when set", async () => {
+    vi.stubEnv(
+      "VERCEL_GIT_COMMIT_SHA",
+      "1234567890abcdef1234567890abcdef12345678"
+    );
+    const GET = await loadGet();
+
+    const response = await GET();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "ok", commit: "1234567" });
   });
 
   it("answers 503 without error detail when the query fails", async () => {

@@ -704,7 +704,7 @@ def test_watch_phase_queue_removed_without_a_group_commit_scans_the_queue_branch
     """No poll caught the group commit, so the fallback scans by branch prefix."""
     runs = [
         # This PR's newest group: CI failed, and a second workflow failed too.
-        _queue_run(90, "failure", workflow="UI Approval"),
+        _queue_run(90, "failure", workflow="Other Check"),
         _queue_run(91, "failure"),
         _queue_run(92, "skipped", workflow="Claude Review"),
         # An older group the queue rebuilt, and an earlier attempt's red run

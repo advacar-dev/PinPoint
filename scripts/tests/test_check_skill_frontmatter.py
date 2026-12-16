@@ -248,14 +248,32 @@ def test_description_length_exceeded(tmp_path: Path):
     skill_dir = tmp_path / "long-desc"
     skill_dir.mkdir()
     skill_file = skill_dir / "SKILL.md"
-    long_desc = "a" * 1025
+    long_desc = "a" * 201
     skill_file.write_text(
         f"---\nname: long-desc\ndescription: {long_desc}\n---\n\n# Body\n",
         encoding="utf-8",
     )
 
     errors = check_skill_file(skill_file, config_path=CONFIG_PATH)
-    assert any("exceeds 1024 characters" in err for err in errors)
+    assert any("exceeds 200 characters" in err for err in errors)
+
+
+def test_disable_model_invocation_boolean(tmp_path: Path):
+    skill_dir = tmp_path / "manual-skill"
+    skill_dir.mkdir()
+    skill_file = skill_dir / "SKILL.md"
+    skill_file.write_text(
+        "---\nname: manual-skill\ndescription: Manual-only runbook.\ndisable-model-invocation: true\n---\n\n# Body\n",
+        encoding="utf-8",
+    )
+    assert check_skill_file(skill_file, config_path=CONFIG_PATH) == []
+
+    skill_file.write_text(
+        '---\nname: manual-skill\ndescription: Manual-only runbook.\ndisable-model-invocation: "yes"\n---\n\n# Body\n',
+        encoding="utf-8",
+    )
+    errors = check_skill_file(skill_file, config_path=CONFIG_PATH)
+    assert any("must be a boolean, got str" in err for err in errors)
 
 
 def test_description_angle_brackets(tmp_path: Path):

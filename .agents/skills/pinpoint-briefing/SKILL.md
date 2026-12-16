@@ -1,18 +1,8 @@
 ---
 name: pinpoint-briefing
 description: >-
-  Run a full project health review at session start or on demand — answers "what
-  should I work on?" before the orchestrator answers "how do I work on it?".
-  Sweeps six surfaces in parallel: open PRs / worktrees / ready beads /
-  Dependabot alerts, `pnpm audit`, the last CI runs on main, GitHub issues filed
-  in the last five days, open security-review beads, and the `human` decision
-  queue (plus `nightly-report` beads from a failed weekly triage run). Carries the two audit-reading
-  decisions a wrong reading turns into a phantom finding: why a stale local main
-  makes `pnpm audit` report already-patched CVEs as regressions, and why `pnpm
-  outdated` is deliberately never run (Dependabot's soak time is the supply-chain
-  protection). Use when starting a new session, when the user asks for a
-  briefing, when main's CI or a new issue needs triage, or before deciding what
-  to pick up next. The weekly maintenance pass is `pinpoint-chores`, not this.
+  Project health briefing across PRs, worktrees, beads, `pnpm audit`, CI, and
+  issues. Use at session start or for triage.
 ---
 
 # PinPoint Session Briefing
@@ -69,13 +59,13 @@ gh api repos/advacar-dev/PinPoint/dependabot/alerts --jq '[.[] | select(.state==
 
 Covers: open PRs (CI + merge), the location-agnostic `worktree_reap.py` dry-run (finished worktrees, plus orphan slots and Supabase stacks), beads ready/in-progress, and open Dependabot alerts. The output template's "Open PRs" and "Worktree Health" sections are filled from this group.
 
-**Deriving the Open PRs table (`CI | Review | UI | Merge`) from `statusCheckRollup`:**
+**Deriving the Open PRs table (`CI | Review | Gate | Merge`) from `statusCheckRollup`:**
 
-- Keep only GitHub Actions workflow check runs (`__typename == "CheckRun"` with a non-empty `workflowName`) so checks posted by another app under the same name never read as green.
+- For `CI Gate` and `Claude Review`, keep only GitHub Actions workflow check runs (`__typename == "CheckRun"` with a non-empty `workflowName`) so checks posted by another app under the same name never read as green.
 - Deduplicate by check `name`, taking the latest run ordered by `startedAt` (falling back to `completedAt`; if multiple runs cannot be ordered, render `?`).
 - **CI:** `CI Gate` (`pass` on `SUCCESS`/`NEUTRAL`, `fail` on failure/cancelled/timed-out, `pending` while queued/in-progress, `—` if absent, `?` if unreadable).
 - **Review:** `Claude Review` (`pass` / `fail` / `pending` / `skipped` on drafts / `—` if absent / `?` if unreadable).
-- **UI:** `UI Approval` (`pass` / `fail` / `pending` / `—` / `?`), or `waiting` when `UI Approval` is absent or pending and `Tim's UI sign-off` has `status == "WAITING"`.
+- **Gate:** `pinpoint-gate` — a GitHub App `CheckRun` (not a workflow run; `workflowName` is empty, posted by the `pinpoint-gate` GitHub App, App ID `6222729`): `pass` on `SUCCESS`, `waiting` on `ACTION_REQUIRED`, `fail` on failure/cancelled/timed-out, `pending` while queued/in-progress, `—` if absent, `?` if unreadable.
 - **Merge:** from `mergeable` + `mergeStateStatus` (`DRAFT` if `isDraft`; otherwise `CLEAN`, `BLOCKED`, `BEHIND`, `CONFLICTING`/`DIRTY`, or `?` if `UNKNOWN`/missing).
 - **Fail closed:** if `statusCheckRollup` is missing, malformed, or truncated (or `gh pr list` hits its `--limit`), render `?` — never green — and verify specific PRs with `gh pr checks <PR> --required`.
 
