@@ -1,0 +1,392 @@
+# Scheduled Deploy Gate + Automatic Instant Rollback (Wave 3 PR 3A)
+#
+# Spec: docs/feature-specs/release-pipeline.md §3
+#
+# Runs 4x daily during waking hours Central Time (9a/1p/5p/9p CDT; 8a/12p/4p/8p
+# CST) and on demand via "Deploy now" (`workflow_dispatch`).
+#
+# Flow:
+#   1. `plan`        — checks DEPLOY_FREEZE, compares Vercel's live production
+#                      SHA with GITHUB_SHA, detects manual/automatic rollback
+#                      pause, skips docs-only diffs, and classifies pending
+#                      migrations (refusing destructive DDL unless explicitly
+#                      approved on workflow_dispatch).
+#   2. `pooler-gate` — runs isolated Supavisor `:6543` transaction-mode pooler
+#                      integration tests + Chromium smoke tests with zero
+#                      production credentials.
+#   3. `promote`     — when migrations are pending, runs the encrypted GCP Cloud
+#                      Run pre-migration backup job via keyless OIDC and applies
+#                      hardened `DEPLOY_GATE_MIGRATE=1 pnpm run migrate:production`;
+#                      waits for the staged Vercel production build of GITHUB_SHA,
+#                      promotes it, verifies `/api/health/db` (status + commit),
+#                      and executes Automatic Instant Rollback + immediate alert
+#                      on safe-deploy verification failure (never auto-rolling
+#                      back destructive migrations).
+
+name: Deploy Gate
+
+on:
+  schedule:
+    # 9a, 1p, 5p, 9p CDT (8a, 12p, 4p, 8p CST)
+    - cron: "0 14,18,22,2 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Override DEPLOY_FREEZE, rollback-pause, already-live, or docs-only skip"
+        required: false
+        type: boolean
+        default: false
+      allow_destructive:
+        description: "Required to promote destructive migration DDL (scheduled runs always refuse)"
+        required: false
+        type: boolean
+        default: false
+      reason:
+        description: "Optional reason for manual deployment"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-gate-production
+  cancel-in-progress: false
+
+env:
+  GCP_PROJECT_ID: pinpoint-517723
+  GCP_REGION: us-central1
+  BACKUP_JOB_NAME: pinpoint-prod-backup
+  GCP_WIF_PROVIDER: projects/536745849756/locations/global/workloadIdentityPools/github-actions-pool/providers/github-oidc
+  GCP_SERVICE_ACCOUNT: pinpoint-gha-deploy@pinpoint-517723.iam.gserviceaccount.com
+
+jobs:
+  plan:
+    name: Plan & Guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      should_deploy: ${{ steps.plan.outputs.should_deploy }}
+      status: ${{ steps.plan.outputs.status }}
+      live_deployment_id: ${{ steps.plan.outputs.live_deployment_id }}
+      live_sha: ${{ steps.plan.outputs.live_sha }}
+      has_migrations: ${{ steps.plan.outputs.has_migrations }}
+      has_destructive_migrations: ${{ steps.plan.outputs.has_destructive_migrations }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Enforce main branch ref
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Deploy Gate may only run on refs/heads/main (got $GITHUB_REF)"
+            exit 1
+          fi
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup locked Node toolchain
+        uses: $/.github/actions/setup-mise
+        with:
+          install-args: "--locked node"
+          cache-pnpm: "false"
+
+      - name: Authenticate to pinpoint-ops (GCP OIDC)
+        id: gcp-ops-auth
+        if: vars.PINPOINT_OPS_URL != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # ratchet:google-github-actions/auth@v3.0.0
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
+          token_format: id_token
+          id_token_audience: ${{ vars.PINPOINT_OPS_URL }}
+          id_token_include_email: true
+          create_credentials_file: false
+
+      - name: Evaluate deploy gate plan
+        id: plan
+        env:
+          HEAD_SHA: ${{ github.sha }}
+          DEPLOY_FREEZE: ${{ vars.DEPLOY_FREEZE }}
+          INPUT_FORCE: ${{ inputs.force }}
+          INPUT_ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive }}
+          INPUT_REASON: ${{ inputs.reason }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID || secrets.VERCEL_ORG_ID || 'team_zzA06X2OovTRICJvumy6ECff' }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID || secrets.VERCEL_PROJECT_ID || 'prj_1AkagxysfqNb9aP4AHs8yvg9DvIv' }}
+          PINPOINT_OPS_URL: ${{ vars.PINPOINT_OPS_URL }}
+          PINPOINT_OPS_OIDC_TOKEN: ${{ steps.gcp-ops-auth.outputs.id_token }}
+        run: node scripts/workflow/deploy-gate.mjs plan
+
+  # Isolated verification against local Supavisor `:6543` transaction-mode
+  # pooler. Deliberately has NO `environment: production` and NO prod secrets.
+  pooler-gate:
+    name: Isolated Supavisor Pooler Gate
+    needs: plan
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup locked mise toolchain
+        id: toolchain
+        uses: $/.github/actions/setup-mise
+        with:
+          install-args: "--locked node pnpm supabase"
+
+      - name: Restore node_modules
+        id: cache-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # ratchet:actions/cache/restore@v6.1.0
+        with:
+          path: node_modules
+          key: ${{ steps.toolchain.outputs.node-modules-key }}
+
+      - name: Install dependencies (if cache miss)
+        if: steps.cache-restore.outputs.cache-hit != 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Playwright browsers
+        uses: $/.github/actions/setup-playwright
+        with:
+          browsers: chromium
+
+      - name: Setup Supabase (Supavisor transaction pooler)
+        uses: $/.github/actions/setup-supabase
+        with:
+          pooler: "true"
+          use_pooler: "true"
+
+      - name: Verify migration metadata integrity
+        run: pnpm run check:migrations
+
+      - name: Run Supavisor pooler integration tests
+        run: pnpm exec vitest run --project integration-supabase src/test/integration/supabase/pooler.test.ts
+
+      - name: Run Chromium Smoke Tests (Supavisor pooler)
+        env:
+          MOCK_BLOB_STORAGE: "true"
+          PLAYWRIGHT_WEB_SERVER: "start"
+          PLAYWRIGHT_STDOUT: "pipe"
+          PLAYWRIGHT_STDERR: "pipe"
+          UNSUBSCRIBE_SIGNING_SECRET: "ci-test-only-not-a-real-secret-0000000000000000000000000000000000"
+        run: pnpm exec playwright test e2e/smoke --project=chromium --project="Mobile Chrome"
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
+        with:
+          name: playwright-report-deploy-gate-pooler
+          path: playwright-report/
+          retention-days: 7
+
+  # Red pre-promotion gate (plan failure or pooler-gate failure) while live
+  # production stays healthy -> morning digest summary via pinpoint-ops
+  # (release-pipeline.md §4.6). Skips `blocked_destructive` and
+  # `blocked_unknown_history` because `plan` already emits dedicated digest
+  # alerts for those statuses.
+  notify-gate-failure:
+    name: Notify Pre-Promotion Gate Failure
+    needs: [plan, pooler-gate]
+    if: >-
+      always() && github.ref == 'refs/heads/main' &&
+      ((needs.plan.result == 'failure' &&
+        needs.plan.outputs.status != 'blocked_destructive' &&
+        needs.plan.outputs.status != 'blocked_unknown_history') ||
+      (needs.plan.outputs.should_deploy == 'true' && needs.pooler-gate.result == 'failure'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup locked Node toolchain
+        if: vars.PINPOINT_OPS_URL != ''
+        uses: $/.github/actions/setup-mise
+        with:
+          install-args: "--locked node"
+          cache-pnpm: "false"
+
+      - name: Authenticate to pinpoint-ops (GCP OIDC)
+        id: gcp-ops-auth
+        if: vars.PINPOINT_OPS_URL != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # ratchet:google-github-actions/auth@v3.0.0
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
+          token_format: id_token
+          id_token_audience: ${{ vars.PINPOINT_OPS_URL }}
+          id_token_include_email: true
+          create_credentials_file: false
+
+      - name: Queue morning digest alert
+        if: vars.PINPOINT_OPS_URL != ''
+        env:
+          HEAD_SHA: ${{ github.sha }}
+          PINPOINT_OPS_URL: ${{ vars.PINPOINT_OPS_URL }}
+          PINPOINT_OPS_OIDC_TOKEN: ${{ steps.gcp-ops-auth.outputs.id_token }}
+          PLAN_RESULT: ${{ needs.plan.result }}
+          ALERT_SEVERITY: digest
+        run: |
+          if [ "$PLAN_RESULT" = "failure" ]; then
+            export ALERT_FINGERPRINT="deploy-gate:plan-failed:${HEAD_SHA}"
+            export ALERT_TITLE="Deploy gate plan job failed"
+            export ALERT_MESSAGE="Deploy gate plan job failed (e.g. Vercel API error or token issue); production was not touched."
+          else
+            export ALERT_FINGERPRINT="deploy-gate:pooler-gate-failed:${HEAD_SHA}"
+            export ALERT_TITLE="Deploy gate Supavisor pooler checks failed"
+            export ALERT_MESSAGE="Pre-promotion pooler integration or Chromium smoke tests failed; production was not touched."
+          fi
+          node scripts/workflow/deploy-gate.mjs alert
+
+  promote:
+    name: Backup, Migrate & Promote
+    needs: [plan, pooler-gate]
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup locked mise toolchain
+        id: toolchain
+        uses: $/.github/actions/setup-mise
+        with:
+          install-args: "--locked node pnpm"
+
+      - name: Restore node_modules (for migrations)
+        id: cache-restore
+        if: needs.plan.outputs.has_migrations == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # ratchet:actions/cache/restore@v6.1.0
+        with:
+          path: node_modules
+          key: ${{ steps.toolchain.outputs.node-modules-key }}
+
+      - name: Install dependencies (for migrations)
+        if: needs.plan.outputs.has_migrations == 'true' && steps.cache-restore.outputs.cache-hit != 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Authenticate to GCP (Cloud Run backup job)
+        if: needs.plan.outputs.has_migrations == 'true'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # ratchet:google-github-actions/auth@v3.0.0
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud CLI
+        if: needs.plan.outputs.has_migrations == 'true'
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db  # ratchet:google-github-actions/setup-gcloud@v3.0.1
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Authenticate to pinpoint-ops (GCP OIDC)
+        id: gcp-ops-auth
+        if: vars.PINPOINT_OPS_URL != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # ratchet:google-github-actions/auth@v3.0.0
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
+          token_format: id_token
+          id_token_audience: ${{ vars.PINPOINT_OPS_URL }}
+          id_token_include_email: true
+          create_credentials_file: false
+
+      - name: Run encrypted pre-migration backup
+        id: backup
+        if: needs.plan.outputs.has_migrations == 'true'
+        run: |
+          set -euo pipefail
+          gcloud run jobs execute "$BACKUP_JOB_NAME" \
+            --region="$GCP_REGION" \
+            --project="$GCP_PROJECT_ID" \
+            --wait
+
+      - name: Alert on pre-migration backup failure
+        if: failure() && steps.backup.outcome == 'failure'
+        env:
+          HEAD_SHA: ${{ github.sha }}
+          PINPOINT_OPS_URL: ${{ vars.PINPOINT_OPS_URL }}
+          PINPOINT_OPS_OIDC_TOKEN: ${{ steps.gcp-ops-auth.outputs.id_token }}
+          ALERT_SEVERITY: immediate
+          ALERT_FINGERPRINT: deploy-gate:backup-failed:${{ github.sha }}
+          ALERT_TITLE: "Pre-migration production backup job failed"
+          ALERT_MESSAGE: "Cloud Run backup job pinpoint-prod-backup failed. Production migrations and promotion were aborted."
+        run: node scripts/workflow/deploy-gate.mjs alert
+
+      - name: Run hardened production migrations
+        id: migrate
+        if: needs.plan.outputs.has_migrations == 'true'
+        env:
+          DEPLOY_GATE_MIGRATE: "1"
+          VERCEL_ENV: "production"
+          POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}
+        run: pnpm run migrate:production
+
+      - name: Alert on production migration failure
+        if: failure() && steps.migrate.outcome == 'failure'
+        env:
+          HEAD_SHA: ${{ github.sha }}
+          PINPOINT_OPS_URL: ${{ vars.PINPOINT_OPS_URL }}
+          PINPOINT_OPS_OIDC_TOKEN: ${{ steps.gcp-ops-auth.outputs.id_token }}
+          ALERT_SEVERITY: immediate
+          ALERT_FINGERPRINT: deploy-gate:migration-failed:${{ github.sha }}
+          ALERT_TITLE: "Production database migration failed"
+          ALERT_MESSAGE: "DEPLOY_GATE_MIGRATE=1 pnpm run migrate:production failed. Promotion was aborted; inspect sanitized SQLSTATE logs in GitHub Actions."
+        run: node scripts/workflow/deploy-gate.mjs alert
+
+      - name: Promote staged build, verify /api/health/db, and rollback on failure
+        env:
+          HEAD_SHA: ${{ github.sha }}
+          LIVE_DEPLOYMENT_ID: ${{ needs.plan.outputs.live_deployment_id }}
+          HAS_MIGRATIONS: ${{ needs.plan.outputs.has_migrations }}
+          HAS_DESTRUCTIVE_MIGRATIONS: ${{ needs.plan.outputs.has_destructive_migrations }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID || secrets.VERCEL_ORG_ID || 'team_zzA06X2OovTRICJvumy6ECff' }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID || secrets.VERCEL_PROJECT_ID || 'prj_1AkagxysfqNb9aP4AHs8yvg9DvIv' }}
+          PINPOINT_OPS_URL: ${{ vars.PINPOINT_OPS_URL }}
+          PINPOINT_OPS_OIDC_TOKEN: ${{ steps.gcp-ops-auth.outputs.id_token }}
+        run: node scripts/workflow/deploy-gate.mjs promote

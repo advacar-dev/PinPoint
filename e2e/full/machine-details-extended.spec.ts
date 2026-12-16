@@ -18,25 +18,45 @@
 
 import { test, expect } from "../support/fixtures.js";
 import { STORAGE_STATE } from "../support/auth-state.js";
-import { seededMachines } from "../support/constants.js";
-import { clearMachineField } from "../support/supabase-admin.js";
+import { TEST_USERS } from "../support/constants.js";
+import {
+  createTestIssue,
+  createTestMachine,
+  deleteTestMachine,
+  getProfileIdByEmail,
+} from "../support/supabase-admin.js";
 
 test.describe("Machine Details - Extended", () => {
   test.use({ storageState: STORAGE_STATE.admin });
 
-  // The ownerRequirements test writes to Medieval Madness. Always clear it so
-  // subsequent runs don't see stale data.
-  test.afterEach(async () => {
-    await clearMachineField(
-      seededMachines.medievalMadness.initials,
-      "owner_requirements"
+  let machineId: string | null = null;
+  let machineInitials = "";
+
+  // Isolated test machine + issue per test so concurrent browser projects and
+  // overflow specs reading seeded Medieval Madness never race on its fields.
+  test.beforeEach(async () => {
+    machineId = null;
+    const adminId = await getProfileIdByEmail(TEST_USERS.admin.email);
+    const created = await createTestMachine(adminId);
+    machineId = created.id;
+    machineInitials = created.initials;
+    await createTestIssue(
+      machineInitials,
+      adminId,
+      "E2E owner requirements target issue"
     );
+  });
+
+  test.afterEach(async () => {
+    if (machineId === null) return;
+    await deleteTestMachine(machineId);
+    machineId = null;
   });
 
   test("should display owner requirements callout on issue page", async ({
     page,
   }) => {
-    const maintenancePath = `/m/${seededMachines.medievalMadness.initials}/maintenance`;
+    const maintenancePath = `/m/${machineInitials}/maintenance`;
 
     // Navigate to the admin-owned machine's Service tab — Owner's Requirements
     // relocated off the Info tab into the Service-tab Machine box (PP-5sgt.3).

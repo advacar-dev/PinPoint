@@ -608,9 +608,9 @@ def _ci_jobs():
     return yaml.safe_load(CI.read_text())["jobs"]
 
 
-HEAVY_JOBS = {"static", "test-integration", "test-e2e-smoke", "test-e2e-full-chromium"}
+HEAVY_JOBS = {"static", "test-integration", "test-e2e"}
 # Short jobs stay hosted: a VM's boot wait is longer than they save on Bazzite.
-HOSTED_JOBS = {"changes", "linters", "ci-gate", "test-e2e-comprehensive"}
+HOSTED_JOBS = {"changes", "linters", "ci-gate"}
 
 
 @pytest.mark.parametrize("job", sorted(HEAVY_JOBS))
