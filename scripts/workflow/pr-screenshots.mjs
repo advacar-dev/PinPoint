@@ -3,8 +3,8 @@
 //
 // Captures the pages in ui-screenshot-manifest.json at the three review
 // viewports so the agent can show them to Tim in Claude Code Desktop chat
-// (send the PNGs with the file-sending tool) BEFORE the PR's "UI Approval"
-// check can pass. Nothing is uploaded to GitHub: no screenshot branch, no PR
+// (send the PNGs with the file-sending tool) BEFORE the PR's "pinpoint-gate"
+// check can pass via Tim's native GitHub Approve review. Nothing is uploaded to GitHub: no screenshot branch, no PR
 // comment. The PNGs stay on this machine under tmp/.
 //
 // Usage:
@@ -345,8 +345,8 @@ async function main() {
 
   const headSha = git(["rev-parse", "--short", "HEAD"], { cwd: REPO_ROOT });
   // The dev server renders the working tree, so uncommitted edits would appear in
-  // pictures filed under a commit that lacks them; Tim's approval is recorded
-  // against a commit (approve-ui.sh --head), so the directory says so.
+  // pictures filed under a commit that lacks them; Tim approves the pushed PR
+  // head on GitHub (`pinpoint-gate`), so the directory says so.
   const dirty =
     git(["status", "--porcelain", "--untracked-files=normal"], {
       cwd: REPO_ROOT,
@@ -356,8 +356,8 @@ async function main() {
       "⚠️  Uncommitted changes: these screenshots match no commit. Commit and push before showing Tim."
     );
   }
-  // approve-ui.sh checks the commit against the PR's pushed head, so a capture of
-  // an unpushed commit cannot be approved either.
+  // `pinpoint-gate` evaluates Tim's GitHub PR approval against the pushed head,
+  // so a capture of an unpushed commit does not match what GitHub shows.
   // Warns only when HEAD is known to be ahead of its upstream; a branch with no
   // upstream configured gets no warning rather than a false one.
   const unpushed = (() => {

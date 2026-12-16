@@ -13,10 +13,11 @@ room for another run, and clears it when it is full, draining, or stopping. If
 the machine dies, the lease simply expires and new runs go to ubuntu-latest;
 re-runs always go to ubuntu-latest (`github.run_attempt == 1` in the routing).
 
-Served: merge-queue runs first, then Tim's own same-repo pull_request runs
-(when the workflow's BAZZITE_PRS switch routes them). A job reaches a VM only by
-naming its own run's label, since JIT runners carry no other label. Any other
-queued job that asks for a self-hosted or pinpoint-run label is cancelled.
+Served: merge-queue runs first, then trusted same-repo pull_request runs
+(Tim and `pinpoint-agent[bot]`, when the workflow's BAZZITE_PRS switch routes
+them). A job reaches a VM only by naming its own run's label, since JIT runners
+carry no other label. Any other queued job that asks for a self-hosted or
+pinpoint-run label is cancelled.
 
 Stopping:
 - `touch /etc/ghrunner/app/drain` clears the lease, finishes the runs already
@@ -43,6 +44,15 @@ OWNER = "advacar-dev"
 REPO = "PinPoint"
 FULL = f"{OWNER}/{REPO}"
 ALLOWED_ACTOR = os.environ.get("GH_RUNNER_ALLOWED_AUTHOR", "timothyfroehlich")
+TRUSTED_AGENT_ACTORS = ("pinpoint-agent[bot]",)
+ALLOWED_ACTORS: frozenset[str] = frozenset(
+    a.strip()
+    for a in os.environ.get(
+        "GH_RUNNER_ALLOWED_AUTHORS",
+        ",".join((ALLOWED_ACTOR, *TRUSTED_AGENT_ACTORS)),
+    ).split(",")
+    if a.strip()
+)
 SCOPE = os.environ.get("GH_RUNNER_SCOPE", "org")  # org | repo
 RUNNER_GROUP_ID = int(os.environ.get("GH_RUNNER_GROUP_ID", "1"))
 # Runs admitted at once. One: four VMs fit exactly one run's heavy jobs, so a
@@ -182,15 +192,20 @@ def is_queue_run(run) -> bool:
     )
 
 
-def candidate(run, actor: str = ALLOWED_ACTOR) -> bool:
-    """A run that may hold jobs for this machine: a merge-queue run or Tim's own PR run."""
+def _allowed_set(actors: frozenset[str] | set[str] | str) -> frozenset[str]:
+    return frozenset((actors,)) if isinstance(actors, str) else frozenset(actors)
+
+
+def candidate(run, actors: frozenset[str] | set[str] | str = ALLOWED_ACTORS) -> bool:
+    """A run that may hold jobs for this machine: a merge-queue run or a trusted PR run."""
     if (run.get("head_repository") or {}).get("full_name") != FULL:
         return False
     if is_queue_run(run):
         return True
+    allowed = _allowed_set(actors)
     return (
         run["event"] == "pull_request"
-        and (run.get("actor") or {}).get("login") == actor
+        and (run.get("actor") or {}).get("login") in allowed
     )
 
 
@@ -200,7 +215,9 @@ def wants_us(job) -> bool:
     )
 
 
-def refusal(run, job, actor: str = ALLOWED_ACTOR) -> str | None:
+def refusal(
+    run, job, actors: frozenset[str] | set[str] | str = ALLOWED_ACTORS
+) -> str | None:
     """None when the job may run here, else the reason it may not."""
     if not (is_queue_run(run) or run["event"] == "pull_request"):
         return f"event {run['event']} on {run.get('head_branch')}"
@@ -209,11 +226,13 @@ def refusal(run, job, actor: str = ALLOWED_ACTOR) -> str | None:
         return f"head repo {head}"
     # A merge-queue run carries whoever queued it (auto-merge, another
     # maintainer); every PR in it was already approved to merge, so ci.yml routes
-    # it regardless and so does this. A PR run must be Tim's, as ci.yml checks.
+    # it regardless and so does this. A PR run must be from a trusted actor
+    # (Tim or pinpoint-agent[bot]).
     if not is_queue_run(run):
+        allowed = _allowed_set(actors)
         for who in ("actor", "triggering_actor"):
             login = (run.get(who) or {}).get("login")
-            if login != actor:
+            if login not in allowed:
                 return f"{who} {login}"
     own = f"{LABEL_PREFIX}{run['id']}"
     if job["labels"] not in ([own], [own + HEAVY_SUFFIX]):
@@ -846,7 +865,8 @@ def main() -> int:
         return 0
     cleanup_stale()
     log(
-        f"serving {FULL}: merge queue up to {MAX_RUNS} runs, {ALLOWED_ACTOR}'s PRs up to {PR_RUNS},"
+        f"serving {FULL}: merge queue up to {MAX_RUNS} runs,"
+        f" {', '.join(sorted(ALLOWED_ACTORS))} PRs up to {PR_RUNS},"
         f" {MAX_VMS} VMs max"
     )
     tick = 0

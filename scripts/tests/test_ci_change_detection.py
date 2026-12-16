@@ -642,15 +642,14 @@ def _triggers(workflow: dict) -> dict:
     return workflow.get("on", workflow.get(True)) or {}
 
 
-@pytest.mark.parametrize(
-    "workflow_file", ["ci.yml", "claude-review.yaml", "ui-approval.yaml"]
-)
+@pytest.mark.parametrize("workflow_file", ["ci.yml", "claude-review.yaml"])
 def test_required_check_workflows_run_on_the_merge_queue(workflow_file: str) -> None:
     """Every workflow behind a required check reports on merge_group events.
 
-    The ruleset requires CI Gate, Claude Review and UI Approval on the merge
-    queue's commit as well as on the PR head. A workflow without the trigger
-    never reports there, and the queue waits until its timeout drops the PR.
+    The ruleset requires CI Gate, Claude Review and pinpoint-gate (posted by
+    the pinpoint-gate GitHub App) on the merge queue's commit as well as on
+    the PR head. A workflow without the trigger never reports there, and the
+    queue waits until its timeout drops the PR.
     """
     workflow = yaml.safe_load((WORKFLOWS_DIR / workflow_file).read_text("utf-8"))
     merge_group = _triggers(workflow).get("merge_group")

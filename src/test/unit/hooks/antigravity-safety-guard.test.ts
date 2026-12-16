@@ -316,6 +316,41 @@ describe("Guard Group 2: Merge-channel, checkout, and parity denies", () => {
     "shutdown -h now",
     "reboot",
     "mkfs.ext4 /dev/sdb1",
+    // Vercel production-mutation verbs (deploy-gate.yml owns prod mutations)
+    "vercel --prod",
+    "vercel deploy --prod",
+    "vercel deploy --yes --prod",
+    "vercel deploy --target production",
+    "vercel --target=production",
+    "npx vercel deploy --prod",
+    "pnpm exec vercel promote dpl_abc123",
+    "vercel promote dpl_abc123",
+    "vercel rollback",
+    "vercel rollback dpl_prev123",
+    "vercel alias set dpl_abc123 pinpoint.example.com",
+    "vercel alias rm pinpoint.example.com",
+    "vercel env add SECRET_KEY production",
+    "vercel env rm SECRET_KEY production",
+    "vercel env remove SECRET_KEY production",
+    "vercel env update SECRET_KEY production",
+    "vercel env add SECRET_KEY",
+    "vercel env rm SECRET_KEY",
+    "vercel domains add example.com",
+    "vercel domains rm example.com",
+    "vercel project rm pinpoint",
+    "vc --prod",
+    "vc promote dpl_abc123",
+    "vc rollback",
+    "vc env rm SECRET_KEY production",
+    // Production database migrations (deploy-gate.yml owns prod migrations)
+    "pnpm run migrate:production",
+    "pnpm migrate:production",
+    "npm run migrate:production",
+    "tsx scripts/migrate-production.ts",
+    "npx tsx scripts/migrate-production.ts",
+    "pnpm exec tsx scripts/migrate-production.ts",
+    "tsx scripts/mark-migration-applied.ts 0042",
+    "pnpm exec tsx scripts/mark-migration-applied.ts 0042",
   ];
 
   const ALLOWED_SHELL = [
@@ -330,6 +365,21 @@ describe("Guard Group 2: Merge-channel, checkout, and parity denies", () => {
     "pnpm supabase:stop",
     "pnpm run dev:stop",
     "command -v pkill",
+    // Read-only Vercel CLI & non-prod commands remain allowed
+    "vercel ls",
+    "vercel inspect dpl_abc123",
+    "vercel logs dpl_abc123",
+    "vercel whoami",
+    "vercel env ls",
+    "vercel env pull .env.local",
+    "vercel env add DEV_ONLY development",
+    "vercel alias ls",
+    "vercel domains ls",
+    "vercel project ls",
+    // Non-executing references to migration scripts remain allowed
+    "git diff scripts/migrate-production.ts",
+    "rg migrate scripts/migrate-production.ts",
+    "pnpm exec vitest run --project unit src/test/unit/migrate-production.test.ts",
   ];
 
   it.each(DENIED_SHELL)("denies shell command: %s", (cmd) => {
@@ -345,8 +395,10 @@ describe("Guard Group 2: Merge-channel, checkout, and parity denies", () => {
   it.each([
     ["github", "merge_pull_request"],
     ["github", "enable_pr_auto_merge"],
-    ["custom_gh_server", "merge_pull_request"],
-    ["custom_gh_server", "enable_pr_auto_merge"],
+    ["github-pinpoint", "merge_pull_request"],
+    ["github-pinpoint", "enable_pr_auto_merge"],
+    ["vercel", "deploy_to_vercel"],
+    ["custom_vercel_server", "deploy_to_vercel"],
   ])("denies call_mcp_tool %s / %s", (server, tool) => {
     const verdict = runCallMcpTool(server, tool);
     expect(verdict.decision).toBe("deny");
@@ -359,10 +411,35 @@ describe("Guard Group 2: Merge-channel, checkout, and parity denies", () => {
     "mcp_github_enable_pr_auto_merge",
     "mcp__github__enable_pr_auto_merge",
     "mcp_any_server_merge_pull_request",
+    "mcp_vercel_deploy_to_vercel",
+    "mcp__claude_ai_Vercel__deploy_to_vercel",
   ])("denies eager MCP tool %s", (toolName) => {
     const verdict = runEagerMcpTool(toolName);
     expect(verdict.decision).toBe("deny");
     expect(verdict.reason).toContain(toolName);
+  });
+
+  it("allows merge-queue tools via github-pinpoint-mq MCP", () => {
+    expect(
+      runCallMcpTool("github-pinpoint-mq", "enqueue_pull_request")
+    ).toEqual({
+      decision: "allow",
+    });
+    expect(
+      runCallMcpTool("github-pinpoint-mq", "dequeue_pull_request")
+    ).toEqual({
+      decision: "allow",
+    });
+    expect(
+      runCallMcpTool("github-pinpoint-mq", "get_merge_queue_status")
+    ).toEqual({
+      decision: "allow",
+    });
+    expect(
+      runEagerMcpTool("mcp__github-pinpoint-mq__enqueue_pull_request")
+    ).toEqual({
+      decision: "allow",
+    });
   });
 });
 
