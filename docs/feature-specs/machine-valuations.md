@@ -77,13 +77,13 @@ A machine can be **excluded from totals**: a setting saved on the machine that l
 - **7.2** The columns, in order, are Machine, Owner, Availability, Low, High, Pinside estimate, Midpoint, Adjustments, Estimated value, Read, and Actions. Adjustments shows the adjustment total and the reasons on one line. Read shows when the range was read or entered, or the machine's Reading, Read failed or Not linked state.
 - **7.3** Search matches machine names. The Primary Filters, in order, are Availability, Owner, and Totals (Counted or Excluded).
 - **7.4** The Page Preset shows On the Floor and Off the Floor machines, the ones in the building.
-- **7.5** Valuation View has one Summary Widget (`widgets.md`), Pinside values, whose Segments are Fresh, Stale, Read failed, Not linked, and Excluded. Each Segment sets the filters that show those machines.
+- **7.5** Valuation View has one Summary Widget (`widgets.md`), Pinside values, whose Segments are Fresh, Hand-entered, Stale, Read failed, Not linked, and Excluded. A machine excluded from totals counts only as Excluded. Each Segment sets the filters that show those machines.
 - **7.6** The Table ends with a totals line covering every machine the filters match that counts toward totals, not only the current page: how many machines it covers, and the totals of the midpoints, adjustments and estimated values. Filtering to one owner makes it that owner's total.
 - **7.7** When any machine the totals cover has a stale or missing Pinside value, the totals line shows no figures. It says how many machines need fresh Pinside values and offers **Refresh totals**, which reads those machines, shows its progress (how many of how many) in the same line, and then shows the totals.
 - **7.8** The totals are never partial. When a machine they cover is Missing or Unlinked, the totals line shows no figures; it says how many machines have no value and offers a filter showing them.
 - **7.9** A row's ⋯ (list-views §6.6) offers **Open valuation**, **Exclude from totals** or **Count in totals**, and, when they apply, **Retry** for a failed read and **Link to Pinside** for an unlinked machine. An excluded machine's row shows that it is excluded.
 - **7.10** A row whose machine is Reading says so in its Read cell and hides its Pinside-dependent cells until the read ends, without changing the row's height.
-- **7.11** Export is a page action in ⋯ (list-views §3.7). It exports every machine the filters match as CSV, one row per machine: its columns, with every adjustment's amount and reason together in one cell, and whether the machine is excluded from totals. The export ends with the totals line. It is available only when the totals line shows figures.
+- **7.11** Export is the page's one page action (list-views §3.7). It exports every machine the filters match as CSV, one row per machine: its columns, with every adjustment's amount and reason together in one cell, and whether the machine is excluded from totals. The export ends with the totals line. It is available only when the totals line shows figures.
 
 ## 8. Attribution
 
