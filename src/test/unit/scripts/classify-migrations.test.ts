@@ -69,6 +69,16 @@ describe("classifyMigrationSql — destructive DDL detection", () => {
       "dynamic-sql-execute",
     ],
     [
+      "dynamic EXECUTE inside DO EXCEPTION WHEN block",
+      "DO $$ BEGIN PERFORM 1; EXCEPTION WHEN others THEN EXECUTE 'DROP TABLE machines'; WHEN duplicate_object THEN DROP TABLE legacy; END $$;",
+      "dynamic-sql-execute",
+    ],
+    [
+      "DROP TABLE inside subsequent WHEN handler of DO EXCEPTION block",
+      "DO $$ BEGIN PERFORM 1; EXCEPTION WHEN unique_violation THEN PERFORM 2; WHEN others THEN DROP TABLE legacy; END $$;",
+      "drop-table",
+    ],
+    [
       "ALTER TABLE DROP COLUMN",
       'ALTER TABLE "machines" DROP COLUMN "legacy_col";',
       "drop-column",

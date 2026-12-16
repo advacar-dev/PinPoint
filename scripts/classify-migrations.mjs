@@ -634,7 +634,7 @@ function inspectStatement(stmt, state, inDoBlock = false) {
   if (doBody !== null) {
     const innerStatements = splitSqlStatements(doBody);
     const controlPrefixRe =
-      /^(?:DECLARE\b[\s\S]*?\bBEGIN\b|BEGIN|END\s+IF|END\s+LOOP|ELSE|ELSIF\b[\s\S]*?\bTHEN|IF\b[\s\S]*?\bTHEN|FOR\b[\s\S]*?\bLOOP|LOOP)\s+/i;
+      /^(?:DECLARE\b[\s\S]*?\bBEGIN\b|BEGIN|END\s+IF|END\s+LOOP|ELSE|ELSIF\b[\s\S]*?\bTHEN|IF\b[\s\S]*?\bTHEN|(?:EXCEPTION\s+)?WHEN\b[\s\S]*?\bTHEN|FOR\b[\s\S]*?\bLOOP|LOOP)\s+/i;
     for (const inner of innerStatements) {
       let normalized = inner.trim();
       while (controlPrefixRe.test(normalized)) {
