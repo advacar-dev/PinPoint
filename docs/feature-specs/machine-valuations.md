@@ -27,6 +27,8 @@ A machine's **valuation state** is one of:
 - **Missing** — it is linked but has no current Pinside value: it has never been read, or its reads failed until the value passed 7 days.
 - **Unlinked** — no Pinside link and no hand-entered range.
 
+A machine can be **excluded from totals**: listed in the report but left out of its totals and subtotals. The exclusion is either **for this view**, lasting until the report is reopened, or **saved** on the machine, lasting until a person includes it again (§7.9).
+
 ## 2. Linking a machine to Pinside
 
 - **2.1** A person links a machine by searching Pinside's machine list and choosing one entry. PinPoint never links a machine on its own.
@@ -72,12 +74,14 @@ A machine's **valuation state** is one of:
 
 - **7.1** One report lists every machine with its owner, availability, range, Pinside estimate, midpoint, adjustment total, estimated value, each adjustment's reason, and when its range was read or entered.
 - **7.2** The report filters by availability and by owner. It opens showing On the Floor and Off the Floor machines, the ones in the building. It shows 10 machines per page.
-- **7.3** The totals cover every machine the filters match, not only the current page: how many are valued out of how many matched, and the totals of the midpoints, adjustments and estimated values. Only Valued machines count; Missing and Unlinked machines are listed but not counted.
+- **7.3** The totals cover every machine the filters match that is not excluded from totals, not only the current page: how many machines they cover, and the totals of the midpoints, adjustments and estimated values.
 - **7.4** When any linked machine the totals cover has a stale or missing Pinside value, the totals are not shown. In their place the report says how many machines need fresh Pinside values and offers **Refresh totals**, which reads those machines, shows its progress (how many of how many), and then shows the totals.
 - **7.5** A row whose machine is Reading says so and hides its Pinside-dependent cells until the read ends.
-- **7.6** When reads fail so that a machine the totals cover is Missing, the totals are marked incomplete and say how many machines they leave out.
+- **7.6** The totals are never partial. When a machine they cover is Missing or Unlinked, the totals are not shown; in their place the report lists those machines, each with its way forward: **Retry** for a failed read, **Link to Pinside** or a hand-entered range for an unlinked machine, and **Exclude from totals** for either.
 - **7.7** **Group by owner** sorts the report by owner and adds a subtotal for each owner, shown, hidden and marked under the same rules as the totals (§7.3–§7.6).
-- **7.8** The report exports every machine the filters match as CSV, one row per machine: its columns, with the adjustment total in one column and every adjustment's amount and reason together in one cell. The export ends with the totals. It needs the same fresh values as the totals and offers **Refresh totals** first when they are stale.
+- **7.8** The report exports every machine the filters match as CSV, one row per machine: its columns, with the adjustment total in one column, every adjustment's amount and reason together in one cell, and whether the machine is excluded from totals. The export ends with the totals. It is available only when the totals are shown (§7.4, §7.6).
+- **7.9** Each row has an **In totals** checkbox, checked by default. Unchecking it excludes the machine for this view; the row then offers to save the exclusion. A saved exclusion shows on the row in every later view, and checking the box again removes it.
+- **7.10** Whenever any machine the filters match is excluded, the totals say how many they exclude, and the excluded rows are marked as excluded.
 
 ## 8. Attribution
 
