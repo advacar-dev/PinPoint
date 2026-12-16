@@ -1,14 +1,10 @@
 #!/usr/bin/env python3
-"""Gate: ensure all E2E test files are placed in e2e/full/ or e2e/smoke/ as *.spec.ts.
+"""Gate: ensure all E2E test files under e2e/ use *.spec.ts and stay out of support/fixtures.
 
-Playwright suite configs in PinPoint only collect full tests from:
-- e2e/full/ (playwright.config.full.ts via testMatch: "**/full/**/*.spec.ts")
-- e2e/smoke/ (playwright.config.smoke.ts via testDir: "./e2e/smoke")
-
-Specs placed outside these two directories (e.g. e2e/profiles/profile-edit.spec.ts
-in PP-stut or directly under e2e/), or test files named with non-*.spec.ts patterns
-(e.g. *.test.ts, *.spec.tsx) that playwright.config.full.ts does not collect,
-will not be run as intended in CI and silently rot.
+Playwright's unified `playwright.config.ts` collects `**/*.spec.ts` under `e2e/`.
+Test files named with non-*.spec.ts patterns (e.g. *.test.ts, *.spec.tsx), or
+specs misplaced inside `e2e/support/` or `e2e/fixtures/`, will either be skipped
+silently or leak into helper directories.
 """
 
 from __future__ import annotations
@@ -21,7 +17,7 @@ from pathlib import Path
 # Matches Playwright's default test file patterns: **/*.@(spec|test).?(c|m)[jt]s?(x)
 TEST_FILE_PATTERN = re.compile(r"\.(spec|test)\.[cm]?[jt]sx?$")
 
-ALLOWED_SUITE_DIRS = frozenset({"full", "smoke"})
+DISALLOWED_DIRS = frozenset({"support", "fixtures"})
 
 
 def find_repo_root(start: Path) -> Path:
@@ -33,7 +29,7 @@ def find_repo_root(start: Path) -> Path:
 
 
 def find_spec_violations(root: Path) -> list[tuple[Path, str]]:
-    """Find all test/spec files under e2e/ that violate suite location or naming rules."""
+    """Find all test/spec files under e2e/ that violate location or naming rules."""
     e2e_dir = root / "e2e"
     if not e2e_dir.is_dir():
         return []
@@ -46,34 +42,15 @@ def find_spec_violations(root: Path) -> list[tuple[Path, str]]:
             continue
 
         rel = path.relative_to(e2e_dir)
-        # Must be under e2e/full/ or e2e/smoke/
-        if len(rel.parts) < 2 or rel.parts[0] not in ALLOWED_SUITE_DIRS:
+        if len(rel.parts) >= 2 and rel.parts[0] in DISALLOWED_DIRS:
             violations.append(
-                (path, "outside allowed suite directories (e2e/full/ or e2e/smoke/)")
+                (path, f"inside disallowed directory e2e/{rel.parts[0]}/")
             )
-        # Any 'full' folder nested under smoke/ matches playwright.config.full.ts
-        # (testMatch: "**/full/**/*.spec.ts"), causing duplicate execution across suites
-        elif rel.parts[0] == "smoke" and "full" in rel.parts[1:-1]:
+        elif not path.name.endswith(".spec.ts"):
             violations.append(
                 (
                     path,
-                    "nested 'full' directory under e2e/smoke/ causes duplicate collection by playwright.config.full.ts",
-                )
-            )
-        # Under full/, Playwright config requires *.spec.ts to collect the test
-        elif rel.parts[0] == "full" and not path.name.endswith(".spec.ts"):
-            violations.append(
-                (
-                    path,
-                    "must end with .spec.ts to be collected by playwright.config.full.ts",
-                )
-            )
-        # Under smoke/, PinPoint standardizes on *.spec.ts for all E2E specs
-        elif rel.parts[0] == "smoke" and not path.name.endswith(".spec.ts"):
-            violations.append(
-                (
-                    path,
-                    "must end with .spec.ts to follow PinPoint E2E naming conventions",
+                    "must end with .spec.ts to be collected by playwright.config.ts",
                 )
             )
 
@@ -87,7 +64,7 @@ def find_misplaced_specs(root: Path) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Verify all E2E specs reside in e2e/full/ or e2e/smoke/ as *.spec.ts."
+        description="Verify all E2E specs under e2e/ use *.spec.ts outside support/fixtures."
     )
     parser.add_argument(
         "--root",
@@ -117,10 +94,9 @@ def main(argv: list[str] | None = None) -> int:
 
     print(
         "\nAll Playwright test files (*.spec.ts, *.test.ts, *.spec.tsx, etc.) under e2e/ must:\n"
-        "  1. Reside under e2e/full/ or e2e/smoke/\n"
-        "  2. Use the .spec.ts extension so they are collected by playwright.config.full.ts "
-        "and follow PinPoint E2E naming conventions.\n"
-        "See PP-2g7m / PP-stut.",
+        "  1. Live outside e2e/support/ and e2e/fixtures/\n"
+        "  2. Use the .spec.ts extension so they are collected by playwright.config.ts.\n"
+        "See PP-2g7m / PP-fux8a.",
         file=sys.stderr,
     )
     return 1

@@ -36,6 +36,18 @@ if (webServerMode !== "dev" && webServerMode !== "start") {
   );
 }
 const useProductionBuild = webServerMode === "start";
+// When CI builds `.next` once and shares the artifact across E2E jobs,
+// PLAYWRIGHT_SKIP_BUILD=1 runs `next start` directly against that build.
+const skipBuild = process.env["PLAYWRIGHT_SKIP_BUILD"] === "1";
+if (
+  useProductionBuild &&
+  skipBuild &&
+  !existsSync(join(process.cwd(), ".next", "BUILD_ID"))
+) {
+  throw new Error(
+    "PLAYWRIGHT_SKIP_BUILD=1 requires a prebuilt .next/BUILD_ID artifact"
+  );
+}
 // Opt-in Supavisor transaction-pooler lane (PP-7whay.2): routes the Next.js
 // app server through POSTGRES_POOLER_URL while global-setup, migrations,
 // resets, and cleanup keep using POSTGRES_URL_NON_POOLING (direct Postgres).
@@ -61,14 +73,17 @@ if (
 }
 
 console.log(
-  `[playwright.config.ts] Resolved baseURL: ${baseURL} (web server: ${webServerMode}${usePooler ? ", db: pooler" : ""})`
+  `[playwright.config.ts] Resolved baseURL: ${baseURL} (web server: ${webServerMode}${skipBuild ? ", prebuilt" : ""}${usePooler ? ", db: pooler" : ""})`
 );
 
 export default defineConfig({
   testDir: "./e2e",
+  testMatch: "**/*.spec.ts",
   globalSetup: "./e2e/global-setup.ts",
 
-  fullyParallel: true,
+  // Spec files run in parallel across workers; tests within a single file run
+  // sequentially so `beforeAll`/`let` fixtures inside a spec never race.
+  fullyParallel: false,
 
   timeout: process.env["CI"] ? 60 * 1000 : 30 * 1000,
   expect: {
@@ -77,7 +92,7 @@ export default defineConfig({
 
   forbidOnly: !!process.env["CI"],
   retries: process.env["CI"] ? 2 : 0,
-  workers: process.env["CI"] ? 2 : 1,
+  workers: process.env["CI"] ? 3 : 2,
 
   reporter: (() => {
     // Build reporter list at config-evaluation time so CLI --reporter= flags
@@ -91,10 +106,9 @@ export default defineConfig({
       ["html", { open: "never" }],
       // GitHub Actions inline annotations — only useful in CI
       ["github"],
+      // Enforces zero-skip / zero-unexpected-failure / non-gating Mobile Safari verdict
+      ["./scripts/workflow/e2e-verdict-reporter.ts"],
     ];
-    // JSON reporter for structured failure summaries; enabled only when the
-    // env var is set (comprehensive post-merge job) to avoid stdout noise.
-    if (process.env["PLAYWRIGHT_JSON_OUTPUT_NAME"]) reporters.push(["json"]);
     return reporters;
   })(),
 
@@ -115,8 +129,23 @@ export default defineConfig({
       fullyParallel: false, // Serialize to prevent Supabase cookie rotation races
       use: { ...devices["Desktop Chrome"] },
     },
+    // Dedicated project for per-page query budgets (`smoke/query-budgets.spec.ts`).
+    // CI runs `--project=query-budgets` in its own step before mutating browser
+    // projects so query counts always observe a freshly seeded DB without a
+    // budget regression skipping the rest of the browser suite.
+    {
+      name: "query-budgets",
+      testDir: "./e2e",
+      testMatch: "smoke/query-budgets.spec.ts",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1024, height: 768 },
+      },
+      dependencies: ["auth-setup"],
+    },
     {
       name: "chromium",
+      testIgnore: "smoke/query-budgets.spec.ts",
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 1024, height: 768 },
@@ -125,6 +154,7 @@ export default defineConfig({
     },
     {
       name: "firefox",
+      testIgnore: "smoke/query-budgets.spec.ts",
       use: {
         ...devices["Desktop Firefox"],
         viewport: { width: 1024, height: 768 },
@@ -133,11 +163,13 @@ export default defineConfig({
     },
     {
       name: "Mobile Chrome",
+      testIgnore: "smoke/query-budgets.spec.ts",
       use: { ...devices["Pixel 5"] },
       dependencies: ["auth-setup"],
     },
     {
       name: "Mobile Safari",
+      testIgnore: "smoke/query-budgets.spec.ts",
       use: {
         ...devices["iPhone 12"],
         viewport: { width: 375, height: 812 },
@@ -150,7 +182,9 @@ export default defineConfig({
 
   webServer: {
     command: useProductionBuild
-      ? `pnpm exec next build && pnpm exec next start --port ${port}`
+      ? skipBuild
+        ? `pnpm exec next start --port ${port}`
+        : `pnpm exec next build && pnpm exec next start --port ${port}`
       : `PORT=${port} pnpm run dev`,
     url: `${baseURL}/api/health`,
     // An explicit `start` or pooler run never reuses a running server: the one
@@ -159,12 +193,13 @@ export default defineConfig({
     reuseExistingServer:
       !process.env["CI"] && !useProductionBuild && !usePooler,
     // `next build` must finish inside this window too (about 35s on a CI
-    // runner); `next dev` only has to boot.
-    timeout: useProductionBuild
-      ? 5 * 60 * 1000
-      : process.env["CI"]
-        ? 120 * 1000
-        : 60 * 1000,
+    // runner); a prebuilt `next start` or `next dev` only has to boot.
+    timeout:
+      useProductionBuild && !skipBuild
+        ? 5 * 60 * 1000
+        : process.env["CI"]
+          ? 120 * 1000
+          : 60 * 1000,
     stdout: (webServerStdout === "inherit" ? "pipe" : webServerStdout) as
       "pipe" | "ignore",
     stderr: (webServerStderr === "inherit" ? "pipe" : webServerStderr) as

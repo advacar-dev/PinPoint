@@ -46,9 +46,14 @@ REPORT = {
         suite("full/b.spec.ts", 2),
         suite("full/c.spec.ts", 1),
         suite("auth.setup.ts", 1, projects=["auth-setup"]),
+        suite("smoke/query-budgets.spec.ts", 26, projects=["query-budgets"]),
     ]
 }
-SPEC_FILES = sorted(s["file"] for s in REPORT["suites"] if s["file"] != "auth.setup.ts")
+SPEC_FILES = sorted(
+    s["file"]
+    for s in REPORT["suites"]
+    if s["file"] not in {"auth.setup.ts", "smoke/query-budgets.spec.ts"}
+)
 
 
 def run(tmp_path: Path, report: dict, shard: str) -> subprocess.CompletedProcess[str]:
