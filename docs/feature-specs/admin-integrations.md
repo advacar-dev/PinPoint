@@ -4,13 +4,13 @@
 
 **What this document is.** The requirements for PinPoint's Admin Integrations page — the one admin surface that configures PinPoint's connections to third-party services. This spec covers the **page**: its structure and the rules shared across every section. Each integration's own behavior lives in that integration's spec, not here. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** `docs/feature-specs/discord.md` (the Discord section), `docs/feature-specs/pinballmap.md` §10 (the Pinball Map section — location tracking, sync health, location change) and `docs/feature-specs/pinballmap-region-alerts.md` (the region-alert channel, configured in the same section).
+**Related records.** `docs/feature-specs/discord.md` (the Discord section), `docs/feature-specs/pinballmap.md` §10 (the Pinball Map section — location tracking, sync health, location change), `docs/feature-specs/pinballmap-region-alerts.md` (the region-alert channel, configured in the same section), and `docs/feature-specs/machine-valuations.md` §10 (the Pinside section).
 
 ---
 
 ## 1. Concepts
 
-- **Integration** — a third-party service PinPoint connects to. Two exist: **Discord** (bot notifications) and **Pinball Map** (public-lineup sync and region alerts). Each integration owns exactly one section on the page.
+- **Integration** — a third-party service PinPoint connects to. Three exist: **Discord** (bot notifications), **Pinball Map** (public-lineup sync and region alerts), and **Pinside** (market prices for machine valuations). Each integration owns exactly one section on the page.
 - **Section** — one integration's configuration surface on the page. A section is self-contained: it reads and writes only its own integration's settings, and it saves independently of every other section (§2).
 
 ## 2. The page
@@ -48,6 +48,10 @@
 - **7.1** Configuring any integration on this page requires the manage-integrations capability — an admin-tier grant. The same capability gates the whole page (§2.2) and every section's save.
 - **7.2** This is deliberately a single admin capability, not a per-integration one: the page is admin-only, and Pinball Map's finer-grained per-machine grants (linking, pushing, refreshing — pinballmap spec §8) gate the machine surfaces, not this configuration surface.
 
+## 8. The Pinside section
+
+- **8.1** The Pinside section holds the credentials of PinPoint's Pinside app and shows the connection's status. Its detailed requirements live in `docs/feature-specs/machine-valuations.md` §10, not here.
+
 ---
 
 ## Known divergences (code vs spec)
@@ -65,6 +69,7 @@ Changes to this document. Divergence-table rows are working state and are not lo
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-16 | §1 names Pinside as a third integration; §8 adds the Pinside section, whose requirements live in `machine-valuations.md` §10. |
 | 2026-10-03 | §3.3 names the activity summary settings the Discord section hosts (`discord-activity-summary.md`). §4.1 drops the sync-report channel; the activity summary replaced the weekly sync report. |
 | 2026-09-30 | §4.1 names the sync-report channel the Pinball Map section hosts (`pinballmap-sync-report.md`). |
 | 2026-08-27 | Slimmed to a page-level spec. The Pinball Map section's detailed behavior — the sync-health readout and Sync now (§4), the configuration-presence state model (§5), and the location-change rules (§6) — moved to `pinballmap.md` §10; §5 and §6 are kept as retired-number tombstones so older citations still resolve, and §7 Permissions is unchanged. The page spec now states only the page structure (§2), the sections and where each one's behavior lives (§3–§4), and the shared admin capability (§7). No integration behavior changed — this is a relocation; the section description also names the region-alert channel it hosts, matching the region-alerts spec (PP-o355.51.8). |

@@ -1,0 +1,124 @@
+# Machine Valuations — Feature Spec
+
+**Status: draft.**
+
+**What this document is.** The requirements for machine valuations: an estimated replacement value for each machine, built from Pinside's market price range plus hand-entered adjustments, and a report that totals them for the collective's insurance. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
+
+**Related records.** Bead PP-nlgs3 (design decisions and the live API findings). Design canvas "Machine valuations" (report, valuation card in its normal, expired and hand-entered states, and the Pinside section of Admin Integrations), which owns the exact copy. `docs/feature-specs/admin-integrations.md` (the page that hosts the Pinside section).
+
+---
+
+## 1. Concepts
+
+- **Pinside link** — which Pinside machine entry a machine is, if any: one entry per machine, chosen by a person. The link is an identifier, not Pinside data, and is kept until a person changes or removes it.
+- **Pinside value** — what Pinside reported for a linked machine on one read: the low and high of its price range and Pinside's own estimate. It belongs to Pinside and is kept at most 7 days (§3.5).
+- **Hand-entered range** — a low and high typed by a person for a machine that has no Pinside link. It belongs to PinPoint and never expires.
+- **Range** — the machine's current low and high: the Pinside value while it is current, otherwise the hand-entered range. A linked machine never uses a hand-entered range (§4.2).
+- **Midpoint** — halfway between the range's low and high. Always computed, never stored or typed.
+- **Adjustment** — a signed dollar amount with a reason, recording something that moves this machine's value away from the market (a topper, playfield wear, missing parts). A machine has any number of adjustments. An amount of $0 is allowed, so a reason can be recorded without changing the value.
+- **Estimated value** — the midpoint plus the sum of the machine's adjustments. A machine with no current range has no estimated value, whatever its adjustments.
+
+A machine's **valuation state** is one of:
+
+- **Valued** — it has a current range, so it has an estimated value.
+- **Refreshing** — a refresh (§3) is reading Pinside values. Nothing that depends on a Pinside value is shown until it ends (§6.3, §7.4).
+- **Missing** — it is linked but has no current Pinside value: it has never been read, or its refreshes failed until the value passed 7 days.
+- **Unlinked** — no Pinside link and no hand-entered range.
+
+A **refresh** reads the Pinside value of every linked machine in one pass, so all Pinside values share one read date.
+
+## 2. Linking a machine to Pinside
+
+- **2.1** A person links a machine by searching Pinside's machine list and choosing one entry. PinPoint never links a machine on its own.
+- **2.2** The search starts pre-filled from the machine's name. Each result shows its title, manufacturer and year, so editions of the same game (Pro, Premium, LE) are told apart before one is chosen.
+- **2.3** When the machine's IPDB number matches exactly one Pinside entry, that entry is offered first as a suggestion; it is linked only when the person confirms it.
+- **2.4** Changing or removing a machine's link clears its Pinside value at once. Adjustments are kept.
+- **2.5** Linking a machine that has a hand-entered range asks for confirmation and then discards the hand-entered range (§4.2).
+
+## 3. Pinside values
+
+- **3.1** Pinside values arrive only through a refresh (§1), apart from the single read when a machine is linked (§3.4).
+- **3.2** A refresh starts when a person opens the report or a valuation card and the Pinside values are more than 6 days old. PinPoint never refreshes on a schedule, or while nobody is looking.
+- **3.3** The report offers **Refresh now**, which starts a refresh whatever the values' age.
+- **3.4** Linking a machine reads that machine's Pinside value at once.
+- **3.5** A Pinside value is cleared 7 days after it was read.
+- **3.6** Only one refresh runs at a time. Opening the report or a card during a refresh shows that refresh's progress instead of starting another.
+- **3.7** A refresh that fails for a machine leaves that machine's existing Pinside value, and its clearing date, unchanged. When a refresh ends with failures, the report and each affected card say how many machines failed and why, and offer **Refresh now**.
+- **3.8** PinPoint never keeps an older Pinside value beside a newer one: a refresh replaces the previous value. A saved export (§7.7) is the lasting record.
+- **3.9** When Pinside's estimate rests on few recent sales, the machine shows **Based on few sales** beside its Pinside value, on the valuation card and in the report. PinPoint asks Pinside to look further back for sales when the recent year has too few.
+- **3.10** While Pinside has not enabled price data for PinPoint's app, refreshes are disabled with that reason, and linking still works.
+
+## 4. Hand-entered ranges
+
+- **4.1** A machine with no Pinside link can have a low and high typed by a person, for games Pinside does not carry such as homebrews. The machine shows who entered it and when.
+- **4.2** A linked machine never has a hand-entered range. Its range comes only from Pinside.
+
+## 5. Adjustments
+
+- **5.1** A person can add, change and remove a machine's adjustments. Each adjustment has an amount (positive, negative or zero) and a reason; both are required.
+- **5.2** Each adjustment shows who last changed it and when.
+- **5.3** Adjustments never expire and are kept when the Pinside link or Pinside value changes.
+
+## 6. The valuation card
+
+- **6.1** A machine's page shows its valuation on a card to the people allowed to see it (§9). Nobody else sees that the card exists.
+- **6.2** The card shows the range, Pinside's estimate, the midpoint, each adjustment, the adjustment total, and the estimated value with how it was reached.
+- **6.3** While a refresh runs, the card says so and shows its progress. It hides the range, Pinside's estimate, the midpoint and the estimated value; adjustments stay visible.
+- **6.4** For a linked machine the card shows the linked Pinside entry with a way to change it, when the Pinside value was read, and Pinside attribution (§8). Missing, it says the machine has no current Pinside value and why, in place of the estimated value.
+- **6.5** For an unlinked machine the card offers **Link to Pinside** and the hand-entered range (§4).
+
+## 7. The valuations report
+
+- **7.1** One report lists every machine with its owner, availability, range, Pinside estimate, midpoint, adjustment total, estimated value, each adjustment's reason, and when its range was read or entered.
+- **7.2** The report filters by availability and by owner. It opens showing On the Floor and Off the Floor machines, the ones in the building.
+- **7.3** The report totals the machines it shows: how many are valued out of how many shown, and the totals of the midpoints, adjustments and estimated values. Only Valued machines count toward the totals; Missing and Unlinked machines are listed but not counted.
+- **7.4** While a refresh runs, the report says so above the table with its progress (how many machines of how many). It hides every column that depends on a Pinside value, and every total and subtotal, until the refresh ends. Export is disabled until then.
+- **7.5** When any machine the report shows is Missing, the totals are marked incomplete and say how many machines they leave out.
+- **7.6** **Group by owner** sorts the report by owner and adds a subtotal for each owner, counted and marked the same way as the totals (§7.3, §7.5).
+- **7.7** The report exports what it shows as CSV, one row per machine: its columns, with the adjustment total in one column and every adjustment's amount and reason together in one cell. The export ends with the totals.
+
+## 8. Attribution
+
+- **8.1** Wherever a Pinside value appears — the card, the report and the CSV — it is credited "Price data from Pinside" and links to the machine's Pinside page. This is a condition of Pinside's price data.
+
+## 9. Permissions
+
+- **9.1** The manage-valuations capability, an admin-tier grant, lets a person see and edit every machine's valuation, link machines to Pinside, refresh, and open and export the report.
+- **9.2** A machine's owner can see and edit their own machine's valuation, with the same actions as 9.1 for that machine only. They cannot open the report.
+- **9.3** Nobody else sees any valuation data. Valuations never appear on public pages, in the public machine export, or to signed-out visitors.
+
+## 10. Pinside connection
+
+- **10.1** Admin Integrations has a Pinside section where an admin enters the client ID and client secret of PinPoint's Pinside app (`admin-integrations.md` §8). The secret is stored encrypted and never shown again after saving; an admin can replace or remove it.
+- **10.2** PinPoint gets and renews Pinside's access token itself from the stored credentials. Nobody enters a token.
+- **10.3** The section offers **Test connection** and shows: whether Pinside has enabled price data for the app, the last refresh and how many machines it read, how many machines are not linked to Pinside, and the last failure, if any.
+- **10.4** Removing the credentials disables linking and refreshes; links and adjustments are kept, and Pinside values still clear 7 days after they were read (§3.5).
+
+## 11. Pinside facts this design depends on
+
+Verified against Pinside's developer documentation (2026-12-10) and live calls with PinPoint's app (2026-12-16). Pinside's API is in public beta, so these may change; re-verify before relying on one.
+
+- **11.1** Pinside's acceptable-use rules let an app keep game and price data at most 7 days and everything else at most 24 hours, forbid building a dataset of Pinside's data, and require "Price data from Pinside" with a link wherever price data is shown. Paid valuations are forbidden; these are unpaid.
+- **11.2** Price data works only after Pinside approves the app; until then the price endpoints answer "not enabled for your app."
+- **11.3** The app's owner needs Pinside+ Addict or higher for price data. If the membership lapses, the app keeps working 14 more days.
+- **11.4** Limits are per developer account: at Addict, 2,500 calls a day, of which 1,250 can come from the app itself, and 60 a minute.
+- **11.5** Machine records carry the IPDB number (not listed in the API reference), and editions of one game are separate entries that share a parent entry.
+
+---
+
+## Known divergences (code vs spec)
+
+| Spec | Code today | Resolution |
+| :-- | :-- | :-- |
+| §1–§10 | Not built | PP-nlgs3 |
+| §3.9 | How to tell that Pinside's estimate rests on few sales is unconfirmed until Pinside enables price data | Verify against a live price response (PP-nlgs3) |
+
+---
+
+## Changelog
+
+Changes to this document. Divergence-table rows are working state and are not logged here.
+
+| Date | Change |
+| :-- | :-- |
+| 2026-12-16 | Created from the approved design canvas: Pinside link, value, hand-entered range, adjustments and estimated value (§1); linking (§2); Pinside values refreshed together when someone looks, never on a schedule, and kept 7 days (§3); hand-entered ranges (§4); adjustments (§5); the valuation card (§6); the report with owner subtotals and CSV export, with Pinside-dependent figures and totals hidden while a refresh runs (§6–§7); attribution (§8); admin and owner access (§9); the Pinside connection on Admin Integrations (§10); dated Pinside facts (§11). |
