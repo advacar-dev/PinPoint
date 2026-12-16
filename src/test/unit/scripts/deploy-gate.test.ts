@@ -183,12 +183,20 @@ describe("migration classification", () => {
     expect(result.reasons[0]).toContain("failing closed");
   });
 
-  it("delegates to scripts/classify-migrations.mjs when present", () => {
+  it("delegates to scripts/classify-migrations.mjs when present and formats object reasons cleanly", () => {
     const execMock = vi.fn().mockReturnValue(
       JSON.stringify({
         destructive: true,
         nonTransactional: false,
-        reasons: ["drop-column on machines"],
+        reasons: [
+          {
+            file: "drizzle/0120_drop.sql",
+            rule: "drop-column",
+            message: "ALTER TABLE ... DROP COLUMN removes an existing column",
+            statement: 'ALTER TABLE "machines" DROP COLUMN "legacy"',
+          },
+          "string-fallback-reason",
+        ],
         files: [],
       })
     );
@@ -201,7 +209,11 @@ describe("migration classification", () => {
     expect(result.hasMigrations).toBe(true);
     expect(result.hasDestructiveMigrations).toBe(true);
     expect(result.usedCanonicalClassifier).toBe(true);
-    expect(result.reasons).toEqual(["drop-column on machines"]);
+    expect(result.reasons).toEqual([
+      "drizzle/0120_drop.sql: drop-column - ALTER TABLE ... DROP COLUMN removes an existing column",
+      "string-fallback-reason",
+    ]);
+    expect(result.reasons.join("\n")).not.toContain("[object Object]");
     expect(execMock).toHaveBeenCalledWith(
       process.execPath,
       ["/repo/scripts/classify-migrations.mjs", "drizzle/0120_drop.sql"],
