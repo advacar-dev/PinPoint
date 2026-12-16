@@ -257,7 +257,25 @@ export function classifyChangedMigrations(migrationFiles, deps = {}) {
     });
     const parsed = JSON.parse(String(raw));
     const reasons = Array.isArray(parsed.reasons)
-      ? parsed.reasons.map(String)
+      ? parsed.reasons.map((reason) => {
+          if (typeof reason === "string") return reason;
+          if (reason && typeof reason === "object") {
+            const filePrefix =
+              typeof reason.file === "string" && reason.file.length > 0
+                ? `${reason.file}: `
+                : "";
+            const rule =
+              typeof reason.rule === "string" && reason.rule.length > 0
+                ? reason.rule
+                : "destructive";
+            const message =
+              typeof reason.message === "string" && reason.message.length > 0
+                ? ` - ${reason.message}`
+                : "";
+            return `${filePrefix}${rule}${message}`;
+          }
+          return String(reason);
+        })
       : [];
     return {
       hasMigrations: true,

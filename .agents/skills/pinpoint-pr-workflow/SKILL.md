@@ -1,6 +1,9 @@
 ---
 name: pinpoint-pr-workflow
-description: The PR-lifecycle decisions GitHub's native gates do not state — draft-first creation, UI screenshot review and native GitHub approval for `pinpoint-gate`, marking ready for `Claude Review`, adjudicating findings via `github-pinpoint` MCP (`pinpoint-agent[bot]`), enqueueing via `github-pinpoint-mq` MCP (`enqueue_pull_request` / `get_merge_queue_status`), the Dependabot lockfile trap, merge escape hatches, post-merge worktree reaping, and GitHub MCP gotchas. Use when committing, opening or updating a PR, monitoring CI or review, addressing review comments, posting screenshots, enqueueing or reporting a PR ready, landing the plane after a merge, or when a GitHub MCP call does something unexpected.
+description: >-
+  PinPoint PR lifecycle: drafts, pinpoint-gate approval, Claude Review,
+  github-pinpoint / github-pinpoint-mq MCP, merge queue, and reaping. Use when
+  opening or managing PRs.
 ---
 
 # PinPoint PR Workflow

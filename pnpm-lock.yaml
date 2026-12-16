@@ -292,6 +292,9 @@ importers:
       prettier:
         specifier: ^3.8.2
         version: 3.10.1
+      squawk-cli:
+        specifier: ^2.75.0
+        version: 2.75.0
       tailwindcss:
         specifier: ^4.2.2
         version: 4.3.5
@@ -2323,6 +2326,45 @@ packages:
   '@sentry/vercel-edge@11.19.0':
     resolution: {integrity: sha512-QYswtOhzS/VeXZ53gN0z5hSMcNNFizM0bNWYxdq46qCT7s3sh2vFykA9ZWaWL8rKsC8pgo/UtubibpRDCJiXqQ==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
+
+  '@squawk-cli/darwin-arm64@2.75.0':
+    resolution: {integrity: sha512-Ffwk/7iQ8fI0cTDmn0t79vDmwzk8ZTMuWnmwlECZbrB78akNdGePdhdGxFhWMfXlzZBuoqKuTZU+XKGZCbstEA==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@squawk-cli/darwin-x64@2.75.0':
+    resolution: {integrity: sha512-f+yV3yUMhyFC2ADAGKtHD1OnSmnCbdvef1zZR8S2rTIffBASJZei0l0MW/sP0F/uJWixdFTXyRFzpyKnFKE/iA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@squawk-cli/linux-arm64-musl@2.75.0':
+    resolution: {integrity: sha512-DtNMzH/drLYsmUEquyuhjcnzSNvuJAYOFzhwiGz89lAvE9EQxC/RB/IhRa/32zbIKwX/+bRfYg02zAHUtRRT7Q==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@squawk-cli/linux-arm64@2.75.0':
+    resolution: {integrity: sha512-v3G7D2Y4xuuKmgqHwTmZWI4upk6LM+UykVTThFBG+L6qOXlj+3iGVH8LSRcMb90G2JzW3Bx6fN7bG8H+Xa1Tfg==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@squawk-cli/linux-x64-musl@2.75.0':
+    resolution: {integrity: sha512-E3iZSAh3WklPeolw29ilbfXaLeYtqy7LLf7zYA4ABJNYvBx2Q37DoJWnoJOJ7g/XoEdm2dDd74xCQksTVCTNuQ==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@squawk-cli/linux-x64@2.75.0':
+    resolution: {integrity: sha512-R8uvtwJdCYVeP2R+n0VntZAfHgMuVdjVEUZ+SeQErqUuq2hhZxPUQ9tW7JfQkRWgmSCd+5VODHbuqyocs9GGvQ==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@squawk-cli/win32-x64@2.75.0':
+    resolution: {integrity: sha512-DHsD6J1acGQh6LLEoDpzh8FEgrEIMpUSxetXTTKgif21man7/BcIpOl8D2kao2EsSBZCeLEJkjpTXa8DpUqZ5A==}
+    cpu: [x64]
+    os: [win32]
 
   '@stablelib/base64@1.0.1':
     resolution: {integrity: sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ==}
@@ -4831,6 +4873,10 @@ packages:
     resolution: {integrity: sha512-UcjcJOWknrNkF6PLX83qcHM6KHgVKNkV62Y8a5uYDVv9ydGQVwAHMKqHdJje1VTWpljG0WYpCDhrCdAOYH4TWg==}
     engines: {node: '>= 10.x'}
 
+  squawk-cli@2.75.0:
+    resolution: {integrity: sha512-pv/FK5NK+QnppN2SOI6Zbr+RLlrLQfOxaQDBj4+sQwxTNiaWSTvtmc8iKSOMzr5KjyzEttlQZz7zAQzAg0xxnA==}
+    hasBin: true
+
   stackback@0.0.2:
     resolution: {integrity: sha512-1XMJE5fQo1jGH6Y/7ebnwPOBEkIEnT4QF32d5R1+VXdXveM0IBMJt8zfaxX1P3QhVwrYe+576+jkANtSS2mBbw==}
 
@@ -7066,6 +7112,27 @@ snapshots:
       '@opentelemetry/api': 1.9.1
       '@sentry/core': 11.19.0
       '@sentry/server-utils': 11.19.0
+
+  '@squawk-cli/darwin-arm64@2.75.0':
+    optional: true
+
+  '@squawk-cli/darwin-x64@2.75.0':
+    optional: true
+
+  '@squawk-cli/linux-arm64-musl@2.75.0':
+    optional: true
+
+  '@squawk-cli/linux-arm64@2.75.0':
+    optional: true
+
+  '@squawk-cli/linux-x64-musl@2.75.0':
+    optional: true
+
+  '@squawk-cli/linux-x64@2.75.0':
+    optional: true
+
+  '@squawk-cli/win32-x64@2.75.0':
+    optional: true
 
   '@stablelib/base64@1.0.1': {}
 
@@ -9860,6 +9927,16 @@ snapshots:
   space-separated-tokens@2.0.2: {}
 
   split2@4.2.0: {}
+
+  squawk-cli@2.75.0:
+    optionalDependencies:
+      '@squawk-cli/darwin-arm64': 2.75.0
+      '@squawk-cli/darwin-x64': 2.75.0
+      '@squawk-cli/linux-arm64': 2.75.0
+      '@squawk-cli/linux-arm64-musl': 2.75.0
+      '@squawk-cli/linux-x64': 2.75.0
+      '@squawk-cli/linux-x64-musl': 2.75.0
+      '@squawk-cli/win32-x64': 2.75.0
 
   stackback@0.0.2: {}
 
