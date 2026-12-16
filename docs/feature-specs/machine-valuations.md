@@ -58,6 +58,7 @@ A **refresh** reads the Pinside value of every linked machine in one pass, so al
 - **5.1** A person can add, change and remove a machine's adjustments. Each adjustment has an amount (positive, negative or zero) and a reason; both are required.
 - **5.2** Each adjustment shows who last changed it and when.
 - **5.3** Adjustments never expire and are kept when the Pinside link or Pinside value changes.
+- **5.4** PinPoint records every change to an adjustment: who added, changed or removed it, when, and the amount and reason before and after. No screen shows this history.
 
 ## 6. The valuation card
 
