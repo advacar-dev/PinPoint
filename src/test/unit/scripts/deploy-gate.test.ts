@@ -14,6 +14,7 @@ import {
   evaluatePlan,
   executePromoteAndVerify,
   isDocsOnlyChangeSet,
+  normalizeVercelDeployment,
   sendOpsAlert,
   verifyProductionHealth,
 } from "../../../../scripts/workflow/deploy-gate.mjs";
@@ -43,6 +44,7 @@ function makeFakeVercel(
         id: "dpl_live",
         commitSha: SHA_LIVE,
         state: "READY",
+        readySubstate: "PROMOTED",
         createdAt: 1_700_000_000_000,
         aliasAssigned: true,
         target: "production",
@@ -59,14 +61,16 @@ function makeFakeVercel(
         id: "dpl_staged",
         commitSha: SHA_HEAD,
         state: "READY",
+        readySubstate: "STAGED",
         createdAt: 1_700_000_100_000,
-        aliasAssigned: false,
+        aliasAssigned: true,
         target: "production",
       },
       {
         id: "dpl_live",
         commitSha: SHA_LIVE,
         state: "READY",
+        readySubstate: "PROMOTED",
         createdAt: 1_700_000_000_000,
         aliasAssigned: true,
         target: "production",
@@ -227,6 +231,7 @@ describe("detectRollbackState", () => {
     id: "dpl_live",
     commitSha: SHA_LIVE,
     state: "READY",
+    readySubstate: "PROMOTED",
     createdAt: 1_700_000_000_000,
     aliasAssigned: true,
     target: "production",
@@ -246,6 +251,7 @@ describe("detectRollbackState", () => {
           id: "dpl_bad",
           commitSha: SHA_ROLLED_BACK,
           state: "READY",
+          readySubstate: "PROMOTED",
           createdAt: 1_700_000_100_000,
           aliasAssigned: true,
           target: "production",
@@ -259,29 +265,25 @@ describe("detectRollbackState", () => {
     expect(result.rolledBackFromSha).toBe(SHA_ROLLED_BACK);
   });
 
-  it("detects manual rollback when a previously promoted READY deployment is strictly ahead of live", () => {
-    const result = detectRollbackState({
-      liveDeployment,
-      lastAliasRequest: null,
-      recentProductionDeployments: [
-        {
-          id: "dpl_prev_promoted",
-          commitSha: SHA_ROLLED_BACK,
-          state: "READY",
-          createdAt: 1_700_000_100_000,
-          aliasAssigned: true,
-          target: "production",
-        },
-        liveDeployment,
-      ],
-      isAncestor: (a, b) => a === SHA_LIVE && b === SHA_ROLLED_BACK,
+  it("does NOT false-positive on a READY staged build with truthy aliasAssigned and readySubstate STAGED", () => {
+    const stagedDeployment = normalizeVercelDeployment({
+      uid: "dpl_staged_branch_alias",
+      meta: { githubCommitSha: SHA_HEAD },
+      readyState: "READY",
+      readySubstate: " staged ",
+      createdAt: 1_797_461_546_649,
+      aliasAssigned: 1_797_461_546_649,
+      target: "production",
     });
 
-    expect(result.rollbackDetected).toBe(true);
-    expect(result.rolledBackFromSha).toBe(SHA_ROLLED_BACK);
-  });
+    if (!stagedDeployment) {
+      throw new Error("Expected normalized staged deployment");
+    }
+    expect(stagedDeployment).toMatchObject({
+      aliasAssigned: true,
+      readySubstate: "STAGED",
+    });
 
-  it("does NOT false-positive on never-promoted staged builds ahead of live", () => {
     const result = detectRollbackState({
       liveDeployment,
       lastAliasRequest: {
@@ -290,22 +292,126 @@ describe("detectRollbackState", () => {
         toDeploymentId: "dpl_live",
         jobStatus: "SUCCEEDED",
       },
-      recentProductionDeployments: [
-        {
-          id: "dpl_staged_candidate",
-          commitSha: SHA_HEAD,
-          state: "READY",
-          createdAt: 1_700_000_100_000,
-          aliasAssigned: false,
-          target: "production",
-        },
-        liveDeployment,
-      ],
+      recentProductionDeployments: [stagedDeployment, liveDeployment],
       isAncestor: (a, b) => a === SHA_LIVE && b === SHA_HEAD,
     });
 
     expect(result.rollbackDetected).toBe(false);
     expect(result.rolledBackFromSha).toBeNull();
+  });
+
+  it.each(["PROMOTED", "ROLLING", "ROLLBACK"] as const)(
+    "detects rollback when a newer READY deployment with readySubstate %s is ahead of live",
+    (readySubstate) => {
+      const prevDeployment = normalizeVercelDeployment({
+        uid: `dpl_prev_${readySubstate.toLowerCase()}`,
+        meta: { githubCommitSha: SHA_ROLLED_BACK },
+        readyState: "READY",
+        readySubstate,
+        createdAt: 1_797_461_546_649,
+        aliasAssigned: 1_797_461_546_649,
+        target: "production",
+      });
+
+      if (!prevDeployment) {
+        throw new Error("Expected normalized promoted deployment");
+      }
+
+      const result = detectRollbackState({
+        liveDeployment,
+        lastAliasRequest: null,
+        recentProductionDeployments: [prevDeployment, liveDeployment],
+        isAncestor: (a, b) => a === SHA_LIVE && b === SHA_ROLLED_BACK,
+      });
+
+      expect(result.rollbackDetected).toBe(true);
+      expect(result.rolledBackFromSha).toBe(SHA_ROLLED_BACK);
+    }
+  );
+
+  it("fails closed with a warning on an unknown non-STAGED readySubstate ahead of live", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const unknownSubstateDeployment = normalizeVercelDeployment({
+        uid: "dpl_future_substate",
+        meta: { githubCommitSha: SHA_ROLLED_BACK },
+        readyState: "READY",
+        readySubstate: "CANARY",
+        createdAt: 1_797_461_546_649,
+        aliasAssigned: 1_797_461_546_649,
+        target: "production",
+      });
+
+      if (!unknownSubstateDeployment) {
+        throw new Error("Expected normalized deployment");
+      }
+
+      const result = detectRollbackState({
+        liveDeployment,
+        lastAliasRequest: null,
+        recentProductionDeployments: [
+          unknownSubstateDeployment,
+          liveDeployment,
+        ],
+        isAncestor: (a, b) => a === SHA_LIVE && b === SHA_ROLLED_BACK,
+      });
+
+      expect(result.rollbackDetected).toBe(true);
+      expect(result.rolledBackFromSha).toBe(SHA_ROLLED_BACK);
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('readySubstate "CANARY"')
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("falls back to aliasAssigned when readySubstate is omitted (older API/fixtures)", () => {
+    const promotedWithoutSubstate = normalizeVercelDeployment({
+      uid: "dpl_legacy_promoted",
+      meta: { githubCommitSha: SHA_ROLLED_BACK },
+      readyState: "READY",
+      createdAt: 1_700_000_100_000,
+      aliasAssigned: 1_700_000_100_000,
+      target: "production",
+    });
+    const stagedWithoutSubstate = normalizeVercelDeployment({
+      uid: "dpl_legacy_staged",
+      meta: { githubCommitSha: SHA_HEAD },
+      readyState: "READY",
+      createdAt: 1_700_000_100_000,
+      aliasAssigned: false,
+      target: "production",
+    });
+
+    if (!promotedWithoutSubstate || !stagedWithoutSubstate) {
+      throw new Error("Expected normalized legacy deployments");
+    }
+    expect(promotedWithoutSubstate).toMatchObject({ readySubstate: null });
+    expect(stagedWithoutSubstate).toMatchObject({ readySubstate: null });
+
+    const rollbackResult = detectRollbackState({
+      liveDeployment,
+      lastAliasRequest: null,
+      recentProductionDeployments: [promotedWithoutSubstate, liveDeployment],
+      isAncestor: (a, b) => a === SHA_LIVE && b === SHA_ROLLED_BACK,
+    });
+    expect(rollbackResult.rollbackDetected).toBe(true);
+    expect(rollbackResult.rolledBackFromSha).toBe(SHA_ROLLED_BACK);
+
+    const stagedResult = detectRollbackState({
+      liveDeployment,
+      lastAliasRequest: {
+        type: "promote",
+        fromDeploymentId: "dpl_old",
+        toDeploymentId: "dpl_live",
+        jobStatus: "SUCCEEDED",
+      },
+      recentProductionDeployments: [stagedWithoutSubstate, liveDeployment],
+      isAncestor: (a, b) => a === SHA_LIVE && b === SHA_HEAD,
+    });
+    expect(stagedResult.rollbackDetected).toBe(false);
+    expect(stagedResult.rolledBackFromSha).toBeNull();
   });
 });
 
@@ -370,6 +476,7 @@ describe("evaluatePlan", () => {
           id: "dpl_live",
           commitSha: SHA_LIVE,
           state: "READY",
+          readySubstate: "PROMOTED",
           createdAt: 1_700_000_000_000,
           aliasAssigned: true,
           target: "production",
@@ -671,6 +778,7 @@ describe("executePromoteAndVerify", () => {
             id: "dpl_staged",
             commitSha: SHA_HEAD,
             state: "BUILDING",
+            readySubstate: null,
             createdAt: 1_700_000_100_000,
             aliasAssigned: false,
             target: "production",
@@ -681,8 +789,9 @@ describe("executePromoteAndVerify", () => {
             id: "dpl_staged",
             commitSha: SHA_HEAD,
             state: "READY",
+            readySubstate: "STAGED",
             createdAt: 1_700_000_100_000,
-            aliasAssigned: false,
+            aliasAssigned: true,
             target: "production",
           },
         ]),
@@ -691,6 +800,7 @@ describe("executePromoteAndVerify", () => {
           id: "dpl_staged",
           commitSha: SHA_HEAD,
           state: "READY",
+          readySubstate: "PROMOTED",
           createdAt: 1_700_000_100_000,
           aliasAssigned: true,
           target: "production",
@@ -740,6 +850,7 @@ describe("executePromoteAndVerify", () => {
             id: "dpl_staged",
             commitSha: SHA_HEAD,
             state: "READY",
+            readySubstate: "PROMOTED",
             createdAt: 1_700_000_100_000,
             aliasAssigned: true,
             target: "production",
@@ -756,6 +867,7 @@ describe("executePromoteAndVerify", () => {
             id: "dpl_live",
             commitSha: SHA_LIVE,
             state: "READY",
+            readySubstate: "ROLLBACK",
             createdAt: 1_700_000_000_000,
             aliasAssigned: true,
             target: "production",
@@ -807,6 +919,7 @@ describe("executePromoteAndVerify", () => {
           id: "dpl_staged",
           commitSha: SHA_HEAD,
           state: "READY",
+          readySubstate: "PROMOTED",
           createdAt: 1_700_000_100_000,
           aliasAssigned: true,
           target: "production",
@@ -861,6 +974,7 @@ describe("executePromoteAndVerify", () => {
           id: "dpl_staged",
           commitSha: SHA_HEAD,
           state: "READY",
+          readySubstate: "PROMOTED",
           createdAt: 1_700_000_100_000,
           aliasAssigned: true,
           target: "production",
@@ -898,7 +1012,7 @@ describe("executePromoteAndVerify", () => {
     expect(vercel.promoteDeployment).toHaveBeenCalledTimes(2);
   });
 
-  it("falls back to the next-older strictly older READY production deployment (ignoring newer staged builds) when previousDeploymentId === stagedDeployment.id", async () => {
+  it("falls back to the next-older strictly older previously-promoted READY production deployment (ignoring newer and older staged builds) when previousDeploymentId === stagedDeployment.id", async () => {
     const vercel = makeFakeVercel({
       listProductionDeployments: vi
         .fn()
@@ -908,6 +1022,7 @@ describe("executePromoteAndVerify", () => {
             id: "dpl_newer_unpromoted",
             commitSha: SHA_HEAD,
             state: "READY",
+            readySubstate: "STAGED",
             createdAt: 1_700_000_200_000,
             aliasAssigned: true,
             target: "production",
@@ -916,7 +1031,17 @@ describe("executePromoteAndVerify", () => {
             id: "dpl_live",
             commitSha: SHA_LIVE,
             state: "READY",
+            readySubstate: "PROMOTED",
             createdAt: 1_700_000_100_000,
+            aliasAssigned: true,
+            target: "production",
+          },
+          {
+            id: "dpl_older_staged",
+            commitSha: SHA_OLD,
+            state: "READY",
+            readySubstate: "STAGED",
+            createdAt: 1_700_000_075_000,
             aliasAssigned: true,
             target: "production",
           },
@@ -924,6 +1049,7 @@ describe("executePromoteAndVerify", () => {
             id: "dpl_older_ready",
             commitSha: SHA_OLD,
             state: "READY",
+            readySubstate: "PROMOTED",
             createdAt: 1_700_000_050_000,
             aliasAssigned: true,
             target: "production",
@@ -932,6 +1058,7 @@ describe("executePromoteAndVerify", () => {
             id: "dpl_oldest_ready",
             commitSha: SHA_OLD,
             state: "READY",
+            readySubstate: "PROMOTED",
             createdAt: 1_700_000_000_000,
             aliasAssigned: true,
             target: "production",
@@ -945,6 +1072,7 @@ describe("executePromoteAndVerify", () => {
             id: "dpl_live",
             commitSha: SHA_LIVE,
             state: "READY",
+            readySubstate: "PROMOTED",
             createdAt: 1_700_000_100_000,
             aliasAssigned: true,
             target: "production",
@@ -961,6 +1089,7 @@ describe("executePromoteAndVerify", () => {
             id: "dpl_older_ready",
             commitSha: SHA_OLD,
             state: "READY",
+            readySubstate: "ROLLBACK",
             createdAt: 1_700_000_000_000,
             aliasAssigned: true,
             target: "production",
@@ -1006,6 +1135,79 @@ describe("executePromoteAndVerify", () => {
     );
   });
 
+  it("does NOT roll back to an older STAGED deployment when no older non-STAGED READY candidate exists", async () => {
+    const vercel = makeFakeVercel({
+      listProductionDeployments: vi.fn().mockResolvedValue([
+        {
+          id: "dpl_live",
+          commitSha: SHA_LIVE,
+          state: "READY",
+          readySubstate: "PROMOTED",
+          createdAt: 1_700_000_100_000,
+          aliasAssigned: true,
+          target: "production",
+        },
+        {
+          id: "dpl_older_staged_only",
+          commitSha: SHA_OLD,
+          state: "READY",
+          readySubstate: "STAGED",
+          createdAt: 1_700_000_050_000,
+          aliasAssigned: true,
+          target: "production",
+        },
+      ]),
+      getProject: vi.fn().mockResolvedValue({
+        liveDeployment: {
+          id: "dpl_live",
+          commitSha: SHA_LIVE,
+          state: "READY",
+          readySubstate: "PROMOTED",
+          createdAt: 1_700_000_100_000,
+          aliasAssigned: true,
+          target: "production",
+        },
+        lastAliasRequest: {
+          type: "promote",
+          toDeploymentId: "dpl_live",
+          jobStatus: "SUCCEEDED",
+        },
+      }),
+    });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(() =>
+        Promise.resolve(makeJsonResponse(503, { status: "unavailable" }))
+      );
+    const sendAlert = vi.fn().mockResolvedValue({ sent: true, status: 200 });
+
+    const result = await executePromoteAndVerify(
+      {
+        headSha: SHA_LIVE,
+        previousDeploymentId: "dpl_live",
+        hasMigrations: false,
+        hasDestructiveMigrations: false,
+        opsUrl: "https://ops.example.test",
+        oidcToken: "oidc-jwt",
+        healthAttempts: 2,
+        healthIntervalMs: 1,
+      },
+      { vercel, fetchImpl: fetchMock, sleep: instantSleep, sendAlert }
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.outcome).toBe(
+      "health_failed_no_distinct_previous_deployment"
+    );
+    expect(vercel.rollbackDeployment).not.toHaveBeenCalled();
+    expect(sendAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: "immediate",
+        title: expect.stringContaining("no distinct previous deployment"),
+      })
+    );
+  });
+
   it("skips no-op rollback and sends immediate alert when previousDeploymentId === stagedDeployment.id and no older READY deployment exists", async () => {
     const vercel = makeFakeVercel({
       listProductionDeployments: vi.fn().mockResolvedValue([
@@ -1013,6 +1215,7 @@ describe("executePromoteAndVerify", () => {
           id: "dpl_live",
           commitSha: SHA_LIVE,
           state: "READY",
+          readySubstate: "PROMOTED",
           createdAt: 1_700_000_000_000,
           aliasAssigned: true,
           target: "production",
@@ -1023,6 +1226,7 @@ describe("executePromoteAndVerify", () => {
           id: "dpl_live",
           commitSha: SHA_LIVE,
           state: "READY",
+          readySubstate: "PROMOTED",
           createdAt: 1_700_000_000_000,
           aliasAssigned: true,
           target: "production",
@@ -1079,6 +1283,7 @@ describe("executePromoteAndVerify", () => {
               id: "dpl_live",
               commitSha: SHA_LIVE,
               state: "READY",
+              readySubstate: "PROMOTED",
               createdAt: 1_700_000_000_000,
               aliasAssigned: true,
               target: "production",
@@ -1090,6 +1295,7 @@ describe("executePromoteAndVerify", () => {
             id: "dpl_live",
             commitSha: SHA_LIVE,
             state: "READY",
+            readySubstate: "PROMOTED",
             createdAt: 1_700_000_000_000,
             aliasAssigned: true,
             target: "production",

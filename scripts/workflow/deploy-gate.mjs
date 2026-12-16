@@ -342,6 +342,10 @@ export function normalizeVercelDeployment(raw) {
       : typeof raw.state === "string"
         ? raw.state
         : null;
+  const readySubstate =
+    typeof raw.readySubstate === "string" && raw.readySubstate.trim()
+      ? raw.readySubstate.trim().toUpperCase()
+      : null;
   const createdAt =
     typeof raw.createdAt === "number"
       ? raw.createdAt
@@ -354,6 +358,7 @@ export function normalizeVercelDeployment(raw) {
     id,
     commitSha,
     state,
+    readySubstate,
     createdAt,
     aliasAssigned,
     target: typeof raw.target === "string" ? raw.target : null,
@@ -615,11 +620,51 @@ export function listChangedFiles(baseSha, headSha, opts = {}) {
 }
 
 /**
+ * Returns true when a production deployment was previously promoted to live
+ * production (rather than remaining a never-promoted staged build).
+ *
+ * Vercel assigns automatic branch aliases to staged builds too, so
+ * `aliasAssigned` is a truthy timestamp on both staged and promoted builds.
+ * When `readySubstate` is present:
+ * - `"STAGED"` → `false` (never promoted)
+ * - `"PROMOTED"`, `"ROLLING"`, or `"ROLLBACK"` → `true`
+ * - Any other non-empty string (unknown future substate) → logs a warning and
+ *   returns `true` (fail-closed for rollback safety so a real rollback is not
+ *   silently ignored).
+ * Falls back to `Boolean(dep.aliasAssigned)` when `readySubstate` is
+ * absent/null (older API responses or fixtures).
+ *
+ * @param {{ id?: string, readySubstate?: string | null, aliasAssigned?: boolean }} dep
+ * @returns {boolean}
+ */
+function isPreviouslyPromotedDeployment(dep) {
+  if (typeof dep.readySubstate === "string" && dep.readySubstate.trim()) {
+    const substate = dep.readySubstate.trim().toUpperCase();
+    if (substate === "STAGED") return false;
+    if (
+      substate === "PROMOTED" ||
+      substate === "ROLLING" ||
+      substate === "ROLLBACK"
+    ) {
+      return true;
+    }
+    console.warn(
+      `Unknown Vercel deployment readySubstate "${substate}"${dep.id ? ` for ${dep.id}` : ""}; treating as previously promoted (fail-closed for rollback safety)`
+    );
+    return true;
+  }
+  return Boolean(dep.aliasAssigned);
+}
+
+/**
  * Detect whether production was rolled back (manually or automatically) so a
  * scheduled deploy gate never silently re-promotes over a rollback.
  *
- * Distinguishes previously-promoted deployments (`aliasAssigned: true`) from
- * normal never-promoted staged builds (`aliasAssigned: false`).
+ * Distinguishes previously-promoted deployments (`readySubstate` of
+ * `"PROMOTED"`, `"ROLLING"`, `"ROLLBACK"`, or an unknown non-`"STAGED"`
+ * substate failing closed; falling back to `aliasAssigned` when
+ * `readySubstate` is absent) from never-promoted staged builds
+ * (`readySubstate: "STAGED"`, even when `aliasAssigned` is truthy).
  *
  * @param {{
  *   liveDeployment: ReturnType<typeof normalizeVercelDeployment>,
@@ -668,7 +713,7 @@ export function detectRollbackState(params) {
   for (const dep of recentProductionDeployments) {
     if (dep.id === liveDeployment.id) continue;
     if (dep.state !== "READY") continue;
-    if (!dep.aliasAssigned) continue;
+    if (!isPreviouslyPromotedDeployment(dep)) continue;
     if (!dep.commitSha || dep.commitSha === liveDeployment.commitSha) continue;
 
     // If the currently live commit is a strict ancestor of a previously-promoted
@@ -1280,7 +1325,13 @@ export async function executePromoteAndVerify(input, deps) {
         })
         .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
       const distinctPrevious =
-        olderCandidates.find((d) => d.aliasAssigned) ?? olderCandidates[0];
+        olderCandidates.find((d) => isPreviouslyPromotedDeployment(d)) ??
+        olderCandidates.find(
+          (d) =>
+            typeof d.readySubstate !== "string" ||
+            d.readySubstate.trim().toUpperCase() !== "STAGED"
+        ) ??
+        null;
       previousId = distinctPrevious?.id ?? "";
     } catch (lookupErr) {
       fallbackLookupError =
