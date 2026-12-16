@@ -8,7 +8,7 @@ Verifies that:
 5. mise rejects mismatched packageManager checksum suffixes (negative test).
 6. mise meets the minimum version requirement (>= 2026.11.7).
 7. CI's required mise-only canary validates the locked toolchain and cache identity (PP-h2ui.8).
-8. CI and preview workflows use the shared mise setup without legacy setup actions (PP-h2ui.9).
+8. CI workflows use the shared mise setup without legacy setup actions (PP-h2ui.9).
 9. pnpm-lock.yaml stays one YAML document, because pnpm self-switching is off (PP-o961).
 """
 
@@ -42,8 +42,6 @@ REQUIREMENTS_TXT_PATH = REPO_ROOT / "scripts" / "requirements.txt"
 CHECK_PYTEST_PATH = REPO_ROOT / "scripts" / "check-pytest.sh"
 CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 MISE_ACTION_PATH = REPO_ROOT / ".github" / "actions" / "setup-mise" / "action.yml"
-PREVIEW_CONTROL_PATH = REPO_ROOT / ".github" / "workflows" / "preview-control.yaml"
-PREVIEW_REAPER_PATH = REPO_ROOT / ".github" / "workflows" / "preview-reaper.yaml"
 
 MINIMUM_MISE_VERSION = (2026, 11, 7)
 MISE_MANAGED_TOOLS = ("node", "python", "ruff", "supabase", "zizmor", "actionlint")
@@ -1019,7 +1017,7 @@ def test_ci_static_job_contract() -> None:
 
 
 def test_workflows_use_mise_without_legacy_setup_actions() -> None:
-    """Normal CI and preview jobs must not reinstall competing tool authorities."""
+    """CI jobs must not reinstall competing tool authorities."""
     workflows_dir = REPO_ROOT / ".github" / "workflows"
     workflow_paths = sorted(workflows_dir.glob("*.y*ml"))
     assert workflow_paths, "expected GitHub workflows to exist"
@@ -1039,8 +1037,6 @@ def test_workflows_use_mise_without_legacy_setup_actions() -> None:
 
     expected_action_refs = {
         CI_WORKFLOW_PATH: "uses: $/.github/actions/setup-mise",
-        PREVIEW_REAPER_PATH: "uses: $/.github/actions/setup-mise",
-        PREVIEW_CONTROL_PATH: "uses: $/.github/actions/setup-mise",
     }
     for path, action_ref in expected_action_refs.items():
         content = path.read_text(encoding="utf-8")
@@ -1079,40 +1075,14 @@ def test_ci_jobs_share_runtime_aware_dependency_cache() -> None:
             assert "supabase" not in job
 
 
-def test_preview_mise_compatibility_and_ordering() -> None:
-    """Preview orchestration keeps Node 22 explicit without moving deploy ownership."""
-    control = PREVIEW_CONTROL_PATH.read_text(encoding="utf-8")
-    reaper = PREVIEW_REAPER_PATH.read_text(encoding="utf-8")
-
-    for workflow in (control,):
-        assert 'node-version: "22"' in workflow
-        assert 'install-args: "--locked node pnpm supabase"' in workflow
-        assert "name: Checkout trusted workflow action" in workflow
-        assert "ref: ${{ github.event.repository.default_branch }}" in workflow
-        assert "path: .pinpoint-workflow" in workflow
-        for trusted_file in (
-            ".github/actions/setup-mise",
-            "mise.toml",
-            "mise.lock",
-            "package.json",
-        ):
-            assert trusted_file in workflow
-        assert "uses: $/.github/actions/setup-mise" in workflow
-        assert "working-directory: .pinpoint-workflow" in workflow
-
-    assert (
-        control.index("name: Checkout trusted workflow action")
-        < control.index("Setup locked preview toolchain")
-        < control.index("name: Install dependencies")
-        < control.index("name: Create preview")
-    )
-    assert control.index("Setup locked Supabase CLI for stop") < control.index(
-        "name: Destroy preview"
-    )
-
-    for workflow in (control, reaper):
-        assert 'install-args: "--locked supabase"' in workflow
-        assert 'cache-pnpm: "false"' in workflow
+def test_package_json_vercel_build_contract() -> None:
+    """Vercel production build stays decoupled from mise and migrations."""
+    pkg = json.loads(PACKAGE_JSON_PATH.read_text(encoding="utf-8"))
+    scripts = pkg.get("scripts", {})
+    assert scripts.get("vercel-build") == "next build"
+    assert "mise" not in scripts.get("vercel-build", "")
+    assert "migrate:production" not in scripts.get("vercel-build", "")
+    assert scripts.get("migrate:production") == "tsx scripts/migrate-production.ts"
 
 
 def test_offline_python_and_ruff_resolution() -> None:

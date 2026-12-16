@@ -2,11 +2,27 @@
   "permissions": {
     "allow": [
       "Bash(bash scripts/workflow/approve-ui.sh *)",
+      "Bash(crabbox-slot job run db-reset)",
+      "Bash(crabbox-slot job run e2e-full)",
+      "Bash(crabbox-slot job run integration)",
+      "Bash(crabbox-slot job run integration-supabase)",
+      "Bash(crabbox-slot job run smoke)",
+      "Bash(crabbox-slot job run unit)",
       "Bash(gh pr merge *)",
       "Bash(gh pr update-branch *)",
       "Bash(node scripts/workflow/pr-screenshots.mjs *)",
+      "Bash(pnpm exec vitest run --project unit *)",
+      "Bash(pnpm run check)",
+      "Bash(pnpm run check:python)",
       "Bash(pnpm run dev:stop)",
-      "Bash(pnpm run dev:stop --dry-run)"
+      "Bash(pnpm run dev:stop --dry-run)",
+      "Bash(pnpm run test)",
+      "Bash(pnpm run test:changed)",
+      "Bash(pnpm run test:integration:target -- *)",
+      "Bash(python3 scripts/workflow/pr-watch.py * --phase ci --expected-head *)",
+      "Bash(python3 scripts/workflow/pr-watch.py * --phase queue --expected-head *)",
+      "Bash(python3 scripts/worktree_reap.py)",
+      "Bash(python3 scripts/worktree_reap.py --quiet)"
     ],
     "deny": [
       "Bash(supabase db push:*)",
@@ -42,6 +58,7 @@
       "mcp__*__execute_sql",
       "mcp__*__apply_migration",
       "mcp__*__deploy_edge_function",
+      "mcp__*__create_edge_function_secret",
       "mcp__*__pause_project",
       "mcp__*__restore_project",
       "mcp__*__create_project",
@@ -95,16 +112,6 @@
       }
     ],
     "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR:-.}\"/.claude/hooks/preflight-reminder.sh",
-            "timeout": 5
-          }
-        ]
-      },
       {
         "matcher": "Bash",
         "hooks": [

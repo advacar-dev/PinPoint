@@ -168,7 +168,8 @@ class TestMergeEnvLocal:
 
         result = merge_env_local(tmp_path, port_config)
 
-        # slot 40: API = 54321 + 4000 = 58321, Next.js = 3000 + 400 = 3400, DB = 54322 + 4000 = 58322
+        # slot 40: API = 54321 + 4000 = 58321, Next.js = 3000 + 400 = 3400,
+        # DB = 54322 + 4000 = 58322, Pooler = 54329 + 4000 = 58329
         assert "NEXT_PUBLIC_SUPABASE_URL=http://localhost:58321" in result
         assert "PORT=3400" in result
         assert (
@@ -177,6 +178,10 @@ class TestMergeEnvLocal:
         )
         assert (
             "POSTGRES_URL_NON_POOLING=postgresql://postgres:postgres@localhost:58322/postgres"
+            in result
+        )
+        assert (
+            "POSTGRES_POOLER_URL=postgresql://postgres.pooler-dev:postgres@localhost:58329/postgres"
             in result
         )
 
@@ -264,6 +269,10 @@ class TestSupabaseBackend:
         assert "NEXT_PUBLIC_SUPABASE_URL=http://bazzite:58321" in result
         assert (
             "POSTGRES_URL=postgresql://postgres:postgres@bazzite:58322/postgres"
+            in result
+        )
+        assert (
+            "POSTGRES_POOLER_URL=postgresql://postgres.pooler-dev:postgres@bazzite:58329/postgres"
             in result
         )
         assert "MAILPIT_HOST=bazzite" in result
@@ -355,6 +364,7 @@ class TestManagedKeys:
             "NEXT_PUBLIC_SUPABASE_URL",
             "POSTGRES_URL",
             "POSTGRES_URL_NON_POOLING",
+            "POSTGRES_POOLER_URL",
             "PORT",
             "NEXT_PUBLIC_SITE_URL",
             "EMAIL_TRANSPORT",
@@ -402,6 +412,25 @@ class TestPortConfig:
         assert config.api_port == 63921
         # All ports stay within the 54xxx-63xxx range expected by integration tests
         assert config.inbucket_port == 63924
+        assert config.pooler_port == 63929
+
+    def test_generate_config_toml_remaps_pooler_port(self, tmp_path: Path) -> None:
+        template = tmp_path / "supabase" / "config.toml.template"
+        template.parent.mkdir(parents=True)
+        template.write_text(
+            'project_id = "pinpoint"\n'
+            "[db]\nport = 54322\n"
+            '[db.pooler]\nenabled = true\nport = 54329\npool_mode = "transaction"\n'
+        )
+        config = PortConfig(slot=13, project_id="pinpoint-pooler", name="pooler")
+
+        rendered = generate_config_toml(tmp_path, config)
+
+        assert "enabled = true" in rendered
+        assert 'pool_mode = "transaction"' in rendered
+        assert "port = 55622" in rendered
+        assert "port = 55629" in rendered
+        assert "54329" not in rendered
 
 
 class TestBrainstormPort:
@@ -671,13 +700,29 @@ class TestManifest:
         monkeypatch.setenv("PINPOINT_REMOTE_SUPABASE_HOST", "bazzite")
 
         assert prune_manifest({"/gone/worktree": 2}) == {}
-        # Slot 2: API 54521, DB 54522, on this machine and on the remote host.
+        # Slot 2: API 54521, DB 54522, Pooler 54529, on this machine and on the remote host.
         assert self.probed == [
             ("127.0.0.1", 54521),
             ("127.0.0.1", 54522),
+            ("127.0.0.1", 54529),
             ("bazzite", 54521),
             ("bazzite", 54522),
+            ("bazzite", 54529),
         ]
+
+    def test_gone_worktree_with_open_pooler_port_keeps_its_slot(
+        self, tmp_path: Path
+    ) -> None:
+        gone = tmp_path / "gone"
+        gone.mkdir()
+        assert allocate_slot(str(gone)) == 1
+        gone.rmdir()
+        self.open_ports.add(("127.0.0.1", 54429))  # slot 1's Supavisor pooler port
+
+        fresh = tmp_path / "fresh"
+        fresh.mkdir()
+
+        assert allocate_slot(str(fresh)) == 2
 
     def test_an_unreachable_remote_host_keeps_the_slot(
         self, monkeypatch: pytest.MonkeyPatch

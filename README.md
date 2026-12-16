@@ -97,11 +97,12 @@ Homebrew, or another version manager.
 | Cloud-routine `bd` and Dolt                  | `scripts/beads-cloud-setup.sh` plus `scripts/beads-cloud-init.sh`, installing exactly the pins in `scripts/beads-compatibility.json` |
 
 Vercel does not install or invoke mise. `package.json#engines` is its Node
-compatibility contract, `vercel-build` retains the production migration/build
-ordering, and the preview workflows call the Vercel REST API directly (no
-Vercel CLI). The Supabase pin in `mise.toml` owns only the CLI executable: container
-images, generated worktree configuration, database lifecycle, and deployment
-migrations remain with their existing owners.
+compatibility contract, and `vercel-build` runs `next build` only to produce
+staged deployments while `.github/workflows/deploy-gate.yml` owns production
+backups, migrations (`migrate:production`), promotion, and rollback. The
+Supabase pin in `mise.toml` owns only the CLI executable: container images,
+generated worktree configuration, database lifecycle, and deployment migrations
+remain with their existing owners.
 
 ### Local Setup (Short Version)
 
@@ -171,12 +172,14 @@ PinPoint is designed to run on **Vercel + Supabase**:
 1. Push your code to GitHub.
 2. Import the repo into Vercel.
 3. Configure environment variables in Vercel to match your `.env.local`.
-4. Point the app at the production Supabase project. Preview database branches are
-   created only on demand through the `/preview` PR command.
+4. Point the app at the production Supabase project. Automatic Vercel
+   deployments are limited to `main` via `vercel.json`.
 
 CI is configured via `.github/workflows/ci.yml` and mirrors the `pnpm run preflight` pipeline.
-Production remains `pnpm run migrate:production` followed by `next build`; a
-failed build can therefore follow a successful production migration.
+Vercel runs `next build` (`vercel-build`) to produce staged deployments without
+touching the production database; `.github/workflows/deploy-gate.yml` runs
+pre-migration encrypted backups, `DEPLOY_GATE_MIGRATE=1 pnpm run migrate:production`,
+Vercel Promote, health verification, and automatic Instant Rollback.
 
 ---
 

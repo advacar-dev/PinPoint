@@ -2,6 +2,7 @@ import "server-only";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
+import { RUNTIME_POOLER_OPTIONS } from "./pooler-options";
 import { runInTransactionContext } from "./transaction-context";
 
 const rawDatabaseUrl = process.env["POSTGRES_URL"];
@@ -59,16 +60,7 @@ const globalForDb = globalThis as unknown as {
 // request for 300 s. This client connects as `postgres`, which has no
 // statement_timeout of its own (only the cluster's 2 min); 7 s sits just under
 // the 8 s Supabase gives its API roles (`authenticated`, `authenticator`).
-const conn =
-  globalForDb.conn ??
-  postgres(databaseUrl, {
-    prepare: false,
-    max: 10,
-    idle_timeout: 20,
-    max_lifetime: 60 * 30,
-    max_pipeline: 1,
-    query_timeout: 7,
-  });
+const conn = globalForDb.conn ?? postgres(databaseUrl, RUNTIME_POOLER_OPTIONS);
 if (process.env.NODE_ENV !== "production") globalForDb.conn = conn;
 
 const baseDb = drizzle(conn, { schema });

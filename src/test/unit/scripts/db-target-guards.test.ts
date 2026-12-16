@@ -374,41 +374,6 @@ describe("seed scripts — remote-capable seeds refuse production only", () => {
   }
 });
 
-describe("reset-preview-db.mjs — destructive, so guarded unconditionally", () => {
-  const script = "scripts/reset-preview-db.mjs";
-
-  it("refuses production even when PROD_PROJECT_REF is unset", () => {
-    // The pre-existing guard only fires when the caller supplies
-    // PROD_PROJECT_REF — which the preview workflows do and a hand-run does
-    // not. This script DROPs schemas and DELETEs auth.users.
-    const { status, stderr } = runScript(script, {
-      POSTGRES_URL: SPAWN_PROD_POOLER_URL,
-    });
-    expect(status).toBe(2);
-    expect(stderr).toContain("PinPoint PRODUCTION");
-  });
-
-  it("still honours the caller-declared PROD_PROJECT_REF", () => {
-    const { status, stderr } = runScript(script, {
-      POSTGRES_URL: SPAWN_PREVIEW_POOLER_URL,
-      PROD_PROJECT_REF: "abcdefghijklmnopqrst",
-    });
-    expect(status).toBe(1);
-    expect(stderr).toContain("references the production project");
-  });
-
-  it("allows an ordinary preview branch", () => {
-    const { stderr } = runScript(
-      script,
-      { POSTGRES_URL: SPAWN_PREVIEW_POOLER_URL },
-      [],
-      GUARD_ONLY_TIMEOUT_MS
-    );
-    expect(stderr).not.toContain("PinPoint PRODUCTION");
-    expect(stderr).not.toContain("references the production project");
-  });
-});
-
 describe("seed-users.mjs — guards BOTH write endpoints", () => {
   const baseEnv = {
     SUPABASE_SERVICE_ROLE_KEY: "fake-service-role-key",

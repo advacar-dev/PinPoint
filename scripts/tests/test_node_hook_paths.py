@@ -24,8 +24,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).parent.parent.parent
 SETTINGS_PATH = REPO_ROOT / ".claude" / "settings.json"
-CODEX_HOOKS_PATH = REPO_ROOT / ".codex" / "hooks.json"
-CODEX_RULES_PATH = REPO_ROOT / ".codex" / "rules" / "pinpoint.rules"
 
 # Matches `node "${CLAUDE_PROJECT_DIR:-.}"/.claude/hooks/<name>.cjs` -- the
 # same anchoring form the bash hooks in this file already use.
@@ -93,26 +91,10 @@ def test_settings_json_exists() -> None:
 
 def test_project_hooks_do_not_register_global_huddle_runtime() -> None:
     """Huddle injection and Git maintenance are owned entirely by dotfiles."""
-    claude_commands = _all_hook_commands()
-    codex_hooks = json.loads(CODEX_HOOKS_PATH.read_text(encoding="utf-8"))
-    codex_commands: list[str] = []
-    for event_entries in codex_hooks.get("hooks", {}).values():
-        codex_commands.extend(_collect_commands(event_entries))
-
-    registered = "\n".join([*claude_commands, *codex_commands])
+    registered = "\n".join(_all_hook_commands())
     assert ".agents/huddle/" not in registered
     assert "huddle-main-watch" not in registered
     assert "huddle-service" not in registered
-
-
-def test_codex_prompts_on_pr_merge_without_blanket_blocking_gh() -> None:
-    """gh pr merge prompts (prefix rules cannot deny a later --admin flag), and
-    update-branch is allowed; neither rule widens into blocking all of gh."""
-    compact_rules = re.sub(r"\s+", "", CODEX_RULES_PATH.read_text(encoding="utf-8"))
-    assert 'pattern=["gh","pr","merge"],decision="prompt"' in compact_rules
-    assert 'pattern=["gh","pr","merge"],decision="allow"' not in compact_rules
-    assert 'pattern=["gh","pr","update-branch"],decision="allow"' in compact_rules
-    assert 'pattern=["gh"],decision="forbidden"' not in compact_rules
 
 
 def test_all_expected_node_hooks_are_wired() -> None:

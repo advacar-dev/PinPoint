@@ -156,15 +156,7 @@ def test_recent_non_website_prs_bypass_tests(
             ".agents/skills/pinpoint-pr-workflow/SKILL.md",
             ".claude/hooks/verify-guard-stack.cjs",
             ".claude/settings.json",
-            ".codex/config.toml",
-            ".codex/hooks.json",
             "scripts/tests/test_node_hook_paths.py",
-        ],
-        "PR #2058 (chore: scope permissions)": [
-            ".codex/rules/pinpoint.rules",
-            "scripts/tests/test_codex_git.py",
-            "scripts/workflow/AGENTS.md",
-            "scripts/workflow/codex-git.sh",
         ],
         "PR #2055 (fix: hide pytest locals)": [
             "pytest.ini",
@@ -173,10 +165,8 @@ def test_recent_non_website_prs_bypass_tests(
         ],
         "PR #2053 (feat: delegate PR watcher)": [
             ".agents/skills/pinpoint-pr-workflow/SKILL.md",
-            "scripts/tests/test_pr_dashboard.py",
             "scripts/tests/test_pr_watch.py",
             "scripts/workflow/AGENTS.md",
-            "scripts/workflow/pr-dashboard.py",
             "scripts/workflow/pr-watch.py",
         ],
         "PR #2046 (chore: tag bot PRs)": [
@@ -233,7 +223,6 @@ def test_package_json_prs_trigger_tests(
         "PR #2063 (feat: quiet status output)": [
             "package.json",
             "scripts/dev-status.sh",
-            "scripts/workflow/orchestration-status.sh",
         ],
         "PR #2060 (feat: quiet validation)": [
             "AGENTS.md",
@@ -282,7 +271,7 @@ def test_scripts_non_code_files_bypass_tests(
         "scripts/worktree_setup.py",  # top-level .py
         "scripts/dev-status.sh",  # top-level .sh
         "scripts/check-pytest.sh",  # top-level .sh
-        "scripts/workflow/orchestration-status.sh",  # nested .sh
+        "scripts/workflow/heavy-run.sh",  # nested .sh
         "scripts/requirements.txt",  # data
         "scripts/beads-compatibility.json",  # data
         "scripts/sql/readonly-role.sql",  # data

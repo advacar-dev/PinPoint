@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The one `gh` CLI wrapper shared by the Python workflow scripts.
 
-pr-dashboard.py and pr-watch.py each need "run gh, return stdout, raise on a
-non-zero exit". They differ only in the exception type, so the caller passes its
-own and keeps its error contract at the call boundary.
+`pr-watch.py` and any other Python workflow script that needs "run gh, return
+stdout, raise on a non-zero exit" call `run_gh(...)`, passing their own
+exception type to keep their error contract at the call boundary.
 
 Import it from a sibling script with the directory on `sys.path` (a script run as
 `python3 scripts/workflow/<name>.py` has it there already; a test loading the

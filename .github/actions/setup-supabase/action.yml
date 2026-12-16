@@ -8,13 +8,35 @@ inputs:
     description: Run migrations + seed after starting (set to 'false' for migration-only jobs)
     required: false
     default: "true"
+  pooler:
+    description: >-
+      Start the local Supavisor transaction-mode pooler (port 24329) and export
+      POSTGRES_POOLER_URL (PP-7whay.2). Enabled by default so Supabase
+      integration tests exercise the pooler; set to 'false' to skip Supavisor.
+    required: false
+    default: "true"
+  use_pooler:
+    description: >-
+      Route app/test traffic through the Supavisor transaction-mode pooler by
+      setting PINPOINT_TEST_USE_POOLER=1 (requires pooler='true'). Keeps
+      POSTGRES_URL_NON_POOLING on direct Postgres for migrations, resets, and
+      cleanup.
+    required: false
+    default: "false"
 
 runs:
   using: composite
   steps:
     - name: Generate CI config.toml (ports below the ephemeral range)
       shell: bash
+      env:
+        SETUP_POOLER: ${{ inputs.pooler }}
+        USE_POOLER: ${{ inputs.use_pooler }}
       run: |
+        if [ "$USE_POOLER" = "true" ] && [ "$SETUP_POOLER" != "true" ]; then
+          echo "::error::setup-supabase input use_pooler='true' requires pooler='true'"
+          exit 1
+        fi
         # The template's host ports (54320-54329, 54438, 54538) are the local
         # dev defaults, and they sit inside the runner kernel's ephemeral range
         # (ip_local_port_range, 32768-60999 on ubuntu-latest). The runner's own
@@ -52,8 +74,13 @@ runs:
 
     - name: Start Supabase (with retry)
       shell: bash
+      env:
+        SETUP_POOLER: ${{ inputs.pooler }}
       run: |
-        exclude="studio,realtime,storage-api,edge-runtime,logflare,vector,imgproxy,supavisor,postgres-meta"
+        exclude="studio,realtime,storage-api,edge-runtime,logflare,vector,imgproxy,postgres-meta"
+        if [ "$SETUP_POOLER" != "true" ]; then
+          exclude="${exclude},supavisor"
+        fi
         for attempt in 1 2 3; do
           if supabase start -x "$exclude"; then
             echo "::notice::Supabase started successfully (attempt $attempt/3)"
@@ -112,6 +139,9 @@ runs:
 
     - name: Export Supabase env vars
       shell: bash
+      env:
+        SETUP_POOLER: ${{ inputs.pooler }}
+        USE_POOLER: ${{ inputs.use_pooler }}
       run: |
         env_lines=$(supabase status --output json | jq -r '
           "NEXT_PUBLIC_SUPABASE_URL="              + (.API_URL | gsub("127\\.0\\.0\\.1";"localhost")),
@@ -124,6 +154,61 @@ runs:
           "MAILPIT_PORT="  + (.MAILPIT_URL | split(":") | last),
           "INBUCKET_PORT=" + (.MAILPIT_URL | split(":") | last)
         ')
+
+        # Supavisor transaction-mode pooler URL is not in `supabase status --output json`;
+        # derive it from [db.pooler].port in config.toml and tenant `pooler-dev` (PP-7whay.2).
+        if [ "$SETUP_POOLER" = "true" ]; then
+          pooler_port=$(awk '
+            /^\[db\.pooler\]/ { in_pooler = 1; next }
+            /^\[/ { in_pooler = 0 }
+            in_pooler && /^[[:space:]]*port[[:space:]]*=/ {
+              sub(/#.*/, "", $0)
+              gsub(/[^0-9]/, "", $0)
+              print $0
+              exit
+            }
+          ' supabase/config.toml)
+          if [ -z "$pooler_port" ]; then
+            echo "::error::could not parse [db.pooler] port from supabase/config.toml"
+            exit 1
+          fi
+          pooler_url="postgresql://postgres.pooler-dev:postgres@localhost:${pooler_port}/postgres"
+          probe_pooler() {
+            if command -v psql >/dev/null 2>&1; then
+              psql "$pooler_url" -XqAt -c 'SELECT 1' >/dev/null 2>&1
+            elif command -v pg_isready >/dev/null 2>&1; then
+              pg_isready -q -t 2 -d "$pooler_url" >/dev/null 2>&1
+            else
+              POOLER_PROBE_PORT="$pooler_port" node -e '
+                const net = require("node:net");
+                const sock = net.createConnection({ host: "127.0.0.1", port: Number(process.env.POOLER_PROBE_PORT) });
+                sock.setTimeout(2000, () => { sock.destroy(); process.exit(1); });
+                sock.on("connect", () => { sock.end(); process.exit(0); });
+                sock.on("error", () => process.exit(1));
+              ' >/dev/null 2>&1
+            fi
+          }
+          pooler_ready=false
+          for attempt in $(seq 1 15); do
+            if probe_pooler; then
+              pooler_ready=true
+              echo "::notice::Supavisor transaction pooler ready on localhost:${pooler_port} (attempt ${attempt}/15)"
+              break
+            fi
+            sleep 1
+          done
+          if [ "$pooler_ready" != "true" ]; then
+            echo "::error::Supavisor transaction pooler on localhost:${pooler_port} did not accept connections"
+            project_id=$(sed -n 's/^[[:space:]]*project_id[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' supabase/config.toml | head -n 1)
+            docker logs "supabase_pooler_${project_id:-pinpoint}" --tail 40 2>/dev/null || true
+            exit 1
+          fi
+          env_lines+=$'\n'"POSTGRES_POOLER_URL=${pooler_url}"
+        fi
+
+        if [ "$USE_POOLER" = "true" ]; then
+          env_lines+=$'\n'"PINPOINT_TEST_USE_POOLER=1"
+        fi
 
         # SMTP port is not in status output — read from config.toml
         smtp_port=$(grep smtp_port supabase/config.toml | grep -oE '[0-9]+')

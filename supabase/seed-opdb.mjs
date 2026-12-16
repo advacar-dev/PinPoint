@@ -27,9 +27,9 @@ if (!POSTGRES_URL) {
   process.exit(1);
 }
 
-// Remote-capable (preview-migrate-seed.sh runs it against a preview branch),
-// but never production: prod's copy comes from the full export, and this
-// fixture would not shrink it (upsert only) but would stamp stale values.
+// Remote-capable (non-production branches), but never production: prod's copy
+// comes from the full export, and this fixture would not shrink it (upsert
+// only) but would stamp stale values.
 assertNotPinPointProduction(POSTGRES_URL, "POSTGRES_URL");
 
 const fixture = JSON.parse(

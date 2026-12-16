@@ -33,12 +33,16 @@ and its ports are free.
 **Unknown is never zero.** A failed `gh` or Docker query, an unreadable slot
 manifest, or a live worktree whose config.toml has no readable project_id
 makes that part UNKNOWN: it is printed and nothing is removed on its strength. A dry run exits
-0 (orchestration-status.sh shows its report); `--apply` exits 1 when a removal
+0 so callers (such as briefings and hooks) still render its report; `--apply` exits 1 when a removal
 failed or anything it would have acted on was UNKNOWN.
 
 `--branch` limits the run to one worktree and skips orphans: the post-merge step
 (`python3 scripts/worktree_reap.py --apply --branch <branch>`) the agent runs
 after its PR merges.
+`--orphans-only` limits the run to orphaned slot entries and Supabase
+containers, networks, and volumes whose worktree directory no longer exists on
+disk — never inspecting or deleting any live worktree still on disk (mutually
+exclusive with `--branch`).
 `--quiet` prints one nudge line (the SessionStart hook). A dry run gives all
 its gh/docker calls a shared time budget, so an unreachable remote daemon reads
 as UNKNOWN instead of stalling the hook or the briefing; `--apply` has none, so
@@ -66,7 +70,6 @@ from worktree_setup import (  # noqa: E402
     DockerUnavailableError,
     derive_project_id,
     is_main_worktree,
-    list_worktrees,
     load_slots,
     read_config_project_id,
     read_stored_backend,
@@ -531,16 +534,51 @@ def remove_project(pid: str, project: Project, daemon: Daemon, quiet: bool) -> b
     return ok
 
 
-def gone_slots() -> dict[str, int] | None:
+def list_worktree_inventory(repo_dir: Path) -> tuple[dict[str, str], set[str]]:
+    """Return `({path: branch}, prunable_paths)` from `git worktree list --porcelain`.
+
+    Git marks a missing worktree `prunable` only when it is not locked (e.g., a
+    temporarily unmounted volume kept via `git worktree lock` carries `locked`,
+    not `prunable`). Only `prunable` entries whose directory is gone from disk
+    stop protecting their Supabase stack and slot.
+    """
+    result = subprocess.run(
+        ["git", "-C", str(repo_dir), "worktree", "list", "--porcelain"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    worktrees: dict[str, str] = {}
+    prunable: set[str] = set()
+    current = ""
+    for line in result.stdout.splitlines():
+        if line.startswith("worktree "):
+            current = line[len("worktree ") :]
+            worktrees[current] = ""
+        elif line.startswith("branch refs/heads/") and current:
+            worktrees[current] = line[len("branch refs/heads/") :]
+        elif (line == "prunable" or line.startswith("prunable ")) and current:
+            prunable.add(current)
+    return worktrees, prunable
+
+
+def gone_slots(protected_paths: set[str] | None = None) -> dict[str, int] | None:
     """Manifest entries whose worktree directory (or its `.git`) is gone, or
-    None when the manifest can't be read (unknown, not zero)."""
+    None when the manifest can't be read (unknown, not zero).
+
+    Paths in `protected_paths` (non-prunable git-registered worktrees, such as
+    locked/temporarily unmounted paths) are never reported as gone.
+    """
     slots = load_slots(worktree_cleanup.MANIFEST_PATH)
     if slots is None:
         return None
+    protected = {os.path.realpath(p) for p in (protected_paths or set())}
     return {
         path: slot
         for path, slot in sorted(slots.items())
-        if isinstance(slot, int) and not (Path(path) / ".git").exists()
+        if isinstance(slot, int)
+        and os.path.realpath(path) not in protected
+        and not (Path(path) / ".git").exists()
     }
 
 
@@ -580,7 +618,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="One nudge line when something is reclaimable or UNKNOWN, plus failures.",
     )
-    parser.add_argument("--branch", help="Only this branch's worktree; no orphans.")
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--branch", help="Only this branch's worktree; no orphans.")
+    scope.add_argument(
+        "--orphans-only",
+        action="store_true",
+        help=(
+            "Only orphan stacks and slots of deleted worktrees; never inspect "
+            "or remove live worktrees."
+        ),
+    )
     parser.add_argument(
         "--repo-dir",
         type=Path,
@@ -594,7 +641,7 @@ def main() -> int:
     repo_dir = args.repo_dir or Path(
         os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     )
-    quiet, apply = args.quiet, args.apply
+    quiet, apply, orphans_only = args.quiet, args.apply, args.orphans_only
     deadline = None if apply else time.monotonic() + REPORT_BUDGET_SECONDS
 
     def log(message: str) -> None:
@@ -602,37 +649,47 @@ def main() -> int:
             print(message, file=sys.stderr)
 
     try:
-        worktrees = list_worktrees(repo_dir)
+        worktrees, prunable = list_worktree_inventory(repo_dir)
     except (OSError, subprocess.CalledProcessError) as exc:
         # Without the inventory every stack would look orphaned. Stop.
         detail = str(getattr(exc, "stderr", "") or exc).strip()
         print(f"worktree-reap: `git worktree list` failed: {detail}", file=sys.stderr)
         return EXIT_FAILED
 
-    # Finished worktrees. The main worktree is never a candidate.
-    candidates = {
-        path: branch
-        for path, branch in worktrees.items()
-        if not is_main_worktree(path) and args.branch in (None, branch)
-    }
-    verdicts, unknown_prs = classify_worktrees(candidates, repo_dir, deadline, quiet)
-    reapable = [v for v in verdicts if v.tier == TIER_REAP]
-    merged = sum(v.reason == "merged" for v in reapable)
-    log("Finished worktrees")
-    if unknown_prs:
-        log(
-            f"PR state UNKNOWN for {len(unknown_prs)} branch(es) "
-            f"({', '.join(unknown_prs)}) — reported as REVIEW, never reaped."
+    # Finished worktrees. The main worktree is never a candidate; `--orphans-only`
+    # skips live-worktree classification and removal altogether.
+    verdicts: list[Verdict] = []
+    unknown_prs: list[str] = []
+    reapable: list[Verdict] = []
+    if not orphans_only:
+        candidates = {
+            path: branch
+            for path, branch in worktrees.items()
+            if not is_main_worktree(path) and args.branch in (None, branch)
+        }
+        verdicts, unknown_prs = classify_worktrees(
+            candidates, repo_dir, deadline, quiet
         )
-    for title, tier in (
-        (f"REAP ({merged} merged, {len(reapable) - merged} empty)", TIER_REAP),
-        ("REVIEW — unmerged commits, a dirty tree, or UNKNOWN PR state", TIER_REVIEW),
-        ("KEEP — open PR, young, or in use", TIER_KEEP),
-    ):
-        group = [v for v in verdicts if v.tier == tier]
-        log(f"{title}: {len(group)}")
-        for v in group:
-            log(f"  - {v.branch or '(detached)'} [{v.reason}]\n      {v.path}")
+        reapable = [v for v in verdicts if v.tier == TIER_REAP]
+        merged = sum(v.reason == "merged" for v in reapable)
+        log("Finished worktrees")
+        if unknown_prs:
+            log(
+                f"PR state UNKNOWN for {len(unknown_prs)} branch(es) "
+                f"({', '.join(unknown_prs)}) — reported as REVIEW, never reaped."
+            )
+        for title, tier in (
+            (f"REAP ({merged} merged, {len(reapable) - merged} empty)", TIER_REAP),
+            (
+                "REVIEW — unmerged commits, a dirty tree, or UNKNOWN PR state",
+                TIER_REVIEW,
+            ),
+            ("KEEP — open PR, young, or in use", TIER_KEEP),
+        ):
+            group = [v for v in verdicts if v.tier == tier]
+            log(f"{title}: {len(group)}")
+            for v in group:
+                log(f"  - {v.branch or '(detached)'} [{v.reason}]\n      {v.path}")
 
     # Orphans; --branch (the post-merge step) is about one worktree only.
     daemons: list[Daemon] = []
@@ -642,7 +699,15 @@ def main() -> int:
     if args.branch is None:
         active_ids: set[str] = set()
         unreadable_ids: list[str] = []
+        protected_paths: set[str] = set()
         for p, b in worktrees.items():
+            if p in prunable and not Path(p).exists():
+                # Git marked this worktree prunable and its directory is gone
+                # from disk, so it no longer claims a stack. Locked/temporarily
+                # unmounted worktrees are NOT marked prunable and keep
+                # protecting their stack and slot.
+                continue
+            protected_paths.add(p)
             pid = read_config_project_id(Path(p))
             if pid is None and (Path(p) / "supabase" / "config.toml").exists():
                 unreadable_ids.append(p)
@@ -658,7 +723,11 @@ def main() -> int:
                     f"{', '.join(unreadable_ids)}, so its stack can't be told "
                     "from an orphan"
                 )
-        log("\nOrphans of deleted worktrees")
+        log(
+            "Orphans of deleted worktrees"
+            if orphans_only
+            else "\nOrphans of deleted worktrees"
+        )
         for daemon in daemons:
             if daemon.unknown_reason:
                 log(
@@ -679,7 +748,7 @@ def main() -> int:
                     f"  - {pid}: {len(p.volumes)} volume(s) with no workdir label; "
                     "not attributable to this machine, never removed — check by hand"
                 )
-        found_slots = gone_slots()
+        found_slots = gone_slots(protected_paths)
         slots_unknown = found_slots is None
         slots = found_slots or {}
         log(
@@ -689,11 +758,13 @@ def main() -> int:
             else f"Slots of deleted worktrees: {len(slots)}"
         )
 
-    # Act: finished worktrees, orphan stacks, then the slots they held.
+    # Act: finished worktrees (never under --orphans-only), orphan stacks, then
+    # the slots they held.
     reap_failed = stack_failed = slot_failed = 0
     removed: set[tuple[str, str]] = set()
     if apply:
-        reap_failed = sum(not run_cleanup(v.path, quiet) for v in reapable)
+        if not orphans_only:
+            reap_failed = sum(not run_cleanup(v.path, quiet) for v in reapable)
         for daemon, pid, project in orphans:
             if remove_project(pid, project, daemon, quiet):
                 removed.add((daemon.label, pid))
@@ -719,24 +790,41 @@ def main() -> int:
     if unknown_prs:
         unknown.insert(0, f"PR state of {len(unknown_prs)} branch(es)")
     counts = (
-        f"{len(reapable)} finished worktree(s), {len(orphans)} orphan stack(s) "
-        f"and {free} orphan slot(s)"
+        f"{len(orphans)} orphan stack(s) and {free} orphan slot(s)"
+        if orphans_only
+        else (
+            f"{len(reapable)} finished worktree(s), {len(orphans)} orphan stack(s) "
+            f"and {free} orphan slot(s)"
+        )
     )
     if apply:
-        log(
-            f"\nReaped {len(reapable) - reap_failed} of {len(reapable)} worktree(s), "
-            f"removed {len(removed)} of {len(orphans)} orphan stack(s), "
-            f"released {free} of {len(slots)} slot(s)."
-        )
+        if orphans_only:
+            log(
+                f"\nRemoved {len(removed)} of {len(orphans)} orphan stack(s), "
+                f"released {free} of {len(slots)} slot(s)."
+            )
+        else:
+            log(
+                f"\nReaped {len(reapable) - reap_failed} of {len(reapable)} worktree(s), "
+                f"removed {len(removed)} of {len(orphans)} orphan stack(s), "
+                f"released {free} of {len(slots)} slot(s)."
+            )
     else:
-        log(f"\nDry-run; re-run with --apply to reclaim {counts}.")
+        flag = "--orphans-only --apply" if orphans_only else "--apply"
+        log(f"\nDry-run; re-run with {flag} to reclaim {counts}.")
     reclaimable = not apply and bool(reapable or orphans or free)
     if quiet and (unknown or reclaimable):
         parts = [f"{counts} reclaimable (dry-run)"] if reclaimable else []
         parts += [f"UNKNOWN, not zero: {', '.join(unknown)}"] if unknown else []
+        cmd_hint = (
+            "`python3 scripts/worktree_reap.py --orphans-only`"
+            if orphans_only
+            else "`python3 scripts/worktree_reap.py`"
+        )
+        apply_hint = "`--orphans-only --apply`" if orphans_only else "`--apply`"
         print(
-            f"worktree-reap: {'; '.join(parts)}. Run `python3 scripts/worktree_reap.py`"
-            " for the report, `--apply` to reclaim.",
+            f"worktree-reap: {'; '.join(parts)}. Run {cmd_hint}"
+            f" for the report, {apply_hint} to reclaim.",
             file=sys.stderr,
         )
     failed = reap_failed or stack_failed or slot_failed or unknown
