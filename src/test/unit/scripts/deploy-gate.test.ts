@@ -136,6 +136,14 @@ describe("migration classification", () => {
       "update-data (schema-qualified with alias)",
       "SELECT 1; UPDATE ONLY public.machines AS m SET notes = 'x';",
     ],
+    [
+      "update-data (CTE WITH ... UPDATE ... SET)",
+      "WITH stale AS (SELECT id FROM machines WHERE notes IS NULL) UPDATE machines SET notes = 'migrated' FROM stale WHERE machines.id = stale.id;",
+    ],
+    [
+      "update-data (inside DO block BEGIN ... UPDATE ... SET)",
+      "DO $$ BEGIN UPDATE machines SET notes = 'x'; END $$;",
+    ],
     ["alter-rename", "ALTER TABLE machines RENAME COLUMN a TO b;"],
     [
       "alter-column-type",
@@ -478,7 +486,7 @@ describe("evaluatePlan", () => {
     expect(approved.hasDestructiveMigrations).toBe(true);
   });
 
-  it("returns blocked_unknown_history when live commit cannot be diffed against HEAD, unblocked only by manual force=true", async () => {
+  it("returns blocked_unknown_history when live commit cannot be diffed against HEAD, requiring BOTH force=true and allowDestructive=true", async () => {
     const vercel = makeFakeVercel();
     const sendAlert = vi.fn().mockResolvedValue({ sent: true, status: 200 });
 
@@ -510,7 +518,7 @@ describe("evaluatePlan", () => {
       })
     );
 
-    // Manual dispatch without force=true is still blocked as unknown history
+    // Manual dispatch with only allowDestructive=true (no force) is still blocked
     const manualNoForce = await evaluatePlan(
       {
         eventName: "workflow_dispatch",
@@ -528,8 +536,8 @@ describe("evaluatePlan", () => {
     expect(manualNoForce.shouldDeploy).toBe(false);
     expect(manualNoForce.status).toBe("blocked_unknown_history");
 
-    // Manual dispatch with force=true overrides and runs backup + migrate:production
-    const manualForced = await evaluatePlan(
+    // Manual dispatch with only force=true (no allowDestructive) is ALSO blocked
+    const manualForceOnly = await evaluatePlan(
       {
         eventName: "workflow_dispatch",
         headSha: SHA_HEAD,
@@ -543,10 +551,29 @@ describe("evaluatePlan", () => {
         isAncestor: () => false,
       }
     );
-    expect(manualForced.shouldDeploy).toBe(true);
-    expect(manualForced.exitCode).toBe(0);
-    expect(manualForced.hasMigrations).toBe(true);
-    expect(manualForced.hasDestructiveMigrations).toBe(false);
+    expect(manualForceOnly.shouldDeploy).toBe(false);
+    expect(manualForceOnly.status).toBe("blocked_unknown_history");
+
+    // Manual dispatch with BOTH force=true and allowDestructive=true overrides
+    // and sets hasDestructiveMigrations=true (auto-rollback disabled)
+    const manualBoth = await evaluatePlan(
+      {
+        eventName: "workflow_dispatch",
+        headSha: SHA_HEAD,
+        deployFreeze: false,
+        force: true,
+        allowDestructive: true,
+      },
+      {
+        vercel,
+        sendAlert,
+        isAncestor: () => false,
+      }
+    );
+    expect(manualBoth.shouldDeploy).toBe(true);
+    expect(manualBoth.exitCode).toBe(0);
+    expect(manualBoth.hasMigrations).toBe(true);
+    expect(manualBoth.hasDestructiveMigrations).toBe(true);
   });
 });
 
@@ -859,12 +886,20 @@ describe("executePromoteAndVerify", () => {
     expect(vercel.promoteDeployment).toHaveBeenCalledTimes(2);
   });
 
-  it("falls back to the next-older distinct READY production deployment when previousDeploymentId === stagedDeployment.id", async () => {
+  it("falls back to the next-older strictly older READY production deployment (ignoring newer staged builds) when previousDeploymentId === stagedDeployment.id", async () => {
     const vercel = makeFakeVercel({
       listProductionDeployments: vi
         .fn()
         // First call (waitForStagedDeployment) + second call (rollback fallback lookup)
         .mockResolvedValue([
+          {
+            id: "dpl_newer_unpromoted",
+            commitSha: SHA_HEAD,
+            state: "READY",
+            createdAt: 1_700_000_200_000,
+            aliasAssigned: true,
+            target: "production",
+          },
           {
             id: "dpl_live",
             commitSha: SHA_LIVE,
@@ -875,6 +910,14 @@ describe("executePromoteAndVerify", () => {
           },
           {
             id: "dpl_older_ready",
+            commitSha: SHA_OLD,
+            state: "READY",
+            createdAt: 1_700_000_050_000,
+            aliasAssigned: true,
+            target: "production",
+          },
+          {
+            id: "dpl_oldest_ready",
             commitSha: SHA_OLD,
             state: "READY",
             createdAt: 1_700_000_000_000,
@@ -1011,6 +1054,83 @@ describe("executePromoteAndVerify", () => {
         title: expect.stringContaining("no distinct previous deployment"),
       })
     );
+  });
+
+  it("surfaces Vercel API lookup errors in the immediate alert when fallback rollback lookup fails", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const vercel = makeFakeVercel({
+        listProductionDeployments: vi
+          .fn()
+          .mockResolvedValueOnce([
+            {
+              id: "dpl_live",
+              commitSha: SHA_LIVE,
+              state: "READY",
+              createdAt: 1_700_000_000_000,
+              aliasAssigned: true,
+              target: "production",
+            },
+          ])
+          .mockRejectedValueOnce(new Error("Vercel API HTTP 429")),
+        getProject: vi.fn().mockResolvedValue({
+          liveDeployment: {
+            id: "dpl_live",
+            commitSha: SHA_LIVE,
+            state: "READY",
+            createdAt: 1_700_000_000_000,
+            aliasAssigned: true,
+            target: "production",
+          },
+          lastAliasRequest: {
+            type: "promote",
+            toDeploymentId: "dpl_live",
+            jobStatus: "SUCCEEDED",
+          },
+        }),
+      });
+      const fetchMock = vi
+        .fn<typeof fetch>()
+        .mockImplementation(() =>
+          Promise.resolve(makeJsonResponse(503, { status: "unavailable" }))
+        );
+      const sendAlert = vi.fn().mockResolvedValue({ sent: true, status: 200 });
+
+      const result = await executePromoteAndVerify(
+        {
+          headSha: SHA_LIVE,
+          previousDeploymentId: "dpl_live",
+          hasMigrations: false,
+          hasDestructiveMigrations: false,
+          opsUrl: "https://ops.example.test",
+          oidcToken: "oidc-jwt",
+          healthAttempts: 1,
+          healthIntervalMs: 1,
+        },
+        { vercel, fetchImpl: fetchMock, sleep: instantSleep, sendAlert }
+      );
+
+      expect(result.ok).toBe(false);
+      expect(result.outcome).toBe(
+        "health_failed_no_distinct_previous_deployment"
+      );
+      expect(result).toMatchObject({
+        fallbackLookupError: expect.stringContaining("429"),
+      });
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining("Vercel API HTTP 429")
+      );
+      expect(vercel.rollbackDeployment).not.toHaveBeenCalled();
+      expect(sendAlert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: "immediate",
+          title: expect.stringContaining("rollback target lookup errored"),
+          message: expect.stringContaining("Vercel API HTTP 429"),
+        })
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
 

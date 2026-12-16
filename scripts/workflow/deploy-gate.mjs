@@ -151,7 +151,7 @@ const CONSERVATIVE_DESTRUCTIVE_RULES = [
   {
     name: "update-data",
     pattern:
-      /(?:^|;)\s*UPDATE\s+(?:ONLY\s+)?(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)(?:\.(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*))?(?:\s+(?:AS\s+)?(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*))?\s+SET\b/i,
+      /(?:^|[;)]|\b(?:BEGIN|THEN|ELSE|LOOP))\s*UPDATE\s+(?:ONLY\s+)?(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)(?:\.(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*))?(?:\s+(?:AS\s+)?(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*))?\s+SET\b/i,
   },
   {
     name: "alter-rename",
@@ -781,7 +781,8 @@ export async function evaluatePlan(input, deps) {
   if (!canDiffFromLive) {
     const unknownHistoryReason =
       "Live commit could not be diffed against HEAD (missing live SHA or non-ancestor history).";
-    const allowUnknownHistory = !isScheduled && input.force;
+    const allowUnknownHistory =
+      !isScheduled && input.force && input.allowDestructive;
     if (!allowUnknownHistory) {
       await alertFn({
         opsUrl: input.opsUrl,
@@ -789,7 +790,7 @@ export async function evaluatePlan(input, deps) {
         severity: "digest",
         fingerprint: `deploy-gate:unknown-history:${shortHead}`,
         title: `Deploy gate blocked: unknown diff history (${shortHead})`,
-        message: `Refused promotion of ${shortHead}: live production commit (${shortLive}) cannot be diffed against HEAD. Verify git history and trigger Deploy now with force=true if appropriate.`,
+        message: `Refused promotion of ${shortHead}: live production commit (${shortLive}) cannot be diffed against HEAD. Verify git history and trigger Deploy now with both force=true and allow_destructive=true (disables auto-rollback) if appropriate.`,
         url: input.runUrl,
         metadata: {
           headSha: input.headSha,
@@ -801,7 +802,7 @@ export async function evaluatePlan(input, deps) {
         shouldDeploy: false,
         exitCode: 1,
         status: "blocked_unknown_history",
-        summary: `Refused promotion of \`${shortHead}\`: live production commit (\`${shortLive}\`) cannot be diffed against HEAD (missing live SHA or non-ancestor history). Verify git history and trigger \`workflow_dispatch\` with \`force=true\` to override.`,
+        summary: `Refused promotion of \`${shortHead}\`: live production commit (\`${shortLive}\`) cannot be diffed against HEAD (missing live SHA or non-ancestor history). Verify git history and trigger \`workflow_dispatch\` with both \`force=true\` and \`allow_destructive=true\` to override.`,
         liveDeploymentId,
         liveSha,
         hasMigrations: false,
@@ -814,13 +815,13 @@ export async function evaluatePlan(input, deps) {
       shouldDeploy: true,
       exitCode: 0,
       status: "proceed",
-      summary: `Proceeding to gate & promote \`${shortHead}\` with \`force=true\` despite unknown diff against live (\`${shortLive}\`${liveDeploymentId ? ` / ${liveDeploymentId}` : ""}); pre-migration backup and idempotent \`migrate:production\` will run.`,
+      summary: `Proceeding to gate & promote \`${shortHead}\` with \`force=true\` and \`allow_destructive=true\` despite unknown diff against live (\`${shortLive}\`${liveDeploymentId ? ` / ${liveDeploymentId}` : ""}); pre-migration backup and idempotent \`migrate:production\` will run with automatic rollback disabled.`,
       liveDeploymentId,
       liveSha,
       hasMigrations: true,
-      hasDestructiveMigrations: false,
+      hasDestructiveMigrations: true,
       migrationReasons: [
-        `${unknownHistoryReason} Running pre-migration backup and idempotent migrate:production under manual force override.`,
+        `${unknownHistoryReason} Treating as destructive (auto-rollback disabled) under manual force + allow_destructive override.`,
       ],
     };
   }
@@ -1238,24 +1239,37 @@ export async function executePromoteAndVerify(input, deps) {
 
   const initialPreviousId = input.previousDeploymentId?.trim() || "";
   let previousId = initialPreviousId;
+  let fallbackLookupError = null;
   if (!previousId || previousId === stagedDeployment.id) {
     try {
       const recentProduction = await deps.vercel.listProductionDeployments({
         limit: 20,
         state: "READY",
       });
+      const stagedCreatedAt =
+        typeof stagedDeployment.createdAt === "number"
+          ? stagedDeployment.createdAt
+          : null;
+      const olderCandidates = recentProduction
+        .filter((d) => {
+          if (d.id === stagedDeployment.id || d.state !== "READY") return false;
+          if (stagedCreatedAt !== null) {
+            return (
+              typeof d.createdAt === "number" && d.createdAt < stagedCreatedAt
+            );
+          }
+          return true;
+        })
+        .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
       const distinctPrevious =
-        recentProduction.find(
-          (d) =>
-            d.id !== stagedDeployment.id &&
-            d.state === "READY" &&
-            d.aliasAssigned
-        ) ??
-        recentProduction.find(
-          (d) => d.id !== stagedDeployment.id && d.state === "READY"
-        );
+        olderCandidates.find((d) => d.aliasAssigned) ?? olderCandidates[0];
       previousId = distinctPrevious?.id ?? "";
-    } catch {
+    } catch (lookupErr) {
+      fallbackLookupError =
+        lookupErr instanceof Error ? lookupErr.message : String(lookupErr);
+      console.error(
+        `Failed to query Vercel production deployments for fallback rollback target: ${fallbackLookupError}`
+      );
       previousId = "";
     }
   }
@@ -1264,23 +1278,29 @@ export async function executePromoteAndVerify(input, deps) {
     const sameDeployment = Boolean(
       initialPreviousId && initialPreviousId === stagedDeployment.id
     );
+    const lookupDetail = fallbackLookupError
+      ? ` Fallback deployment lookup failed (${fallbackLookupError}).`
+      : "";
     await alertFn({
       opsUrl: input.opsUrl,
       oidcToken: input.oidcToken,
       severity: "immediate",
       fingerprint: `deploy-gate:health-failed-no-prev:${shortHead}`,
-      title: sameDeployment
-        ? `CRITICAL: Re-promoted deploy ${shortHead} failed /api/health/db (no distinct previous deployment to roll back to)`
-        : `CRITICAL: Deploy ${shortHead} failed /api/health/db (no previous deployment to roll back to)`,
+      title: fallbackLookupError
+        ? `CRITICAL: Deploy ${shortHead} failed /api/health/db and rollback target lookup errored`
+        : sameDeployment
+          ? `CRITICAL: Re-promoted deploy ${shortHead} failed /api/health/db (no distinct previous deployment to roll back to)`
+          : `CRITICAL: Deploy ${shortHead} failed /api/health/db (no previous deployment to roll back to)`,
       message: sameDeployment
-        ? `Post-promotion health check failed (${health.reason}) for ${stagedDeployment.id}, which was already the live production deployment and no older READY production deployment was found. Skipping no-op rollback — immediate manual intervention required.`
-        : `Post-promotion health check failed (${health.reason}) for ${stagedDeployment.id}, and no previous production deployment ID was available for automatic rollback.`,
+        ? `Post-promotion health check failed (${health.reason}) for ${stagedDeployment.id}, which was already the live production deployment.${lookupDetail || " No strictly older READY production deployment was found."} Skipping no-op rollback — immediate manual intervention required.`
+        : `Post-promotion health check failed (${health.reason}) for ${stagedDeployment.id}, and no previous production deployment ID was available for automatic rollback.${lookupDetail}`,
       url: input.runUrl,
       metadata: {
         headSha: input.headSha,
         deploymentId: stagedDeployment.id,
         previousDeploymentId: initialPreviousId || null,
         healthReason: health.reason,
+        ...(fallbackLookupError ? { fallbackLookupError } : {}),
       },
     });
     return {
@@ -1290,9 +1310,10 @@ export async function executePromoteAndVerify(input, deps) {
         : "health_failed_no_previous_deployment",
       deploymentId: stagedDeployment.id,
       health,
+      ...(fallbackLookupError ? { fallbackLookupError } : {}),
       summary: sameDeployment
-        ? `CRITICAL: Health check failed (${health.reason}) for \`${stagedDeployment.id}\`, and no distinct older READY deployment is available to roll back to. Manual intervention required.`
-        : `Health check failed (${health.reason}) for \`${stagedDeployment.id}\`, and no previous deployment ID is known for rollback.`,
+        ? `CRITICAL: Health check failed (${health.reason}) for \`${stagedDeployment.id}\`.${lookupDetail || " No strictly older READY deployment is available to roll back to."} Manual intervention required.`
+        : `Health check failed (${health.reason}) for \`${stagedDeployment.id}\`, and no previous deployment ID is known for rollback.${lookupDetail}`,
     };
   }
 
