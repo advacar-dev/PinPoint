@@ -1,9 +1,8 @@
 ---
 name: pinpoint-security
 description: >-
-  PinPoint security architecture (`CORE-SEC-*`, `CORE-SSR-*`): Supabase SSR
-  allowlist, CSP, permissions, Vault RPCs, OAuth, sanitizers, and `~/lib/url`.
-  Use when touching auth, redirects, CSP, OAuth, sanitizers, or permission gates.
+  PinPoint security architecture (`CORE-SEC-*`, `CORE-SSR-*`). Use when touching
+  Supabase SSR auth, CSP, Vault RPCs, OAuth, sanitizers, or redirects.
 ---
 
 # PinPoint Security

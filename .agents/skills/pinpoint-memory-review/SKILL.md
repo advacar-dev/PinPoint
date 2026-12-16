@@ -1,9 +1,8 @@
 ---
 name: pinpoint-memory-review
 description: >-
-  Curated audit of recorded agent memories across beads, Claude auto-memory
-  (Mac and Bazzite), and context files. Use when Tim asks for a "memory review"
-  or what has been recorded.
+  Curated audit of recorded agent memories across beads and auto-memory. Use
+  when Tim asks for a "memory review".
 ---
 
 # pinpoint-memory-review

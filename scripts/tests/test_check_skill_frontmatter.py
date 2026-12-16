@@ -248,14 +248,14 @@ def test_description_length_exceeded(tmp_path: Path):
     skill_dir = tmp_path / "long-desc"
     skill_dir.mkdir()
     skill_file = skill_dir / "SKILL.md"
-    long_desc = "a" * 351
+    long_desc = "a" * 201
     skill_file.write_text(
         f"---\nname: long-desc\ndescription: {long_desc}\n---\n\n# Body\n",
         encoding="utf-8",
     )
 
     errors = check_skill_file(skill_file, config_path=CONFIG_PATH)
-    assert any("exceeds 350 characters" in err for err in errors)
+    assert any("exceeds 200 characters" in err for err in errors)
 
 
 def test_disable_model_invocation_boolean(tmp_path: Path):

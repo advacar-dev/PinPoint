@@ -1,10 +1,8 @@
 ---
 name: pinpoint-ui
 description: >-
-  PinPoint UI and Server Action patterns: shadcn/ui, Tailwind v4 semantic
-  tokens, Radix/native selects, `createProtectedAction`,
-  `cache()`/`revalidatePath`, and client logging. Use when building UI, forms,
-  Server Actions, or logging.
+  PinPoint UI and Server Action patterns (shadcn/ui, Tailwind v4,
+  `createProtectedAction`, client logging). Use when building UI or actions.
 ---
 
 # PinPoint UI Guide

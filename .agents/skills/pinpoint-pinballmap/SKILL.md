@@ -1,9 +1,8 @@
 ---
 name: pinpoint-pinballmap
 description: >-
-  PinballMap API conduct and the `~/lib/pinballmap` client seam. Use when
-  modifying PinballMap reads/writes, cron routes, credentials, fixtures,
-  attribution links, or API compliance.
+  PinballMap API conduct and `~/lib/pinballmap` seam. Use when touching
+  PinballMap reads, writes, crons, or fixtures.
 ---
 
 # PinPoint PinballMap

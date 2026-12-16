@@ -1,9 +1,8 @@
 ---
 name: pinpoint-briefing
 description: >-
-  Project health briefing across open PRs, worktrees, beads, Dependabot,
-  `pnpm audit`, main CI, recent GitHub issues, and human decisions. Use at
-  session start, for triage, or when deciding what to pick up next.
+  Project health briefing across PRs, worktrees, beads, `pnpm audit`, CI, and
+  issues. Use at session start or for triage.
 ---
 
 # PinPoint Session Briefing

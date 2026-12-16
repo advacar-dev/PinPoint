@@ -1,9 +1,8 @@
 ---
 name: pinpoint-chores
 description: >-
-  Weekly PinPoint maintenance runbook (toolchain pins, Dependabot, changelog,
-  Sentry/Supabase advisors, backups, readonly-role, monthly cost review). Use
-  when Tim says "let's do chores" or when the SessionStart chores-nag fires.
+  Weekly PinPoint maintenance checklist. Use when Tim says "let's do chores" or
+  when the SessionStart chores-nag fires.
 ---
 
 # pinpoint-chores

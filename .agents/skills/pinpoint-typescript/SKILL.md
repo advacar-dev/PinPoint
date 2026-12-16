@@ -1,9 +1,8 @@
 ---
 name: pinpoint-typescript
 description: >-
-  PinPoint TypeScript and Drizzle typing (`InferSelectModel`, `Pick` narrowing,
-  `exactOptionalPropertyTypes`, `CORE-TS-006/007`). Use when typing DB rows,
-  reviewing `as` casts, or converting snake_case/camelCase.
+  PinPoint TypeScript and Drizzle typing (`InferSelectModel`, `Pick`,
+  `CORE-TS-006/007`). Use when typing DB rows or reviewing casts.
 ---
 
 # PinPoint TypeScript

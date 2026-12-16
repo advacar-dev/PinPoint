@@ -1,9 +1,8 @@
 ---
 name: pinpoint-pr-workflow
 description: >-
-  PinPoint PR lifecycle: draft creation, UI sign-off, Claude Review
-  adjudication, merge queue, `ownerless` adoption, and worktree reaping. Use
-  when opening, updating, reviewing, merging, or cleaning up a PR.
+  PinPoint PR lifecycle: drafts, UI sign-off, Claude Review, merge queue, and
+  reaping. Use when opening or managing PRs.
 ---
 
 # PinPoint PR Workflow

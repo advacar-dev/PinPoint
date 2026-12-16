@@ -1,9 +1,8 @@
 ---
 name: pinpoint-prototype-mode
 description: >-
-  Opt-in rapid UI/UX prototyping under `/prototype` with deferred presentational
-  cleanup. Use only when Tim explicitly asks for prototype mode, rapid UI
-  exploration, or exiting an active prototype.
+  Opt-in rapid UI prototyping under `/prototype`. Use only when Tim explicitly
+  asks to enter or exit prototype mode.
 ---
 
 # PinPoint Prototype Mode

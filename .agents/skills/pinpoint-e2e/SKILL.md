@@ -1,9 +1,8 @@
 ---
 name: pinpoint-e2e
 description: >-
-  Playwright E2E testing for PinPoint: autologin, test isolation, selectors,
-  auth roles, Mailpit, and axe-core a11y checks. Use when authoring or debugging
-  E2E specs, auth/guest states, or seed/cleanup crosstalk.
+  PinPoint Playwright E2E conventions: autologin, isolation, selectors, Mailpit,
+  and axe-core. Use when writing or debugging E2E.
 ---
 
 # PinPoint E2E Testing Skill

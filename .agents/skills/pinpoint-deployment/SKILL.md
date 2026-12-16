@@ -1,9 +1,8 @@
 ---
 name: pinpoint-deployment
 description: >-
-  PinPoint deployment, Postgres Supavisor poolers, Drizzle migrations, and pnpm
-  audit gate. Use when editing `src/server/db/**`, writing migrations, resolving
-  `drizzle/meta` conflicts, or diagnosing deploys and local Supabase startup.
+  PinPoint deployment, Supavisor poolers, Drizzle migrations, and `pnpm audit`.
+  Use when editing `src/server/db/**`, migrations, `drizzle/meta`, or deploys.
 ---
 
 # PinPoint Deployment

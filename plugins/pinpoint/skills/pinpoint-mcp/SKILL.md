@@ -1,9 +1,8 @@
 ---
 name: pinpoint-mcp
 description: >-
-  PinPoint MCP tool conduct and confirmation rules for Austin Pinball Collective
-  machines, issues, and settings. Use before calling any PinPoint MCP tool or
-  acting on APC machines, owners, issues, Pinball Map links, or iScored IDs.
+  PinPoint MCP conduct and confirmation rules. Use before any PinPoint MCP call
+  or acting on APC machines, issues, Pinball Map, or iScored IDs.
 ---
 
 # PinPoint MCP

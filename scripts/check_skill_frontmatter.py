@@ -31,7 +31,7 @@ FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
 KEY_VAL_RE = re.compile(r"^([A-Za-z0-9_-]+):\s*(.*)$")
 SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 MAX_NAME_LENGTH = 64
-MAX_DESCRIPTION_LENGTH = 350
+MAX_DESCRIPTION_LENGTH = 200
 ALLOWED_KEYS = frozenset(
     {
         "name",

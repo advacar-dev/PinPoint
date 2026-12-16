@@ -1,9 +1,8 @@
 ---
 name: pinpoint-testing
 description: >-
-  PinPoint test authoring gate, bug-class layer routing, canonical test files,
-  and PGlite DB forwarding. Use before writing or changing any test, adding a
-  regression test, mocking DB/third-party state, or reviewing test PRs.
+  PinPoint test authoring gate, layer routing, canonical files, and PGlite DB
+  forwarding. Use before writing, changing, or reviewing tests.
 ---
 
 # PinPoint Testing

@@ -1,9 +1,8 @@
 ---
 name: pinpoint-design-bible
 description: >-
-  PinPoint design system: page archetypes, spacing, surfaces, semantic tokens,
-  severity vocabulary, shell layout, forms, pickers, and copy. Use when
-  designing or styling UI, pages, components, status copy, or shell positioning.
+  PinPoint design system: tokens, surfaces, layout, severity copy, forms, and
+  pickers. Use when designing or styling any UI.
 ---
 
 # PinPoint Design Bible

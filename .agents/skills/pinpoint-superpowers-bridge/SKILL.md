@@ -1,9 +1,8 @@
 ---
 name: pinpoint-superpowers-bridge
 description: >-
-  PinPoint overrides for the superpowers plugin lifecycle (brainstorming,
-  planning, subagent development, code review, branch finish) and bead field
-  mapping. Use whenever running a superpowers workflow inside PinPoint.
+  PinPoint overrides for the superpowers plugin lifecycle and bead fields. Use
+  whenever running superpowers in PinPoint.
 ---
 
 # PinPoint × Superpowers Bridge
