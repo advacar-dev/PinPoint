@@ -90,6 +90,7 @@ jobs:
             exit 0
           fi
 
+          failed=0
           while IFS=$'\t' read -r pr_number author already_armed; do
             if [ "$already_armed" = "true" ]; then
               echo "PR #${pr_number} (${author}) already has auto-merge enabled."
@@ -97,11 +98,29 @@ jobs:
             fi
 
             echo "Enabling auto-merge for PR #${pr_number} (${author}) at ${HEAD_SHA:0:7}..."
-            if ! gh pr merge "$pr_number" --repo "$GH_REPO" --auto --squash --match-head-commit "$HEAD_SHA"; then
-              # When CI Gate and Claude Review already passed before pinpoint-gate
-              # finished, GitHub can refuse --auto on an already-clean PR; enqueue
-              # directly into the merge queue (still guarded by Ruleset 6326455 and
-              # --match-head-commit, never --admin).
-              gh pr merge "$pr_number" --repo "$GH_REPO" --squash --match-head-commit "$HEAD_SHA"
+            if err_out=$(gh pr merge "$pr_number" --repo "$GH_REPO" --auto --squash --match-head-commit "$HEAD_SHA" 2>&1); then
+              echo "$err_out"
+              continue
+            fi
+
+            # When CI Gate and Claude Review already passed before pinpoint-gate
+            # finished, GitHub can refuse --auto with "Pull request is in clean
+            # status". Only fall back to direct merge-queue enqueue in that case
+            # (still guarded by Ruleset 6326455 and --match-head-commit, never --admin).
+            if grep -qiE 'clean status|already mergeable' <<< "$err_out"; then
+              echo "PR #${pr_number} is already clean; enqueueing into the merge queue..."
+              if enqueue_out=$(gh pr merge "$pr_number" --repo "$GH_REPO" --squash --match-head-commit "$HEAD_SHA" 2>&1); then
+                echo "$enqueue_out"
+              else
+                echo "::warning::Failed to enqueue clean PR #${pr_number}: ${enqueue_out}"
+                failed=1
+              fi
+            else
+              echo "::warning::Failed to arm auto-merge on PR #${pr_number}: ${err_out}"
+              failed=1
             fi
           done <<< "$prs"
+
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi

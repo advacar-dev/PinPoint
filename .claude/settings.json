@@ -80,6 +80,7 @@
       "Bash(npx tsx scripts/mark-migration-applied.ts*)",
       "Bash(pnpm exec tsx scripts/mark-migration-applied.ts*)",
       "mcp__*__merge_pull_request",
+      "mcp__*__enable_pr_auto_merge",
       "mcp__*__deploy_to_vercel"
     ],
     "ask": [

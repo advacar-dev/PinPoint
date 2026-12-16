@@ -23,7 +23,11 @@ const {
   parseGitCommand,
 } = require("./main-worktree-branch-switch.cjs");
 
-const DENIED_MCP_TOOLS = new Set(["merge_pull_request", "deploy_to_vercel"]);
+const DENIED_MCP_TOOLS = new Set([
+  "merge_pull_request",
+  "enable_pr_auto_merge",
+  "deploy_to_vercel",
+]);
 
 // Prod-mutating Supabase MCP tools (CORE-SEC-010). Per CORE-SEC-010, the 11
 // non-`create_branch` tools match any MCP server name so a server rename never
@@ -47,7 +51,7 @@ const SUPABASE_ANY_SERVER_WRITE_MCP_TOOLS = new Set([
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EAGER_MCP_DENY_RE =
-  /^mcp_.+(?:__|_)(merge_pull_request|deploy_to_vercel)$/;
+  /^mcp_.+(?:__|_)(merge_pull_request|enable_pr_auto_merge|deploy_to_vercel)$/;
 const EAGER_MCP_ANY_SERVER_WRITE_RE = new RegExp(
   `^mcp_(.+?)(?:__|_)(${[...SUPABASE_ANY_SERVER_WRITE_MCP_TOOLS].join("|")})$`
 );

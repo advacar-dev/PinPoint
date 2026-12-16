@@ -394,7 +394,9 @@ describe("Guard Group 2: Merge-channel, checkout, and parity denies", () => {
 
   it.each([
     ["github", "merge_pull_request"],
+    ["github", "enable_pr_auto_merge"],
     ["github-pinpoint", "merge_pull_request"],
+    ["github-pinpoint", "enable_pr_auto_merge"],
     ["vercel", "deploy_to_vercel"],
     ["custom_vercel_server", "deploy_to_vercel"],
   ])("denies call_mcp_tool %s / %s", (server, tool) => {
@@ -406,6 +408,8 @@ describe("Guard Group 2: Merge-channel, checkout, and parity denies", () => {
   it.each([
     "mcp_github_merge_pull_request",
     "mcp__github__merge_pull_request",
+    "mcp_github_enable_pr_auto_merge",
+    "mcp__github__enable_pr_auto_merge",
     "mcp_any_server_merge_pull_request",
     "mcp_vercel_deploy_to_vercel",
     "mcp__claude_ai_Vercel__deploy_to_vercel",
@@ -415,17 +419,24 @@ describe("Guard Group 2: Merge-channel, checkout, and parity denies", () => {
     expect(verdict.reason).toContain(toolName);
   });
 
-  it("allows enabling auto-merge and merge-queue enqueue via pinpoint-agent MCP", () => {
-    expect(runCallMcpTool("github-pinpoint", "enable_pr_auto_merge")).toEqual({
-      decision: "allow",
-    });
+  it("allows merge-queue tools via github-pinpoint-mq MCP", () => {
     expect(
       runCallMcpTool("github-pinpoint-mq", "enqueue_pull_request")
     ).toEqual({
       decision: "allow",
     });
     expect(
-      runEagerMcpTool("mcp__github-pinpoint__enable_pr_auto_merge")
+      runCallMcpTool("github-pinpoint-mq", "dequeue_pull_request")
+    ).toEqual({
+      decision: "allow",
+    });
+    expect(
+      runCallMcpTool("github-pinpoint-mq", "get_merge_queue_status")
+    ).toEqual({
+      decision: "allow",
+    });
+    expect(
+      runEagerMcpTool("mcp__github-pinpoint-mq__enqueue_pull_request")
     ).toEqual({
       decision: "allow",
     });

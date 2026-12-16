@@ -28,6 +28,7 @@ const REQUIRED_DENY = [
   "Bash(vercel env rm *production*)",
   "Bash(pnpm run migrate:production*)",
   "mcp__*__merge_pull_request",
+  "mcp__*__enable_pr_auto_merge",
   "mcp__*__deploy_to_vercel",
 ];
 
