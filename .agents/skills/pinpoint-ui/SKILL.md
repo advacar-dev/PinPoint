@@ -1,18 +1,10 @@
 ---
 name: pinpoint-ui
 description: >-
-  shadcn/ui patterns, Server Action forms, Server and Client Components,
-  Tailwind CSS v4, and accessibility. Covers semantic color tokens (dark-only,
-  no dark: variants), Radix Select form resets, native select stale-option
-  fallbacks, config-driven enums with rich metadata, discriminated-union props,
-  Server Actions built with createProtectedAction (validation, load,
-  permission, Result, Action suffix), colocated
-  data access via cache() and revalidatePath, transactional-service patterns,
-  and why console.* is expected in Client Components (logger imports fs and
-  cannot run on client; PII logging rules). Use when building UI, forms,
-  components, badges, server actions, data fetching, or logging, or when user
-  mentions UI/styling/components/forms/dropdowns/logging/console.
-  Design-system depth is owned by pinpoint-design-bible.
+  PinPoint UI and Server Action patterns: shadcn/ui, Tailwind v4 semantic
+  tokens, Radix/native selects, `createProtectedAction`,
+  `cache()`/`revalidatePath`, and client logging. Use when building UI, forms,
+  Server Actions, or logging.
 ---
 
 # PinPoint UI Guide

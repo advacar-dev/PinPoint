@@ -1,15 +1,9 @@
 ---
 name: pinpoint-e2e
 description: >-
-  E2E testing guide for PinPoint (Playwright, isolation, Mailpit, Supabase).
-  Covers local/preview dev autologin and opt-outs, global-setup reset chains,
-  the cleanupTestEntities direct-database helper, selector strategy (roles and labels
-  first, testids next, CSS never), auth roles and loginAs/STORAGE_STATE
-  scaffolding, the assertNoA11yViolations axe-core accessibility scan, and
-  session timeout debugging. Use when authoring, debugging, or fixing Playwright
-  E2E tests, choosing selectors or auth roles, adding an accessibility check,
-  diagnosing unexpected authentication or guest states, or investigating
-  seed/cleanup crosstalk.
+  Playwright E2E testing for PinPoint: autologin, test isolation, selectors,
+  auth roles, Mailpit, and axe-core a11y checks. Use when authoring or debugging
+  E2E specs, auth/guest states, or seed/cleanup crosstalk.
 ---
 
 # PinPoint E2E Testing Skill

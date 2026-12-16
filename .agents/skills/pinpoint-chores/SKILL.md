@@ -1,17 +1,9 @@
 ---
 name: pinpoint-chores
 description: >-
-  Runbook for the weekly PinPoint "chores" session — the human-in-the-loop
-  maintenance pass, ten checklist items: the Supabase CLI and pnpm version pins
-  (each with its own cooldown and its own set of sites to update), TS-7 rollout,
-  Dependabot PRs, changelog, Sentry and Supabase advisors, cloud-routine review
-  beads, PinballMap vendored-docs drift, GHA infra-flake triage, and prod backup
-  + read-only-role validation (`pnpm run chores:backups`, `pnpm run
-  chores:readonly-role`), and a monthly Vercel + Supabase cost review. Use when
-  Tim says "let's do chores", when the SessionStart chores-nag fires ("🧹 Weekly
-  chores are N days overdue"), or when you want the chores checklist. After
-  finishing, re-arm the nag with `bd defer`.
-  Session-start project health is `pinpoint-briefing`, not this.
+  Weekly PinPoint maintenance runbook (toolchain pins, Dependabot, changelog,
+  Sentry/Supabase advisors, backups, readonly-role, monthly cost review). Use
+  when Tim says "let's do chores" or when the SessionStart chores-nag fires.
 ---
 
 # pinpoint-chores
@@ -94,8 +86,8 @@ Then work the checklist. For each item, note findings as a comment on the bead (
    - The consolidated Weekly Review cloud routine opens a changelog PR (`docs/changelog-<date>`) when user-facing PRs merged that week. Review it (correct or supplement it first if needed) and report it ready via the normal PR workflow.
 
 5. **Sentry + Supabase advisor checks** (moved here from the session-start briefing)
-   - **Sentry — new production errors.** Requires the Sentry MCP OAuth handshake; if the query tools aren't registered, run `mcp__plugin_sentry_sentry__authenticate`, complete the browser login, then `/reload-plugins` (tool registration is a one-time handshake — completing OAuth alone won't expose the query tools). Then `mcp__plugin_sentry_sentry__find_organizations` → `mcp__plugin_sentry_sentry__search_issues` with `query: "is:unresolved firstSeen:>-7d"`. Flag high-event-count issues and new regressions; triage into beads.
-   - **Supabase advisors — prod** (`project_id` = `udhesuizjsgxfeotqybn`, PinPoint-Prod). Load the deferred tool first (`ToolSearch` query `select:mcp__plugin_supabase_supabase__get_advisors`), then call `mcp__plugin_supabase_supabase__get_advisors` twice: `type: "security"` (RLS gaps, exposed tables/functions, auth misconfig) and `type: "performance"` (unindexed FKs, RLS initplan re-evaluation, unused indexes). ERROR-level security lints are immediate-attention. **Known-intentional:** tables with RLS **enabled but zero policies** are the deliberate Drizzle-superuser-only pattern (migration 0034), not a regression — don't file them. If the MCP isn't connected, note the one-line skip and move on. File beads for genuine findings.
+   - **Sentry — new production errors.** Use the `sentry` CLI (`brew install getsentry/tools/sentry`; requires `sentry auth login` once): run `sentry issue list --query "is:unresolved age:-7d"` (and inspect promising hits with `sentry issue view <ID>` or `sentry issue events <ID>`). Flag high-event-count issues and new regressions; triage into beads.
+   - **Supabase advisors — prod** (`project_id` = `udhesuizjsgxfeotqybn`, PinPoint-Prod). Use the `supabase` CLI (requires `supabase login`): run `supabase db advisors --remote=udhesuizjsgxfeotqybn --type security` (RLS gaps, exposed tables/functions, auth misconfig) and `supabase db advisors --remote=udhesuizjsgxfeotqybn --type performance` (unindexed FKs, RLS initplan re-evaluation, unused indexes). ERROR-level security lints are immediate-attention. **Known-intentional:** tables with RLS **enabled but zero policies** are the deliberate Drizzle-superuser-only pattern (migration 0034), not a regression — don't file them. If the CLI isn't authenticated, note the one-line skip and move on. File beads for genuine findings.
 
 6. **Review beads filed by the Weekly Review routine**
    - The consolidated Weekly Review cloud routine files beads for its security findings (`security` label) and its flaky-test report (`flaky-test` label). Review everything filed since the last chores session and act on / prioritize / decline each.
@@ -124,7 +116,7 @@ Then work the checklist. For each item, note findings as a comment on the bead (
 10. **Monthly cost review** (Vercel + Supabase)
     - **Cadence.** Run this item in the first chores session of each calendar month; skip it when the chores bead already has a `Cost review YYYY-MM` comment for the current month (`bd comments <chores-bead>`).
     - **Baseline.** Compare against the previous month's `Cost review` comment on the chores bead. That comment is the only record of past spend; there is no other baseline.
-    - **Vercel** (team Advacar, `team_zzA06X2OovTRICJvumy6ECff`). The billing API answers through the CLI; the Vercel MCP `list_billing_charges` tool returns `Plan not found` for this team. Summarize the current and previous billing periods by service:
+    - **Vercel** (team Advacar, `team_zzA06X2OovTRICJvumy6ECff`). Query billing through the `vercel` CLI to summarize the current and previous billing periods by service:
 
       ```bash
       vercel api "/v1/billing/charges?teamId=team_zzA06X2OovTRICJvumy6ECff&from=<2 months ago>T00:00:00.000Z&to=<tomorrow>T00:00:00.000Z" \

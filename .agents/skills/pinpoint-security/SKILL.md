@@ -1,13 +1,9 @@
 ---
 name: pinpoint-security
 description: >-
-  Security architectural choices for PinPoint — Supabase SSR client allowlist,
-  CSP policy, permissions matrix vs resource predicates, SECURITY DEFINER RPC
-  guards, multi-provider OAuth unlink protections, sanitize-html allowlists, and
-  the ~/lib/url seam. Use when creating Supabase server clients, writing Server
-  Action auth checks, Postgres Vault functions, redirects, absolute URLs in
-  emails/webhooks, CSP updates, OAuth flows, sanitizers, or permission gates.
-  Rules are CORE-SEC-* and CORE-SSR-* in docs/NON_NEGOTIABLES.md.
+  PinPoint security architecture (`CORE-SEC-*`, `CORE-SSR-*`): Supabase SSR
+  allowlist, CSP, permissions, Vault RPCs, OAuth, sanitizers, and `~/lib/url`.
+  Use when touching auth, redirects, CSP, OAuth, sanitizers, or permission gates.
 ---
 
 # PinPoint Security

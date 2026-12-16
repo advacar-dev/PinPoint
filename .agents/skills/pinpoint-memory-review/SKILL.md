@@ -1,6 +1,9 @@
 ---
 name: pinpoint-memory-review
-description: Curated pass over everything recorded about how we work — beads memories, Claude auto-memories on both the Mac and Bazzite, and the canonical context files. Prunes stale facts, promotes and demotes between tiers, dedupes across tiers, hands Tim a short veto list, then applies the verdicts on both machines. Use when Tim says "memory review", "review memories", or asks what has been recorded. **Auditing the contents of skills is explicitly out of scope** — this pass covers recorded facts, not the skill corpus.
+description: >-
+  Curated audit of recorded agent memories across beads, Claude auto-memory
+  (Mac and Bazzite), and context files. Use when Tim asks for a "memory review"
+  or what has been recorded.
 ---
 
 # pinpoint-memory-review

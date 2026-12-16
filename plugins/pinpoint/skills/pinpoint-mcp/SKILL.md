@@ -1,6 +1,9 @@
 ---
 name: pinpoint-mcp
-description: Read and change PinPoint, the Austin Pinball Collective's pinball machine and issue tracker, through the PinPoint MCP tools. Use before calling any PinPoint tool, and whenever a request mentions a pinball machine, an APC game, a machine's owner or availability, a PinPoint issue or comment, a Pinball Map link, or an iScored id. Carries the confirmation rule and the list of changes that notify people or cannot be undone.
+description: >-
+  PinPoint MCP tool conduct and confirmation rules for Austin Pinball Collective
+  machines, issues, and settings. Use before calling any PinPoint MCP tool or
+  acting on APC machines, owners, issues, Pinball Map links, or iScored IDs.
 ---
 
 # PinPoint MCP

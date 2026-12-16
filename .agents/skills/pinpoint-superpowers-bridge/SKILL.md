@@ -1,6 +1,9 @@
 ---
 name: pinpoint-superpowers-bridge
-description: Use when running the superpowers plugin lifecycle inside PinPoint — brainstorming, writing-plans, subagent-driven-development, requesting/receiving-code-review, or finishing-a-development-branch — and when a superpowers step wants to merge a branch locally, remove a worktree by hand, run generic npm/pytest tests, dispatch subagents without a scale gate, or write a spec/plan from the read-only root. Also when deciding which bead field a spec, plan, acceptance criterion, or landing note belongs in.
+description: >-
+  PinPoint overrides for the superpowers plugin lifecycle (brainstorming,
+  planning, subagent development, code review, branch finish) and bead field
+  mapping. Use whenever running a superpowers workflow inside PinPoint.
 ---
 
 # PinPoint × Superpowers Bridge
