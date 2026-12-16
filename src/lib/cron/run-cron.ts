@@ -36,8 +36,9 @@ const CHECK_IN_FLUSH_TIMEOUT_MS = 2_000;
 /** Timeout for best-effort dead-man heartbeat pings to `pinpoint-ops`. */
 const HEARTBEAT_TIMEOUT_MS = 3_000;
 
-/** Matches `pinpoint-ops` cron-watchdog errorMessage length cap. */
-const MAX_HEARTBEAT_ERROR_MESSAGE_LENGTH = 500;
+/** Strict allowlist for safe error names / codes sent off-platform (CORE-SEC-007). */
+const SAFE_ERROR_NAME_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+const SAFE_ERROR_CODE_RE = /^[A-Za-z0-9_.-]{1,32}$/;
 
 interface CronHeartbeatPayload {
   cronName: string;
@@ -46,16 +47,44 @@ interface CronHeartbeatPayload {
   errorMessage?: string;
 }
 
-function formatHeartbeatErrorMessage(err: unknown): string {
-  const raw =
-    err instanceof Error
-      ? err.message
-      : typeof err === "string"
-        ? err
-        : "Unknown cron error";
-  const compact = raw.replace(/[\r\n\t]+/g, " ").trim();
-  if (!compact) return "Unknown cron error";
-  return compact.slice(0, MAX_HEARTBEAT_ERROR_MESSAGE_LENGTH);
+function readSafeCodeField(obj: object): string | null {
+  if ("code" in obj) {
+    const raw = obj.code;
+    if (typeof raw === "string" || typeof raw === "number") {
+      const code = String(raw).trim();
+      if (SAFE_ERROR_CODE_RE.test(code)) return code;
+    }
+  }
+  return null;
+}
+
+function extractSafeErrorCode(value: unknown): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  const direct = readSafeCodeField(value);
+  if (direct) return direct;
+  if (
+    "cause" in value &&
+    typeof value.cause === "object" &&
+    value.cause !== null
+  ) {
+    return readSafeCodeField(value.cause);
+  }
+  return null;
+}
+
+/**
+ * Formats a bounded, PII-free error class/code string for off-platform
+ * heartbeat telemetry (CORE-SEC-007). Never includes raw `err.message` or
+ * arbitrary thrown strings, which may contain member emails, query params, or
+ * database row fragments; full scrubbed details stay in Sentry.
+ */
+function formatSafeHeartbeatError(err: unknown): string {
+  const name =
+    err instanceof Error && SAFE_ERROR_NAME_RE.test(err.name.trim())
+      ? err.name.trim()
+      : "Error";
+  const code = extractSafeErrorCode(err);
+  return code ? `${name}:${code}` : name;
 }
 
 /**
@@ -93,7 +122,7 @@ async function sendCronHeartbeat(payload: CronHeartbeatPayload): Promise<void> {
     log.warn(
       {
         action: payload.cronName,
-        error: formatHeartbeatErrorMessage(err),
+        error: formatSafeHeartbeatError(err),
       },
       "Cron heartbeat failed"
     );
@@ -143,7 +172,7 @@ export async function runCron(
     heartbeatStatus = "ok";
     return NextResponse.json(body);
   } catch (err) {
-    heartbeatErrorMessage = formatHeartbeatErrorMessage(err);
+    heartbeatErrorMessage = formatSafeHeartbeatError(err);
     reportError(err, { action: actionName });
     return NextResponse.json(
       { error: "Cron job failed", action: actionName },

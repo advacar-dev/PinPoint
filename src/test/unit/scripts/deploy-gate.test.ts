@@ -106,11 +106,10 @@ describe("isDocsOnlyChangeSet", () => {
 describe("migration classification", () => {
   it("treats additive SQL as non-destructive and ignores comments or string literals", () => {
     const safeSql = `
-      -- DROP TABLE users; TRUNCATE machines;
-      /* ALTER TABLE machines DROP COLUMN name; */
-      ALTER TABLE "machines" ADD COLUMN "notes" text;
+      -- DROP TABLE users; TRUNCATE machines; DELETE FROM issues;
+      /* ALTER TABLE machines DROP COLUMN name; UPDATE machines SET name = 'x'; */
+      ALTER TABLE "machines" ADD COLUMN "notes" text DEFAULT 'DROP TABLE example';
       CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_machines_notes" ON "machines" ("notes");
-      UPDATE "machines" SET "notes" = 'DROP TABLE example' WHERE false;
     `;
     const result = classifySqlFallback(safeSql, "drizzle/0118_additive.sql");
     expect(result.destructive).toBe(false);
@@ -118,8 +117,18 @@ describe("migration classification", () => {
   });
 
   it.each([
-    ["drop-object", "ALTER TABLE machines DROP COLUMN legacy_id;"],
+    ["drop-object (column)", "ALTER TABLE machines DROP COLUMN legacy_id;"],
+    ["drop-object (index)", "DROP INDEX IF EXISTS idx_old;"],
+    [
+      "drop-object (constraint)",
+      "ALTER TABLE issues DROP CONSTRAINT fk_issues_machine;",
+    ],
+    ["drop-object (sequence)", "DROP SEQUENCE old_seq;"],
+    ["drop-object (extension)", "DROP EXTENSION pg_trgm;"],
+    ["drop-object (domain)", "DROP DOMAIN custom_email;"],
     ["truncate-table", "TRUNCATE TABLE audit_logs;"],
+    ["delete-from", "DELETE FROM issues WHERE status = 'archived';"],
+    ["update-data", 'UPDATE "machines" SET "notes" = NULL;'],
     ["alter-rename", "ALTER TABLE machines RENAME COLUMN a TO b;"],
     [
       "alter-column-type",
@@ -139,10 +148,24 @@ describe("migration classification", () => {
       "blocking-constraint",
       "ALTER TABLE issues ADD CONSTRAINT chk_status CHECK (status <> '');",
     ],
-  ])("flags destructive DDL rule %s", (_rule, sql) => {
+  ])("flags destructive DDL/DML rule %s", (_rule, sql) => {
     const result = classifySqlFallback(sql, "drizzle/0119_destructive.sql");
     expect(result.destructive).toBe(true);
     expect(result.reasons.length).toBeGreaterThan(0);
+  });
+
+  it("fails closed as destructive when canonical scripts/classify-migrations.mjs is absent", () => {
+    const result = classifyChangedMigrations(["drizzle/0118_additive.sql"], {
+      cwd: "/repo",
+      existsSyncImpl: (filePath: string) =>
+        !filePath.endsWith("classify-migrations.mjs"),
+      readFileSyncImpl: () => 'ALTER TABLE "machines" ADD COLUMN "notes" text;',
+    });
+
+    expect(result.hasMigrations).toBe(true);
+    expect(result.hasDestructiveMigrations).toBe(true);
+    expect(result.usedCanonicalClassifier).toBe(false);
+    expect(result.reasons[0]).toContain("failing closed");
   });
 
   it("delegates to scripts/classify-migrations.mjs when present", () => {
@@ -446,6 +469,54 @@ describe("evaluatePlan", () => {
     expect(approved.exitCode).toBe(0);
     expect(approved.hasMigrations).toBe(true);
     expect(approved.hasDestructiveMigrations).toBe(true);
+  });
+
+  it("fails closed as destructive when live commit cannot be diffed against HEAD", async () => {
+    const vercel = makeFakeVercel();
+    const sendAlert = vi.fn().mockResolvedValue({ sent: true, status: 200 });
+
+    const scheduled = await evaluatePlan(
+      {
+        eventName: "schedule",
+        headSha: SHA_HEAD,
+        deployFreeze: false,
+        force: false,
+        allowDestructive: false,
+        opsUrl: "https://ops.example.test",
+        oidcToken: "oidc-jwt",
+      },
+      {
+        vercel,
+        sendAlert,
+        isAncestor: () => false,
+      }
+    );
+    expect(scheduled.shouldDeploy).toBe(false);
+    expect(scheduled.exitCode).toBe(1);
+    expect(scheduled.status).toBe("blocked_destructive");
+    expect(scheduled.hasMigrations).toBe(true);
+    expect(scheduled.hasDestructiveMigrations).toBe(true);
+    expect(sendAlert).toHaveBeenCalledWith(
+      expect.objectContaining({ severity: "digest" })
+    );
+
+    const manualApproved = await evaluatePlan(
+      {
+        eventName: "workflow_dispatch",
+        headSha: SHA_HEAD,
+        deployFreeze: false,
+        force: false,
+        allowDestructive: true,
+      },
+      {
+        vercel,
+        sendAlert,
+        isAncestor: () => false,
+      }
+    );
+    expect(manualApproved.shouldDeploy).toBe(true);
+    expect(manualApproved.hasMigrations).toBe(true);
+    expect(manualApproved.hasDestructiveMigrations).toBe(true);
   });
 });
 
@@ -756,6 +827,68 @@ describe("executePromoteAndVerify", () => {
     expect(result.ok).toBe(true);
     expect(result.outcome).toBe("promoted_healthy");
     expect(vercel.promoteDeployment).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips no-op rollback and sends immediate alert when previousDeploymentId === stagedDeployment.id", async () => {
+    const vercel = makeFakeVercel({
+      listProductionDeployments: vi.fn().mockResolvedValue([
+        {
+          id: "dpl_live",
+          commitSha: SHA_LIVE,
+          state: "READY",
+          createdAt: 1_700_000_000_000,
+          aliasAssigned: true,
+          target: "production",
+        },
+      ]),
+      getProject: vi.fn().mockResolvedValue({
+        liveDeployment: {
+          id: "dpl_live",
+          commitSha: SHA_LIVE,
+          state: "READY",
+          createdAt: 1_700_000_000_000,
+          aliasAssigned: true,
+          target: "production",
+        },
+        lastAliasRequest: {
+          type: "promote",
+          toDeploymentId: "dpl_live",
+          jobStatus: "SUCCEEDED",
+        },
+      }),
+    });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation(() =>
+        Promise.resolve(makeJsonResponse(503, { status: "unavailable" }))
+      );
+    const sendAlert = vi.fn().mockResolvedValue({ sent: true, status: 200 });
+
+    const result = await executePromoteAndVerify(
+      {
+        headSha: SHA_LIVE,
+        previousDeploymentId: "dpl_live",
+        hasMigrations: false,
+        hasDestructiveMigrations: false,
+        opsUrl: "https://ops.example.test",
+        oidcToken: "oidc-jwt",
+        healthAttempts: 2,
+        healthIntervalMs: 1,
+      },
+      { vercel, fetchImpl: fetchMock, sleep: instantSleep, sendAlert }
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.outcome).toBe(
+      "health_failed_no_distinct_previous_deployment"
+    );
+    expect(vercel.rollbackDeployment).not.toHaveBeenCalled();
+    expect(sendAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: "immediate",
+        title: expect.stringContaining("no distinct previous deployment"),
+      })
+    );
   });
 });
 

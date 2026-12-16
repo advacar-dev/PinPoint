@@ -138,11 +138,19 @@ const CONSERVATIVE_DESTRUCTIVE_RULES = [
   {
     name: "drop-object",
     pattern:
-      /\bDROP\s+(?:TABLE|COLUMN|SCHEMA|VIEW|MATERIALIZED\s+VIEW|TYPE|TRIGGER|FUNCTION|POLICY)\b/i,
+      /\bDROP\s+(?:TABLE|COLUMN|SCHEMA|VIEW|MATERIALIZED\s+VIEW|TYPE|TRIGGER|FUNCTION|POLICY|INDEX|CONSTRAINT|SEQUENCE|EXTENSION|DOMAIN)\b/i,
   },
   {
     name: "truncate-table",
     pattern: /\bTRUNCATE\b/i,
+  },
+  {
+    name: "delete-from",
+    pattern: /\bDELETE\s+FROM\b/i,
+  },
+  {
+    name: "update-data",
+    pattern: /\bUPDATE\s+(?:ONLY\s+)?(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$.]*)/i,
   },
   {
     name: "alter-rename",
@@ -258,7 +266,12 @@ export function classifyChangedMigrations(migrationFiles, deps = {}) {
     };
   }
 
-  const reasons = [];
+  // Fail closed when the canonical classifier (`scripts/classify-migrations.mjs`)
+  // is absent: run the conservative fallback for diagnostic reasons AND treat
+  // pending migrations as destructive so scheduled runs never blindly apply them.
+  const reasons = [
+    "Canonical classifier scripts/classify-migrations.mjs is absent; failing closed and treating pending migration(s) as destructive",
+  ];
   for (const file of existingFiles) {
     const sqlText = String(readFile(path.resolve(cwd, file), "utf8"));
     const result = classifySqlFallback(sqlText, file);
@@ -266,7 +279,7 @@ export function classifyChangedMigrations(migrationFiles, deps = {}) {
   }
   return {
     hasMigrations: true,
-    hasDestructiveMigrations: reasons.length > 0,
+    hasDestructiveMigrations: true,
     reasons,
     usedCanonicalClassifier: false,
   };
@@ -794,9 +807,9 @@ export async function evaluatePlan(input, deps) {
     ? classifyFn(changedMigrations)
     : {
         hasMigrations: true,
-        hasDestructiveMigrations: false,
+        hasDestructiveMigrations: true,
         reasons: [
-          "Live commit could not be diffed against HEAD; running pre-migration backup and idempotent migrate:production as a safety fallback.",
+          "Live commit could not be diffed against HEAD (missing live SHA or non-ancestor history); failing closed as destructive — requires manual workflow_dispatch with allow_destructive=true.",
         ],
         usedCanonicalClassifier: false,
       };
@@ -1190,27 +1203,39 @@ export async function executePromoteAndVerify(input, deps) {
   }
 
   const previousId = input.previousDeploymentId?.trim();
-  if (!previousId) {
+  if (!previousId || previousId === stagedDeployment.id) {
+    const sameDeployment = Boolean(
+      previousId && previousId === stagedDeployment.id
+    );
     await alertFn({
       opsUrl: input.opsUrl,
       oidcToken: input.oidcToken,
       severity: "immediate",
       fingerprint: `deploy-gate:health-failed-no-prev:${shortHead}`,
-      title: `CRITICAL: Deploy ${shortHead} failed /api/health/db (no previous deployment to roll back to)`,
-      message: `Post-promotion health check failed (${health.reason}) for ${stagedDeployment.id}, and no previous production deployment ID was available for automatic rollback.`,
+      title: sameDeployment
+        ? `CRITICAL: Re-promoted deploy ${shortHead} failed /api/health/db (no distinct previous deployment to roll back to)`
+        : `CRITICAL: Deploy ${shortHead} failed /api/health/db (no previous deployment to roll back to)`,
+      message: sameDeployment
+        ? `Post-promotion health check failed (${health.reason}) for ${stagedDeployment.id}, which was already the live production deployment (previousDeploymentId === deploymentId). Skipping no-op rollback — immediate manual intervention required.`
+        : `Post-promotion health check failed (${health.reason}) for ${stagedDeployment.id}, and no previous production deployment ID was available for automatic rollback.`,
       url: input.runUrl,
       metadata: {
         headSha: input.headSha,
         deploymentId: stagedDeployment.id,
+        previousDeploymentId: previousId || null,
         healthReason: health.reason,
       },
     });
     return {
       ok: false,
-      outcome: "health_failed_no_previous_deployment",
+      outcome: sameDeployment
+        ? "health_failed_no_distinct_previous_deployment"
+        : "health_failed_no_previous_deployment",
       deploymentId: stagedDeployment.id,
       health,
-      summary: `Health check failed (${health.reason}) for \`${stagedDeployment.id}\`, and no previous deployment ID is known for rollback.`,
+      summary: sameDeployment
+        ? `CRITICAL: Health check failed (${health.reason}) for \`${stagedDeployment.id}\`, which matches the previous live deployment ID — no distinct deployment to roll back to. Manual intervention required.`
+        : `Health check failed (${health.reason}) for \`${stagedDeployment.id}\`, and no previous deployment ID is known for rollback.`,
     };
   }
 

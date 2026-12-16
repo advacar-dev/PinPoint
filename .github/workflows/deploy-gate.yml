@@ -83,6 +83,13 @@ jobs:
         with:
           egress-policy: audit
 
+      - name: Enforce main branch ref
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Deploy Gate may only run on refs/heads/main (got $GITHUB_REF)"
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
         with:
@@ -127,7 +134,7 @@ jobs:
   pooler-gate:
     name: Isolated Supavisor Pooler Gate
     needs: plan
-    if: needs.plan.outputs.should_deploy == 'true'
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -194,12 +201,17 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-  # Red pre-promotion gate while live production stays healthy -> morning digest
-  # summary via pinpoint-ops (release-pipeline.md §4.6).
+  # Red pre-promotion gate (plan failure or pooler-gate failure) while live
+  # production stays healthy -> morning digest summary via pinpoint-ops
+  # (release-pipeline.md §4.6). Skips `blocked_destructive` because `plan`
+  # already emits a dedicated destructive-migration digest alert.
   notify-gate-failure:
-    name: Notify Pooler Gate Failure
+    name: Notify Pre-Promotion Gate Failure
     needs: [plan, pooler-gate]
-    if: always() && needs.plan.outputs.should_deploy == 'true' && needs.pooler-gate.result == 'failure'
+    if: >-
+      always() && github.ref == 'refs/heads/main' &&
+      ((needs.plan.result == 'failure' && needs.plan.outputs.status != 'blocked_destructive') ||
+      (needs.plan.outputs.should_deploy == 'true' && needs.pooler-gate.result == 'failure'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: production
@@ -242,16 +254,24 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
           PINPOINT_OPS_URL: ${{ vars.PINPOINT_OPS_URL }}
           PINPOINT_OPS_OIDC_TOKEN: ${{ steps.gcp-ops-auth.outputs.id_token }}
+          PLAN_RESULT: ${{ needs.plan.result }}
           ALERT_SEVERITY: digest
-          ALERT_FINGERPRINT: deploy-gate:pooler-gate-failed:${{ github.sha }}
-          ALERT_TITLE: "Deploy gate Supavisor pooler checks failed"
-          ALERT_MESSAGE: "Pre-promotion pooler integration or Chromium smoke tests failed; production was not touched."
-        run: node scripts/workflow/deploy-gate.mjs alert
+        run: |
+          if [ "$PLAN_RESULT" = "failure" ]; then
+            export ALERT_FINGERPRINT="deploy-gate:plan-failed:${HEAD_SHA}"
+            export ALERT_TITLE="Deploy gate plan job failed"
+            export ALERT_MESSAGE="Deploy gate plan job failed (e.g. Vercel API error or token issue); production was not touched."
+          else
+            export ALERT_FINGERPRINT="deploy-gate:pooler-gate-failed:${HEAD_SHA}"
+            export ALERT_TITLE="Deploy gate Supavisor pooler checks failed"
+            export ALERT_MESSAGE="Pre-promotion pooler integration or Chromium smoke tests failed; production was not touched."
+          fi
+          node scripts/workflow/deploy-gate.mjs alert
 
   promote:
     name: Backup, Migrate & Promote
     needs: [plan, pooler-gate]
-    if: needs.plan.outputs.should_deploy == 'true'
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: production

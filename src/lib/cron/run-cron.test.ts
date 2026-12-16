@@ -214,20 +214,25 @@ describe("runCron", () => {
       expect(parsedBody).not.toHaveProperty("errorMessage");
     });
 
-    it("posts an error heartbeat with a truncated safe errorMessage when the job throws", async () => {
+    it("posts an error heartbeat with only a safe error class/code (never raw err.message) when the job throws", async () => {
       vi.stubEnv("VERCEL_ENV", "production");
       vi.stubEnv("PINPOINT_OPS_URL", OPS_URL);
       vi.stubEnv("PINPOINT_OPS_HEARTBEAT_SECRET", OPS_SECRET);
       const fetchMock = vi
         .fn<typeof fetch>()
-        .mockResolvedValue(
-          new Response(JSON.stringify({ ok: true }), { status: 200 })
+        .mockImplementation(() =>
+          Promise.resolve(
+            new Response(JSON.stringify({ ok: true }), { status: 200 })
+          )
         );
       vi.stubGlobal("fetch", fetchMock);
 
-      const longFailure = new Error(`boom\n${"x".repeat(700)}`);
+      const pgFailure = Object.assign(
+        new Error("duplicate key for member@example.com?token=secret"),
+        { name: "PostgresError", code: "23505" }
+      );
       const response = await runCron(cronRequest(), "blob.cleanup", () =>
-        Promise.reject(longFailure)
+        Promise.reject(pgFailure)
       );
 
       expect(response.status).toBe(CRON_FAILURE_STATUS);
@@ -245,9 +250,41 @@ describe("runCron", () => {
       expect(parsedBody.cronName).toBe("blob.cleanup");
       expect(parsedBody.status).toBe("error");
       expect(typeof parsedBody.durationMs).toBe("number");
-      expect(parsedBody.errorMessage).toBeDefined();
-      expect(parsedBody.errorMessage?.length).toBeLessThanOrEqual(500);
-      expect(parsedBody.errorMessage).not.toContain("\n");
+      expect(parsedBody.errorMessage).toBe("PostgresError:23505");
+      expect(rawBody).not.toContain("member@example.com");
+      expect(rawBody).not.toContain("token=secret");
+
+      // Plain Error and raw thrown string also never leak message text
+      await runCron(cronRequest(), "blob.cleanup", () =>
+        Promise.reject(
+          new Error("sensitive@example.com", {
+            cause: { code: "ETIMEDOUT" },
+          })
+        )
+      );
+      const [, secondInit] = fetchMock.mock.calls[1] ?? [];
+      const secondRaw =
+        typeof secondInit?.body === "string" ? secondInit.body : "";
+      expect(JSON.parse(secondRaw)).toMatchObject({
+        errorMessage: "Error:ETIMEDOUT",
+      });
+      expect(secondRaw).not.toContain("sensitive@example.com");
+
+      await runCron(cronRequest(), "blob.cleanup", () =>
+        Promise.reject(
+          Object.assign(new Error("raw leaked@example.com string"), {
+            name: "invalid name with spaces",
+            code: "invalid code with spaces",
+          })
+        )
+      );
+      const [, thirdInit] = fetchMock.mock.calls[2] ?? [];
+      const thirdRaw =
+        typeof thirdInit?.body === "string" ? thirdInit.body : "";
+      expect(JSON.parse(thirdRaw)).toMatchObject({
+        errorMessage: "Error",
+      });
+      expect(thirdRaw).not.toContain("leaked@example.com");
     });
 
     it("swallows network timeouts and non-2xx responses without altering the cron HTTP response", async () => {
