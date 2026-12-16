@@ -15,13 +15,20 @@ const hookPath = path.resolve(
   ".claude/hooks/verify-guard-stack.cjs"
 );
 
-const MERGE_DENY = [
+const REQUIRED_DENY = [
   "Bash(gh pr merge *--admin*)",
   "Bash(gh api *pulls/*/merge*)",
   "Bash(gh api *mergePullRequest*)",
   "Bash(gh api *enablePullRequestAutoMerge*)",
+  "Bash(vercel --prod*)",
+  "Bash(vercel deploy *--prod*)",
+  "Bash(vercel promote*)",
+  "Bash(vercel rollback*)",
+  "Bash(vercel env add *production*)",
+  "Bash(vercel env rm *production*)",
+  "Bash(pnpm run migrate:production*)",
   "mcp__*__merge_pull_request",
-  "mcp__*__enable_pr_auto_merge",
+  "mcp__*__deploy_to_vercel",
 ];
 
 const SUPABASE_ASK = [
@@ -39,7 +46,7 @@ const SUPABASE_ASK = [
   "mcp__*-*-*-*-*__create_branch",
 ];
 
-const HEALTHY = { deny: MERGE_DENY, ask: SUPABASE_ASK };
+const HEALTHY = { deny: REQUIRED_DENY, ask: SUPABASE_ASK };
 
 const WIRED = {
   SessionStart: [
@@ -164,9 +171,11 @@ describe("verify-guard-stack.cjs", () => {
     );
   });
 
-  it("reports a missing Claude merge deny rule", () => {
-    const deny = MERGE_DENY.filter(
-      (rule) => rule !== "Bash(gh pr merge *--admin*)"
+  it("reports a missing Claude required deny rule (merge or Vercel prod)", () => {
+    const deny = REQUIRED_DENY.filter(
+      (rule) =>
+        rule !== "Bash(gh pr merge *--admin*)" &&
+        rule !== "Bash(vercel promote*)"
     );
     const result = runWith({
       claudeSettings: JSON.stringify({
@@ -176,7 +185,7 @@ describe("verify-guard-stack.cjs", () => {
     });
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(
-      "merge deny rules missing from permissions.deny: Bash(gh pr merge *--admin*)"
+      "required deny rules missing from permissions.deny: Bash(gh pr merge *--admin*), Bash(vercel promote*)"
     );
   });
 
