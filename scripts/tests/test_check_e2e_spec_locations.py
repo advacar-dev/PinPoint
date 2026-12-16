@@ -32,62 +32,41 @@ def test_empty_or_missing_e2e_dir(tmp_path: Path):
     assert find_misplaced_specs(tmp_path) == []
 
 
-def test_allowed_suite_directories(tmp_path: Path):
-    """Valid *.spec.ts files placed under e2e/full/ or e2e/smoke/ are allowed."""
-    full_spec = tmp_path / "e2e" / "full" / "dashboard.spec.ts"
-    full_nested_spec = tmp_path / "e2e" / "full" / "sub" / "admin.spec.ts"
-    smoke_spec = tmp_path / "e2e" / "smoke" / "auth.spec.ts"
-    smoke_nested_spec = tmp_path / "e2e" / "smoke" / "nested" / "nav.spec.ts"
-
-    full_spec.parent.mkdir(parents=True)
-    full_nested_spec.parent.mkdir(parents=True)
-    smoke_spec.parent.mkdir(parents=True)
-    smoke_nested_spec.parent.mkdir(parents=True)
-
-    for p in (full_spec, full_nested_spec, smoke_spec, smoke_nested_spec):
+def test_allowed_spec_locations(tmp_path: Path):
+    """Valid *.spec.ts files under e2e/ outside support/fixtures are allowed."""
+    specs = [
+        tmp_path / "e2e" / "full" / "dashboard.spec.ts",
+        tmp_path / "e2e" / "smoke" / "auth.spec.ts",
+        tmp_path / "e2e" / "profiles" / "profile-edit.spec.ts",
+        tmp_path / "e2e" / "top-level.spec.ts",
+    ]
+    for p in specs:
+        p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("// test", encoding="utf-8")
 
     assert find_misplaced_specs(tmp_path) == []
     assert find_spec_violations(tmp_path) == []
 
 
-def test_misplaced_specs_flagged(tmp_path: Path):
-    """Test files placed directly in e2e/ or in other subdirectories are flagged."""
-    root_spec = tmp_path / "e2e" / "orphaned.spec.ts"
-    root_test = tmp_path / "e2e" / "orphaned.test.ts"
-    profiles_spec = tmp_path / "e2e" / "profiles" / "profile-edit.spec.ts"
-    profiles_test = tmp_path / "e2e" / "profiles" / "profile-edit.test.ts"
+def test_specs_in_disallowed_helper_dirs_flagged(tmp_path: Path):
+    """Test files inside e2e/support/ or e2e/fixtures/ are flagged."""
     fixtures_spec = tmp_path / "e2e" / "fixtures" / "leak.spec.ts"
     support_spec = tmp_path / "e2e" / "support" / "helper.spec.ts"
 
-    for p in (
-        root_spec,
-        root_test,
-        profiles_spec,
-        profiles_test,
-        fixtures_spec,
-        support_spec,
-    ):
+    for p in (fixtures_spec, support_spec):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("// test", encoding="utf-8")
 
     misplaced = find_misplaced_specs(tmp_path)
-    assert set(misplaced) == {
-        root_spec,
-        root_test,
-        profiles_spec,
-        profiles_test,
-        fixtures_spec,
-        support_spec,
-    }
+    assert set(misplaced) == {fixtures_spec, support_spec}
 
-    violations = find_spec_violations(tmp_path)
-    for _, reason in violations:
-        assert "outside allowed suite directories" in reason
+    violations = dict(find_spec_violations(tmp_path))
+    assert "disallowed directory e2e/fixtures/" in violations[fixtures_spec]
+    assert "disallowed directory e2e/support/" in violations[support_spec]
 
 
-def test_invalid_extension_under_allowed_suite_flagged(tmp_path: Path):
-    """Playwright test files under full/ or smoke/ that are not *.spec.ts are flagged."""
+def test_invalid_extension_flagged(tmp_path: Path):
+    """Playwright test files under e2e/ that are not *.spec.ts are flagged."""
     full_test_ts = tmp_path / "e2e" / "full" / "foo.test.ts"
     full_spec_tsx = tmp_path / "e2e" / "full" / "foo.spec.tsx"
     smoke_test_ts = tmp_path / "e2e" / "smoke" / "bar.test.ts"
@@ -98,18 +77,10 @@ def test_invalid_extension_under_allowed_suite_flagged(tmp_path: Path):
         p.write_text("// test", encoding="utf-8")
 
     violations = dict(find_spec_violations(tmp_path))
-    assert violations[full_test_ts] == (
-        "must end with .spec.ts to be collected by playwright.config.full.ts"
-    )
-    assert violations[full_spec_tsx] == (
-        "must end with .spec.ts to be collected by playwright.config.full.ts"
-    )
-    assert violations[smoke_test_ts] == (
-        "must end with .spec.ts to follow PinPoint E2E naming conventions"
-    )
-    assert violations[smoke_spec_js] == (
-        "must end with .spec.ts to follow PinPoint E2E naming conventions"
-    )
+    for path in (full_test_ts, full_spec_tsx, smoke_test_ts, smoke_spec_js):
+        assert violations[path] == (
+            "must end with .spec.ts to be collected by playwright.config.ts"
+        )
 
 
 def test_non_spec_files_ignored(tmp_path: Path):
@@ -141,9 +112,9 @@ def test_main_clean_exit(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
 
 
 def test_main_failure_exit(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
-    """main() returns 1 and prints details when misplaced specs exist."""
-    (tmp_path / "e2e" / "profiles").mkdir(parents=True)
-    bad_spec = tmp_path / "e2e" / "profiles" / "profile-edit.spec.ts"
+    """main() returns 1 and prints details when invalid or misplaced specs exist."""
+    (tmp_path / "e2e" / "support").mkdir(parents=True)
+    bad_spec = tmp_path / "e2e" / "support" / "leak.spec.ts"
     bad_spec.write_text("// test")
 
     (tmp_path / "e2e" / "full").mkdir(parents=True)
@@ -156,17 +127,14 @@ def test_main_failure_exit(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "ERROR: Found 2 invalid or misplaced E2E spec file(s)" in captured.err
-    assert (
-        "e2e/profiles/profile-edit.spec.ts: outside allowed suite directories"
-        in captured.err
-    )
+    assert "e2e/support/leak.spec.ts: inside disallowed directory" in captured.err
     assert "e2e/full/bad-ext.test.ts: must end with .spec.ts" in captured.err
-    assert "playwright.config.full.ts" in captured.err
+    assert "playwright.config.ts" in captured.err
 
 
 def test_directory_named_like_spec_is_ignored(tmp_path: Path):
     """A directory ending in .spec.ts is not treated as a spec file."""
-    spec_dir = tmp_path / "e2e" / "profiles" / "fake.spec.ts"
+    spec_dir = tmp_path / "e2e" / "support" / "fake.spec.ts"
     spec_dir.mkdir(parents=True)
     assert find_misplaced_specs(tmp_path) == []
 
@@ -181,23 +149,7 @@ def test_find_repo_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     assert find_repo_root(nested) == repo
 
-    # Isolated path where no package.json is found falls back to start path hermetically
     isolated = tmp_path / "isolated"
     isolated.mkdir()
     monkeypatch.setattr(Path, "is_file", lambda self: False)
     assert find_repo_root(isolated) == isolated
-
-
-def test_nested_full_under_smoke_flagged(tmp_path: Path):
-    """A spec under e2e/smoke/ with a nested 'full' directory is flagged to avoid double collection."""
-    smoke_full_spec = tmp_path / "e2e" / "smoke" / "full" / "foo.spec.ts"
-    smoke_full_spec.parent.mkdir(parents=True)
-    smoke_full_spec.write_text("// test", encoding="utf-8")
-
-    violations = dict(find_spec_violations(tmp_path))
-    assert smoke_full_spec in violations
-    assert (
-        "nested 'full' directory under e2e/smoke/ causes duplicate collection"
-        in violations[smoke_full_spec]
-    )
-    assert smoke_full_spec in find_misplaced_specs(tmp_path)

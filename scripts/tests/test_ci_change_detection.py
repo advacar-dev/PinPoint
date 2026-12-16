@@ -371,47 +371,254 @@ def test_integration_job_gates_on_code_or_deps(ci_workflow: dict) -> None:
     assert "event_name" not in integration_if
 
 
-def test_push_change_detection_reaches_back_to_the_last_passing_main_run(
-    ci_workflow: dict,
-) -> None:
-    """A push to main diffs against the last main commit a CI run passed on.
+def test_docs_only_fast_path_skips_heavy_jobs(ci_workflow: dict) -> None:
+    """Docs-only PRs skip static, integration, and E2E while keeping linters + CI Gate."""
+    for job_name in ("static", "test-integration", "test-e2e"):
+        cond = str(ci_workflow["jobs"][job_name].get("if", ""))
+        assert "needs.changes.outputs.code == 'true'" in cond, job_name
+        assert "needs.changes.outputs.deps == 'true'" in cond, job_name
+    assert "if" not in ci_workflow["jobs"]["linters"], "linters always runs"
 
-    Main runs one at a time and a newer merge cancels the waiting run, so a
-    push's own `before` can skip a merge whose run never started. Diffing from
-    `before` would let a docs-only merge's run skip E2E for the code merge it
-    superseded. The code filter takes the reached-back base; the deps filter
-    and push audit stay per push, because every lockfile change was already
-    audited on its PR.
-    (PP-yva7.7.)
-    """
-    changes = ci_workflow["jobs"]["changes"]
-    steps = {step.get("id"): step for step in changes["steps"]}
 
-    checkout = next(
-        s for s in changes["steps"] if "actions/checkout@" in s.get("uses", "")
-    )
-    assert checkout["with"]["fetch-depth"] == (
-        "${{ github.event_name != 'pull_request' && '0' || '1' }}"
-    ), "push and merge-queue runs diff with git and need full history"
+def test_ci_retires_redundant_push_main_trigger(ci_workflow: dict) -> None:
+    """Merge queue verifies the commit before landing; deploy-gate and nightly test main."""
+    triggers = _triggers(ci_workflow)
+    assert "push" not in triggers
+    assert "pull_request" in triggers
+    assert triggers["merge_group"] == {"types": ["checks_requested"]}
 
-    base = steps["base"]
-    assert base["if"] == "github.event_name == 'push'"
-    assert "status=success" in base["run"], (
-        "only a passing run covered its commits; a failure may have skipped E2E"
+
+def test_pnpm_audit_fails_closed(ci_workflow: dict) -> None:
+    """pnpm audit must fail closed on high/critical advisories or registry errors."""
+    steps = ci_workflow["jobs"]["test-integration"]["steps"]
+    audit_step = next(s for s in steps if "pnpm audit" in s.get("name", ""))
+    script = audit_step["run"]
+    assert "--audit-level=high" in script
+    assert "registry error" not in script
+    assert "exit 1" in script
+
+
+def test_every_e2e_spec_covered_by_coarse_buckets(ci_workflow: dict) -> None:
+    """Every *.spec.ts file under e2e/ maps to at least one coarse E2E bucket."""
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT / "scripts" / "workflow"))
+    import importlib
+
+    selector = importlib.import_module("e2e-select-specs")
+    e2e_root = REPO_ROOT / "e2e"
+
+    # Every bucket in e2e-select-specs.py must have a matching dorny filter in ci.yml.
+    buckets_step = next(
+        s for s in ci_workflow["jobs"]["changes"]["steps"] if s.get("id") == "buckets"
     )
-    assert "git merge-base --is-ancestor" in base["run"]
-    assert 'select(.head_sha != \\"$GITHUB_SHA\\")' in base["run"], (
-        "a re-run of a green run must not diff against itself"
+    filters_obj = yaml.safe_load(buckets_step["with"]["filters"])
+    for bucket_name in selector.BUCKET_SPECS:
+        assert f"bucket_{bucket_name}" in filters_obj, (
+            f"Missing dorny filter bucket_{bucket_name} in ci.yml"
+        )
+
+    # Every spec file on disk must appear in at least one bucket, and every
+    # bucket entry must point to a real file on disk.
+    disk_specs = {
+        p.relative_to(e2e_root).as_posix() for p in sorted(e2e_root.rglob("*.spec.ts"))
+    }
+    mapped_specs: set[str] = set()
+    for bucket, specs in selector.BUCKET_SPECS.items():
+        for spec in specs:
+            assert (e2e_root / spec).is_file(), (
+                f"Bucket {bucket!r} references missing spec {spec!r}"
+            )
+            mapped_specs.add(spec)
+
+    uncovered = sorted(disk_specs - mapped_specs)
+    assert not uncovered, f"E2E specs missing from coarse buckets: {uncovered}"
+
+
+def test_db_bucket_enables_premerge_supavisor_pooler(ci_workflow: dict) -> None:
+    """Changes to src/server/db/**, drizzle/**, supabase/**, or lockfile trigger db=true."""
+    buckets_step = next(
+        s for s in ci_workflow["jobs"]["changes"]["steps"] if s.get("id") == "buckets"
     )
-    assert "force=true" in base["run"], "an unknown base must run every job"
-    assert "github.event.before" not in base["run"], (
-        "falling back to `before` can skip a superseded merge"
+    db_patterns = yaml.safe_load(buckets_step["with"]["filters"])["db"]
+    for path in (
+        "src/server/db/index.ts",
+        "drizzle/0080_test.sql",
+        "supabase/config.toml.template",
+        "pnpm-lock.yaml",
+    ):
+        assert any(_glob_to_regex(pat).match(path) for pat in db_patterns), (
+            f"{path} did not match db pooler filter"
+        )
+
+
+def test_front_door_pr_author_and_fork_guard(ci_workflow: dict) -> None:
+    """changes gates pull_request on same-repo + trusted author before checkout."""
+    steps = ci_workflow["jobs"]["changes"]["steps"]
+    guard_idx = next(
+        i for i, s in enumerate(steps) if s.get("name") == "Guard PR author and fork"
+    )
+    checkout_idx = next(
+        i for i, s in enumerate(steps) if "actions/checkout@" in s.get("uses", "")
+    )
+    assert guard_idx < checkout_idx, "guard must run BEFORE actions/checkout"
+
+    guard = steps[guard_idx]
+    assert guard["if"] == "github.event_name == 'pull_request'"
+    env = guard["env"]
+    assert env["HEAD_REPO"] == "${{ github.event.pull_request.head.repo.full_name }}"
+    assert env["BASE_REPO"] == "${{ github.repository }}"
+    assert env["PR_AUTHOR"] == "${{ github.event.pull_request.user.login }}"
+    # Never interpolate untrusted PR metadata directly into `run:`.
+    assert "${{" not in guard["run"]
+    for trusted in (
+        "timothyfroehlich",
+        "pinpoint-agent[bot]",
+        "dependabot[bot]",
+        "renovate[bot]",
+        "claude[bot]",
+        "github-actions[bot]",
+    ):
+        assert trusted in guard["run"]
+
+    # Every downstream job that checks out PR code must wait for `changes`.
+    for job_name in ("linters", "static", "test-integration", "test-e2e"):
+        needs = ci_workflow["jobs"][job_name].get("needs")
+        needs_list = [needs] if isinstance(needs, str) else list(needs or [])
+        assert "changes" in needs_list, f"{job_name} must depend on changes guard"
+
+
+def test_mixed_bucketed_and_unbucketed_code_forces_all_e2e(ci_workflow: dict) -> None:
+    """A PR mixing a bucketed file with an unbucketed code file must run mode=all."""
+    import importlib
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT / "scripts" / "workflow"))
+    selector = importlib.import_module("e2e-select-specs")
+
+    # Simulate dorny/paths-filter outputs from ci.yml directly.
+    filter_step = next(
+        s for s in ci_workflow["jobs"]["changes"]["steps"] if s.get("id") == "filter"
+    )
+    assert filter_step["with"].get("list-files") == "json"
+    buckets_step = next(
+        s for s in ci_workflow["jobs"]["changes"]["steps"] if s.get("id") == "buckets"
+    )
+    has_code_patterns = yaml.safe_load(filter_step["with"]["filters"])["has_code"]
+    bucket_filters = yaml.safe_load(buckets_step["with"]["filters"])
+
+    def simulate_plan(files: list[str]) -> tuple[str, list[str]]:
+        changed_code: list[str] = []
+        for f in files:
+            matches = True
+            for pat in has_code_patterns:
+                if pat.startswith("!"):
+                    if _glob_to_regex(pat[1:]).match(f):
+                        matches = False
+                        break
+                elif not _glob_to_regex(pat).match(f):
+                    matches = False
+                    break
+            if matches:
+                changed_code.append(f)
+
+        def matched_for(name: str) -> list[str]:
+            pats = bucket_filters[name]
+            return [f for f in files if any(_glob_to_regex(p).match(f) for p in pats)]
+
+        bucket_files = {
+            name: matched_for(f"bucket_{name}") for name in selector.BUCKET_SPECS
+        }
+        return selector.plan_e2e_mode(
+            changed_code_files=changed_code,
+            bucket_files=bucket_files,
+            changed_specs=matched_for("e2e_specs"),
+            sensitive=bool(matched_for("sensitive")),
+            deps=bool(matched_for("deps")),
+            db=bool(matched_for("db")),
+        )
+
+    # Pure single-bucket PR -> subset
+    assert simulate_plan(["src/components/issues/Foo.tsx"]) == ("subset", ["issues"])
+    # Bucketed code + docs -> subset (docs excluded from has_code_files)
+    assert simulate_plan(["src/components/issues/Foo.tsx", "docs/README.md"]) == (
+        "subset",
+        ["issues"],
+    )
+    # Mixed bucketed + unbucketed code file -> MUST force all
+    assert simulate_plan(["src/components/issues/Foo.tsx", "src/lib/utils.ts"]) == (
+        "all",
+        [],
+    )
+    # Pure E2E spec edit -> subset
+    assert simulate_plan(["e2e/full/rich-text.spec.ts"]) == ("subset", [])
+    # Sensitive file + bucketed file -> all
+    assert simulate_plan(["src/components/issues/Foo.tsx", "src/proxy.ts"]) == (
+        "all",
+        [],
     )
 
-    assert steps["filter"]["with"]["base"] == "${{ steps.base.outputs.sha }}"
-    assert "base" not in steps["deps-filter"]["with"], "deps stays per push"
-    assert "steps.base.outputs.force == 'true'" in changes["outputs"]["deps"]
-    assert steps["set-code"]["env"]["FORCE"] == "${{ steps.base.outputs.force }}"
+    # Excluding query-budgets keeps smoke/query-budgets.spec.ts out of browser list
+    e2e_root = REPO_ROOT / "e2e"
+    with_qb = selector.select_specs(["dashboard_site"], [], e2e_root)
+    without_qb = selector.select_specs(
+        ["dashboard_site"], [], e2e_root, exclude_query_budgets=True
+    )
+    assert selector.QUERY_BUDGETS_SPEC in with_qb
+    assert selector.QUERY_BUDGETS_SPEC not in without_qb
+
+
+def test_shared_next_artifact_survives_rerun_failed_jobs(ci_workflow: dict) -> None:
+    """Shared .next artifact names omit run_attempt and set overwrite: true."""
+    nightly = yaml.safe_load((WORKFLOWS_DIR / "nightly.yml").read_text("utf-8"))
+
+    ci_upload = next(
+        s
+        for s in ci_workflow["jobs"]["static"]["steps"]
+        if "actions/upload-artifact@" in s.get("uses", "")
+    )
+    ci_download = next(
+        s
+        for s in ci_workflow["jobs"]["test-e2e"]["steps"]
+        if "actions/download-artifact@" in s.get("uses", "")
+    )
+    assert ci_upload["with"]["name"] == "next-build-${{ github.run_id }}"
+    assert ci_upload["with"].get("overwrite") is True
+    assert ci_download["with"]["name"] == "next-build-${{ github.run_id }}"
+
+    n_upload = next(
+        s
+        for s in nightly["jobs"]["build"]["steps"]
+        if "actions/upload-artifact@" in s.get("uses", "")
+    )
+    n_download = next(
+        s
+        for s in nightly["jobs"]["e2e"]["steps"]
+        if "actions/download-artifact@" in s.get("uses", "")
+    )
+    assert n_upload["with"]["name"] == "next-build-nightly-${{ github.run_id }}"
+    assert n_upload["with"].get("overwrite") is True
+    assert n_download["with"]["name"] == "next-build-nightly-${{ github.run_id }}"
+
+
+def test_nightly_wires_mobile_safari_digest_summary() -> None:
+    """Nightly uploads non-gating Safari failures and queues a digest alert."""
+    nightly = yaml.safe_load((WORKFLOWS_DIR / "nightly.yml").read_text("utf-8"))
+    e2e_steps = nightly["jobs"]["e2e"]["steps"]
+    assert any(
+        "mobile-safari-failures-shard-" in str(s.get("with", {}).get("name", ""))
+        for s in e2e_steps
+    )
+    notify = nightly["jobs"]["notify-summary"]
+    download = next(
+        s for s in notify["steps"] if "actions/download-artifact@" in s.get("uses", "")
+    )
+    assert download["with"]["pattern"] == "mobile-safari-failures-shard-*"
+    alert_step = next(
+        s for s in notify["steps"] if "digest alerts" in s.get("name", "")
+    )
+    assert "nightly-mobile-safari" in alert_step["run"]
+    assert 'severity: "digest"' in alert_step["run"]
 
 
 def test_mixed_changes_trigger_tests(paths_filter: PathsFilterSimulator) -> None:
@@ -468,7 +675,6 @@ def test_every_pr_job_also_runs_in_the_merge_queue(ci_workflow: dict) -> None:
 
 
 def test_e2e_jobs_run_in_the_merge_queue(ci_workflow: dict) -> None:
-    """Smoke and Full E2E are named explicitly, so a rename cannot hide a skip."""
-    for name in ("test-e2e-smoke", "test-e2e-full-chromium"):
-        condition = str(ci_workflow["jobs"][name]["if"])
-        assert "github.event_name == 'merge_group'" in condition, name
+    """Unified PR E2E is named explicitly, so a rename cannot hide a skip."""
+    condition = str(ci_workflow["jobs"]["test-e2e"]["if"])
+    assert "github.event_name == 'merge_group'" in condition
