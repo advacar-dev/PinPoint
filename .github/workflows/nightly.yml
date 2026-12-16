@@ -1,18 +1,20 @@
 # Nightly Comprehensive Verification (Wave 4 PR 4A)
 #
-# Spec: docs/feature-specs/release-pipeline.md §5
+# Spec: docs/feature-specs/release-pipeline.md §3.10, §4.6, §5 (§5.1–§5.4)
 #
 # Runs once daily on `main` (4:00 AM CDT / 3:00 AM CST) and on demand via
 # `workflow_dispatch`:
-#   1. `build`          — fails closed on `pnpm audit --audit-level=high` and
-#                         produces one shared `.next` artifact for all shards.
+#   1. `build`          — fails closed on `pnpm audit --audit-level=high` (§2.3)
+#                         and produces one shared `.next` artifact for all shards.
 #   2. `e2e`            — 4 balanced shards running the unified Playwright suite
 #                         across all release browsers (Chromium, Mobile Chrome,
 #                         non-gating Mobile Safari) against the Supavisor `:6543`
-#                         transaction pooler, plus migration & Supabase checks.
-#   3. `notify-failure` — queues a non-urgent morning `digest` alert to
-#                         `pinpoint-ops` (`/internal/alert` via keyless GCP OIDC)
-#                         when configured, never waking the owner overnight.
+#                         transaction pooler, plus query-budgets, migration, and
+#                         Supabase integration checks on shard 1.
+#   3. `notify-summary` — queues morning `digest` alerts to `pinpoint-ops`
+#                         (`/internal/alert` via keyless GCP OIDC) on nightly
+#                         failure (§5.3) or non-gating Mobile Safari failures
+#                         (§3.10, §4.6), never waking the owner overnight.
 
 name: Nightly
 
@@ -93,9 +95,10 @@ jobs:
       - name: Upload shared Next.js build artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
         with:
-          name: next-build-nightly-${{ github.run_id }}-${{ github.run_attempt }}
+          name: next-build-nightly-${{ github.run_id }}
           path: .next/
           include-hidden-files: true
+          overwrite: true
           retention-days: 1
 
   e2e:
@@ -141,7 +144,7 @@ jobs:
       - name: Download shared Next.js build artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # ratchet:actions/download-artifact@v8.0.2
         with:
-          name: next-build-nightly-${{ github.run_id }}-${{ github.run_attempt }}
+          name: next-build-nightly-${{ github.run_id }}
           path: .next/
 
       # Always install apt deps for WebKit; cache holds browser binaries only.
@@ -170,7 +173,19 @@ jobs:
         if: matrix.shard == 1 && !cancelled() && steps.supabase.outcome == 'success'
         run: pnpm run test:integration:supabase
 
+      - name: Run Per-Page Query Budgets
+        if: matrix.shard == 1 && !cancelled() && steps.supabase.outcome == 'success'
+        env:
+          PLAYWRIGHT_WEB_SERVER: "start"
+          PLAYWRIGHT_SKIP_BUILD: "1"
+          PLAYWRIGHT_STDOUT: "pipe"
+          PLAYWRIGHT_STDERR: "pipe"
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-query-budgets
+          PLAYWRIGHT_VERDICT_LABEL: "Nightly query-budgets (pooler)"
+        run: pnpm exec playwright test --project=query-budgets
+
       - name: Select this shard's spec files
+        if: ${{ !cancelled() && steps.supabase.outcome == 'success' }}
         timeout-minutes: 5
         env:
           SHARD: ${{ matrix.shard }}/4
@@ -190,6 +205,7 @@ jobs:
           cat "$RUNNER_TEMP/e2e-shard.txt"
 
       - name: Run Unified E2E Shard (Chromium, Mobile Chrome, Mobile Safari)
+        if: ${{ !cancelled() && steps.supabase.outcome == 'success' }}
         timeout-minutes: 30
         env:
           PLAYWRIGHT_WEB_SERVER: "start"
@@ -200,27 +216,45 @@ jobs:
           PLAYWRIGHT_EXPECTED_TEST_LIST: ${{ runner.temp }}/e2e-shard.txt
           PLAYWRIGHT_NON_GATING_SUMMARY_FILE: ${{ runner.temp }}/mobile-safari-failures.txt
         run: |
+          rm -f "$RUNNER_TEMP/mobile-safari-failures.txt"
           pnpm exec playwright test \
             --project=chromium --project="Mobile Chrome" \
             --project="Mobile Safari" --workers=3 \
             --test-list "$RUNNER_TEMP/e2e-shard.txt"
+
+      - name: Check for non-gating Mobile Safari failures
+        id: safari-check
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/mobile-safari-failures.txt" ]; then
+            echo "has_failures=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_failures=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload Mobile Safari non-gating failures summary
+        if: always() && steps.safari-check.outputs.has_failures == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
+        with:
+          name: mobile-safari-failures-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/mobile-safari-failures.txt
+          retention-days: 7
 
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
         with:
           name: playwright-report-nightly-shard-${{ matrix.shard }}
-          path: playwright-report/
+          path: |
+            playwright-report/
+            playwright-report-query-budgets/
+          if-no-files-found: ignore
           retention-days: 7
 
-  notify-failure:
-    name: Queue Morning Digest Alert on Failure
+  notify-summary:
+    name: Queue Morning Digest Alerts (Failures & Mobile Safari)
     needs: [build, e2e]
-    if: >-
-      always() && (
-        needs.build.result == 'failure' || needs.build.result == 'cancelled' ||
-        needs.e2e.result == 'failure' || needs.e2e.result == 'cancelled'
-      )
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -232,13 +266,54 @@ jobs:
         with:
           egress-policy: audit
 
+      - name: Download Mobile Safari failure summaries (if any)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # ratchet:actions/download-artifact@v8.0.2
+        with:
+          pattern: mobile-safari-failures-shard-*
+          path: safari-failures/
+
+      - name: Inspect nightly verdict and Mobile Safari summary
+        id: inspect
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+        run: |
+          set -euo pipefail
+          has_failure="false"
+          if [ "$BUILD_RESULT" = "failure" ] || [ "$BUILD_RESULT" = "cancelled" ] \
+            || [ "$E2E_RESULT" = "failure" ] || [ "$E2E_RESULT" = "cancelled" ]; then
+            has_failure="true"
+          fi
+          : > "$RUNNER_TEMP/all-safari-failures.txt"
+          if [ -d safari-failures ]; then
+            find safari-failures -type f -name 'mobile-safari-failures.txt' -print0 \
+              | sort -z | xargs -0 -r cat >> "$RUNNER_TEMP/all-safari-failures.txt"
+          fi
+          safari_count=$(wc -l < "$RUNNER_TEMP/all-safari-failures.txt" | tr -d ' ')
+          has_safari="false"
+          if [ "$safari_count" -gt 0 ]; then
+            has_safari="true"
+          fi
+          {
+            echo "has_failure=${has_failure}"
+            echo "has_safari=${has_safari}"
+            echo "safari_count=${safari_count}"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$has_failure" = "false" ] && [ "$has_safari" = "false" ]; then
+            echo "Nightly passed cleanly with zero Mobile Safari failures."
+          fi
+
       - name: Skip alert when PINPOINT_OPS_URL is not configured
-        if: vars.PINPOINT_OPS_URL == ''
+        if: >-
+          vars.PINPOINT_OPS_URL == ''
+          && (steps.inspect.outputs.has_failure == 'true' || steps.inspect.outputs.has_safari == 'true')
         run: echo "::notice::PINPOINT_OPS_URL is unset; skipping pinpoint-ops digest alert."
 
       - name: Authenticate to pinpoint-ops (GCP OIDC)
         id: gcp-ops-auth
-        if: vars.PINPOINT_OPS_URL != ''
+        if: >-
+          vars.PINPOINT_OPS_URL != ''
+          && (steps.inspect.outputs.has_failure == 'true' || steps.inspect.outputs.has_safari == 'true')
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # ratchet:google-github-actions/auth@v3.0.0
         with:
           workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
@@ -248,36 +323,69 @@ jobs:
           id_token_include_email: true
           create_credentials_file: false
 
-      - name: Send digest alert to pinpoint-ops
-        if: vars.PINPOINT_OPS_URL != ''
+      - name: Send morning digest alerts to pinpoint-ops
+        if: >-
+          vars.PINPOINT_OPS_URL != ''
+          && (steps.inspect.outputs.has_failure == 'true' || steps.inspect.outputs.has_safari == 'true')
         env:
           PINPOINT_OPS_URL: ${{ vars.PINPOINT_OPS_URL }}
           PINPOINT_OPS_OIDC_TOKEN: ${{ steps.gcp-ops-auth.outputs.id_token }}
+          HAS_FAILURE: ${{ steps.inspect.outputs.has_failure }}
+          HAS_SAFARI: ${{ steps.inspect.outputs.has_safari }}
+          SAFARI_COUNT: ${{ steps.inspect.outputs.safari_count }}
           BUILD_RESULT: ${{ needs.build.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          payload=$(jq -n \
-            --arg fp "nightly:failed:${HEAD_SHA}" \
-            --arg title "Nightly verification failed on main" \
-            --arg msg "build=${BUILD_RESULT}, e2e=${E2E_RESULT} (${HEAD_SHA:0:7}). Live production is unaffected." \
-            --arg url "$RUN_URL" \
-            --arg sha "$HEAD_SHA" \
-            --arg build "$BUILD_RESULT" \
-            --arg e2e "$E2E_RESULT" \
-            '{
-              severity: "digest",
-              source: "nightly",
-              fingerprint: $fp,
-              title: $title,
-              message: $msg,
-              url: $url,
-              metadata: { sha: $sha, build: $build, e2e: $e2e }
-            }')
-          curl -fsSL --max-time 15 -X POST \
-            -H "Authorization: Bearer ${PINPOINT_OPS_OIDC_TOKEN}" \
-            -H "Content-Type: application/json" \
-            -d "$payload" \
-            "${PINPOINT_OPS_URL%/}/internal/alert"
+          post_alert() {
+            local payload="$1"
+            curl -fsSL --max-time 15 -X POST \
+              -H "Authorization: Bearer ${PINPOINT_OPS_OIDC_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "$payload" \
+              "${PINPOINT_OPS_URL%/}/internal/alert"
+          }
+
+          if [ "$HAS_FAILURE" = "true" ]; then
+            payload=$(jq -n \
+              --arg fp "nightly:failed:${HEAD_SHA}" \
+              --arg title "Nightly verification failed on main" \
+              --arg msg "build=${BUILD_RESULT}, e2e=${E2E_RESULT} (${HEAD_SHA:0:7}). Live production is unaffected." \
+              --arg url "$RUN_URL" \
+              --arg sha "$HEAD_SHA" \
+              --arg build "$BUILD_RESULT" \
+              --arg e2e "$E2E_RESULT" \
+              '{
+                severity: "digest",
+                source: "nightly",
+                fingerprint: $fp,
+                title: $title,
+                message: $msg,
+                url: $url,
+                metadata: { sha: $sha, build: $build, e2e: $e2e }
+              }')
+            post_alert "$payload"
+          fi
+
+          if [ "$HAS_SAFARI" = "true" ]; then
+            excerpt=$(head -n 10 "$RUNNER_TEMP/all-safari-failures.txt")
+            payload=$(jq -n \
+              --arg fp "nightly:mobile-safari:${HEAD_SHA}" \
+              --arg title "Nightly Mobile Safari failures (${SAFARI_COUNT}, non-gating)" \
+              --arg msg "$excerpt" \
+              --arg url "$RUN_URL" \
+              --arg sha "$HEAD_SHA" \
+              --argjson count "$SAFARI_COUNT" \
+              '{
+                severity: "digest",
+                source: "nightly-mobile-safari",
+                fingerprint: $fp,
+                title: $title,
+                message: $msg,
+                url: $url,
+                metadata: { sha: $sha, count: $count, nonGating: true }
+              }')
+            post_alert "$payload"
+          fi

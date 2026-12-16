@@ -52,8 +52,8 @@ jobs:
         with:
           egress-policy: audit
 
-      # Front-door PR author & fork guard: fail closed BEFORE checking out PR
-      # code or starting any downstream/Bazzite job. merge_group passes through.
+      # Front-door PR author & fork guard (§2.11): fail closed BEFORE checking
+      # out PR code or starting any downstream/Bazzite job. merge_group passes through.
       - name: Guard PR author and fork
         if: github.event_name == 'pull_request'
         env:
@@ -87,6 +87,7 @@ jobs:
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # ratchet:dorny/paths-filter@v4.0.3
         with:
+          list-files: json
           predicate-quantifier: "every"
           filters: |
             has_code:
@@ -252,42 +253,44 @@ jobs:
       - name: Compute E2E execution plan
         id: e2e-plan
         env:
+          HAS_CODE: ${{ steps.filter.outputs.has_code }}
+          CHANGED_CODE_FILES: ${{ steps.filter.outputs.has_code_files }}
           DEPS: ${{ steps.buckets.outputs.deps }}
           DB: ${{ steps.buckets.outputs.db }}
           SENSITIVE: ${{ steps.buckets.outputs.sensitive }}
-          B_AUTH: ${{ steps.buckets.outputs.bucket_auth }}
-          B_MACHINES: ${{ steps.buckets.outputs.bucket_machines }}
-          B_ISSUES: ${{ steps.buckets.outputs.bucket_issues }}
-          B_COLLECTIONS: ${{ steps.buckets.outputs.bucket_collections }}
-          B_PINBALLMAP: ${{ steps.buckets.outputs.bucket_pinballmap }}
-          B_NOTIFICATIONS: ${{ steps.buckets.outputs.bucket_notifications }}
-          B_ADMIN_USERS: ${{ steps.buckets.outputs.bucket_admin_users }}
-          B_DASHBOARD_SITE: ${{ steps.buckets.outputs.bucket_dashboard_site }}
-          B_E2E_SPECS: ${{ steps.buckets.outputs.e2e_specs }}
+          F_AUTH: ${{ steps.buckets.outputs.bucket_auth_files }}
+          F_MACHINES: ${{ steps.buckets.outputs.bucket_machines_files }}
+          F_ISSUES: ${{ steps.buckets.outputs.bucket_issues_files }}
+          F_COLLECTIONS: ${{ steps.buckets.outputs.bucket_collections_files }}
+          F_PINBALLMAP: ${{ steps.buckets.outputs.bucket_pinballmap_files }}
+          F_NOTIFICATIONS: ${{ steps.buckets.outputs.bucket_notifications_files }}
+          F_ADMIN_USERS: ${{ steps.buckets.outputs.bucket_admin_users_files }}
+          F_DASHBOARD_SITE: ${{ steps.buckets.outputs.bucket_dashboard_site_files }}
+          F_E2E_SPECS: ${{ steps.buckets.outputs.e2e_specs_files }}
         run: |
           set -euo pipefail
-          matched=()
-          [ "$B_AUTH" = "true" ] && matched+=(auth)
-          [ "$B_MACHINES" = "true" ] && matched+=(machines)
-          [ "$B_ISSUES" = "true" ] && matched+=(issues)
-          [ "$B_COLLECTIONS" = "true" ] && matched+=(collections)
-          [ "$B_PINBALLMAP" = "true" ] && matched+=(pinballmap)
-          [ "$B_NOTIFICATIONS" = "true" ] && matched+=(notifications)
-          [ "$B_ADMIN_USERS" = "true" ] && matched+=(admin_users)
-          [ "$B_DASHBOARD_SITE" = "true" ] && matched+=(dashboard_site)
-
-          if [ "$SENSITIVE" = "true" ] || [ "$DEPS" = "true" ] || [ "$DB" = "true" ]; then
+          if [ "$HAS_CODE" != "true" ] && [ "$DEPS" != "true" ]; then
             echo "mode=all" >> "$GITHUB_OUTPUT"
             echo "buckets=" >> "$GITHUB_OUTPUT"
-          elif [ "${#matched[@]}" -gt 0 ] || [ "$B_E2E_SPECS" = "true" ]; then
-            IFS=,
-            echo "mode=subset" >> "$GITHUB_OUTPUT"
-            echo "buckets=${matched[*]}" >> "$GITHUB_OUTPUT"
-          else
-            # Fail-safe: unbucketed code changes run the entire E2E suite.
-            echo "mode=all" >> "$GITHUB_OUTPUT"
-            echo "buckets=" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          args=(
+            --plan
+            --changed-code-files "${CHANGED_CODE_FILES:-[]}"
+            --changed-specs "${F_E2E_SPECS:-[]}"
+            --bucket-files "auth=${F_AUTH:-[]}"
+            --bucket-files "machines=${F_MACHINES:-[]}"
+            --bucket-files "issues=${F_ISSUES:-[]}"
+            --bucket-files "collections=${F_COLLECTIONS:-[]}"
+            --bucket-files "pinballmap=${F_PINBALLMAP:-[]}"
+            --bucket-files "notifications=${F_NOTIFICATIONS:-[]}"
+            --bucket-files "admin_users=${F_ADMIN_USERS:-[]}"
+            --bucket-files "dashboard_site=${F_DASHBOARD_SITE:-[]}"
+          )
+          [ "$SENSITIVE" = "true" ] && args+=(--sensitive)
+          [ "$DEPS" = "true" ] && args+=(--deps)
+          [ "$DB" = "true" ] && args+=(--db)
+          python3 scripts/workflow/e2e-select-specs.py "${args[@]}" >> "$GITHUB_OUTPUT"
 
   # ============================================================================
   # Fast Linters — always runs (~30s), the sole heavy-free check on docs-only PRs.
@@ -474,9 +477,10 @@ jobs:
       - name: Upload shared Next.js build artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
         with:
-          name: next-build-${{ github.run_id }}-${{ github.run_attempt }}
+          name: next-build-${{ github.run_id }}
           path: .next/
           include-hidden-files: true
+          overwrite: true
           retention-days: 1
 
   # ============================================================================
@@ -607,7 +611,7 @@ jobs:
       - name: Download shared Next.js build artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # ratchet:actions/download-artifact@v8.0.2
         with:
-          name: next-build-${{ github.run_id }}-${{ github.run_attempt }}
+          name: next-build-${{ github.run_id }}
           path: .next/
 
       - name: Setup Playwright browsers
@@ -637,21 +641,50 @@ jobs:
           E2E_CHANGED_SPECS: ${{ needs.changes.outputs.e2e_changed_specs }}
         run: |
           set -euo pipefail
+          all_selected=$(python3 scripts/workflow/e2e-select-specs.py \
+            --buckets "$E2E_BUCKETS" \
+            --changed-specs "$E2E_CHANGED_SPECS")
+          if grep -qx 'smoke/query-budgets.spec.ts' <<< "$all_selected"; then
+            echo "run_query_budgets=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_query_budgets=false" >> "$GITHUB_OUTPUT"
+          fi
           python3 scripts/workflow/e2e-select-specs.py \
             --buckets "$E2E_BUCKETS" \
             --changed-specs "$E2E_CHANGED_SPECS" \
+            --exclude-query-budgets \
             >"$RUNNER_TEMP/e2e-selected.txt"
           if [ -s "$RUNNER_TEMP/e2e-selected.txt" ]; then
             echo "use_list=true" >> "$GITHUB_OUTPUT"
-            echo "Selected E2E specs:"
+            echo "Selected browser E2E specs:"
             cat "$RUNNER_TEMP/e2e-selected.txt"
           else
             echo "use_list=false" >> "$GITHUB_OUTPUT"
-            echo "No specific specs resolved; falling back to full unified E2E suite."
           fi
 
+      # Runs in its own clean Playwright invocation before mutating browser
+      # tests so exact per-page query counts observe the freshly seeded DB,
+      # while still letting the main browser suite run and report its verdict
+      # if a query budget regresses.
+      - name: Run Per-Page Query Budgets
+        if: >-
+          ${{ !cancelled() && steps.supabase.outcome == 'success'
+          && (needs.changes.outputs.e2e_mode == 'all' || steps.select-specs.outputs.run_query_budgets == 'true') }}
+        env:
+          MOCK_BLOB_STORAGE: "true"
+          PLAYWRIGHT_WEB_SERVER: "start"
+          PLAYWRIGHT_SKIP_BUILD: "1"
+          PLAYWRIGHT_STDOUT: "pipe"
+          PLAYWRIGHT_STDERR: "pipe"
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-query-budgets
+          PLAYWRIGHT_VERDICT_LABEL: "PR query-budgets${{ needs.changes.outputs.db == 'true' && ' (pooler)' || '' }}"
+          UNSUBSCRIBE_SIGNING_SECRET: "ci-test-only-not-a-real-secret-0000000000000000000000000000000000"
+        run: pnpm exec playwright test --project=query-budgets
+
       - name: Run Unified E2E Tests (Chromium, Mobile Chrome)
-        if: ${{ !cancelled() && steps.supabase.outcome == 'success' }}
+        if: >-
+          ${{ !cancelled() && steps.supabase.outcome == 'success'
+          && (needs.changes.outputs.e2e_mode == 'all' || steps.select-specs.outputs.use_list == 'true') }}
         env:
           MOCK_BLOB_STORAGE: "true"
           PLAYWRIGHT_WEB_SERVER: "start"
@@ -674,7 +707,10 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
         with:
           name: playwright-report-pr
-          path: playwright-report/
+          path: |
+            playwright-report/
+            playwright-report-query-budgets/
+          if-no-files-found: ignore
           retention-days: 7
 
   # ============================================================================

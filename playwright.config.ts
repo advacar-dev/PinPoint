@@ -129,9 +129,10 @@ export default defineConfig({
       fullyParallel: false, // Serialize to prevent Supabase cookie rotation races
       use: { ...devices["Desktop Chrome"] },
     },
-    // Runs on the freshly seeded database before any mutating browser specs
-    // start, so exact per-page query counts are never perturbed by parallel
-    // specs writing issues/timeline events to seeded machines (e.g. front-room).
+    // Dedicated project for per-page query budgets (`smoke/query-budgets.spec.ts`).
+    // CI runs `--project=query-budgets` in its own step before mutating browser
+    // projects so query counts always observe a freshly seeded DB without a
+    // budget regression skipping the rest of the browser suite.
     {
       name: "query-budgets",
       testDir: "./e2e",
@@ -149,7 +150,7 @@ export default defineConfig({
         ...devices["Desktop Chrome"],
         viewport: { width: 1024, height: 768 },
       },
-      dependencies: ["auth-setup", "query-budgets"],
+      dependencies: ["auth-setup"],
     },
     {
       name: "firefox",
@@ -158,13 +159,13 @@ export default defineConfig({
         ...devices["Desktop Firefox"],
         viewport: { width: 1024, height: 768 },
       },
-      dependencies: ["auth-setup", "query-budgets"],
+      dependencies: ["auth-setup"],
     },
     {
       name: "Mobile Chrome",
       testIgnore: "smoke/query-budgets.spec.ts",
       use: { ...devices["Pixel 5"] },
-      dependencies: ["auth-setup", "query-budgets"],
+      dependencies: ["auth-setup"],
     },
     {
       name: "Mobile Safari",
@@ -175,7 +176,7 @@ export default defineConfig({
       },
       retries: process.env["CI"] ? 3 : 1,
       timeout: process.env["CI"] ? 120 * 1000 : 60 * 1000,
-      dependencies: ["auth-setup", "query-budgets"],
+      dependencies: ["auth-setup"],
     },
   ],
 

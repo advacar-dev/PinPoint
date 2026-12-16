@@ -191,7 +191,7 @@ jobs:
           PLAYWRIGHT_STDOUT: "pipe"
           PLAYWRIGHT_STDERR: "pipe"
           UNSUBSCRIBE_SIGNING_SECRET: "ci-test-only-not-a-real-secret-0000000000000000000000000000000000"
-        run: pnpm exec playwright test --config=playwright.config.smoke.ts --project=chromium --project="Mobile Chrome"
+        run: pnpm exec playwright test e2e/smoke --project=chromium --project="Mobile Chrome"
 
       - name: Upload Playwright report
         if: failure()

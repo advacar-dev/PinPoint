@@ -160,7 +160,11 @@ Native Supabase auto-branching is **disabled** and on-demand `/preview` environm
 
 ## pnpm audit gate
 
-CI runs `pnpm audit` only when a PR changes `pnpm-lock.yaml` or `pnpm-workspace.yaml`, audits both the head and the base lockfile, and fails only on high/critical advisory IDs the head adds. An advisory published against a version already locked on `main` is Dependabot's job (its security-updates group), not a reason to block unrelated dependency PRs, so there is no per-PR override. The job log lists the advisories already on the base.
+Per `docs/feature-specs/release-pipeline.md` §2.3, CI runs `pnpm --pm-on-fail=ignore audit --audit-level=high` **fail-closed** whenever a PR changes `pnpm-lock.yaml` or `pnpm-workspace.yaml` (and daily on `main` in `.github/workflows/nightly.yml`):
+
+- Any actionable `high` or `critical` advisory fails the check.
+- Registry or network failures retry once and then fail closed rather than passing silently.
+- If a high/critical advisory is confirmed non-applicable (for example, dev-only tooling with no upstream patch yet), document and allowlist its GHSA explicitly via `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml` rather than weakening the gate.
 
 ### Resolving advisories via overrides
 

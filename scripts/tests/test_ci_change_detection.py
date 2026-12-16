@@ -488,6 +488,139 @@ def test_front_door_pr_author_and_fork_guard(ci_workflow: dict) -> None:
         assert "changes" in needs_list, f"{job_name} must depend on changes guard"
 
 
+def test_mixed_bucketed_and_unbucketed_code_forces_all_e2e(ci_workflow: dict) -> None:
+    """A PR mixing a bucketed file with an unbucketed code file must run mode=all."""
+    import importlib
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT / "scripts" / "workflow"))
+    selector = importlib.import_module("e2e-select-specs")
+
+    # Simulate dorny/paths-filter outputs from ci.yml directly.
+    filter_step = next(
+        s for s in ci_workflow["jobs"]["changes"]["steps"] if s.get("id") == "filter"
+    )
+    assert filter_step["with"].get("list-files") == "json"
+    buckets_step = next(
+        s for s in ci_workflow["jobs"]["changes"]["steps"] if s.get("id") == "buckets"
+    )
+    has_code_patterns = yaml.safe_load(filter_step["with"]["filters"])["has_code"]
+    bucket_filters = yaml.safe_load(buckets_step["with"]["filters"])
+
+    def simulate_plan(files: list[str]) -> tuple[str, list[str]]:
+        changed_code: list[str] = []
+        for f in files:
+            matches = True
+            for pat in has_code_patterns:
+                if pat.startswith("!"):
+                    if _glob_to_regex(pat[1:]).match(f):
+                        matches = False
+                        break
+                elif not _glob_to_regex(pat).match(f):
+                    matches = False
+                    break
+            if matches:
+                changed_code.append(f)
+
+        def matched_for(name: str) -> list[str]:
+            pats = bucket_filters[name]
+            return [f for f in files if any(_glob_to_regex(p).match(f) for p in pats)]
+
+        bucket_files = {
+            name: matched_for(f"bucket_{name}") for name in selector.BUCKET_SPECS
+        }
+        return selector.plan_e2e_mode(
+            changed_code_files=changed_code,
+            bucket_files=bucket_files,
+            changed_specs=matched_for("e2e_specs"),
+            sensitive=bool(matched_for("sensitive")),
+            deps=bool(matched_for("deps")),
+            db=bool(matched_for("db")),
+        )
+
+    # Pure single-bucket PR -> subset
+    assert simulate_plan(["src/components/issues/Foo.tsx"]) == ("subset", ["issues"])
+    # Bucketed code + docs -> subset (docs excluded from has_code_files)
+    assert simulate_plan(["src/components/issues/Foo.tsx", "docs/README.md"]) == (
+        "subset",
+        ["issues"],
+    )
+    # Mixed bucketed + unbucketed code file -> MUST force all
+    assert simulate_plan(["src/components/issues/Foo.tsx", "src/lib/utils.ts"]) == (
+        "all",
+        [],
+    )
+    # Pure E2E spec edit -> subset
+    assert simulate_plan(["e2e/full/rich-text.spec.ts"]) == ("subset", [])
+    # Sensitive file + bucketed file -> all
+    assert simulate_plan(["src/components/issues/Foo.tsx", "src/proxy.ts"]) == (
+        "all",
+        [],
+    )
+
+    # Excluding query-budgets keeps smoke/query-budgets.spec.ts out of browser list
+    e2e_root = REPO_ROOT / "e2e"
+    with_qb = selector.select_specs(["dashboard_site"], [], e2e_root)
+    without_qb = selector.select_specs(
+        ["dashboard_site"], [], e2e_root, exclude_query_budgets=True
+    )
+    assert selector.QUERY_BUDGETS_SPEC in with_qb
+    assert selector.QUERY_BUDGETS_SPEC not in without_qb
+
+
+def test_shared_next_artifact_survives_rerun_failed_jobs(ci_workflow: dict) -> None:
+    """Shared .next artifact names omit run_attempt and set overwrite: true."""
+    nightly = yaml.safe_load((WORKFLOWS_DIR / "nightly.yml").read_text("utf-8"))
+
+    ci_upload = next(
+        s
+        for s in ci_workflow["jobs"]["static"]["steps"]
+        if "actions/upload-artifact@" in s.get("uses", "")
+    )
+    ci_download = next(
+        s
+        for s in ci_workflow["jobs"]["test-e2e"]["steps"]
+        if "actions/download-artifact@" in s.get("uses", "")
+    )
+    assert ci_upload["with"]["name"] == "next-build-${{ github.run_id }}"
+    assert ci_upload["with"].get("overwrite") is True
+    assert ci_download["with"]["name"] == "next-build-${{ github.run_id }}"
+
+    n_upload = next(
+        s
+        for s in nightly["jobs"]["build"]["steps"]
+        if "actions/upload-artifact@" in s.get("uses", "")
+    )
+    n_download = next(
+        s
+        for s in nightly["jobs"]["e2e"]["steps"]
+        if "actions/download-artifact@" in s.get("uses", "")
+    )
+    assert n_upload["with"]["name"] == "next-build-nightly-${{ github.run_id }}"
+    assert n_upload["with"].get("overwrite") is True
+    assert n_download["with"]["name"] == "next-build-nightly-${{ github.run_id }}"
+
+
+def test_nightly_wires_mobile_safari_digest_summary() -> None:
+    """Nightly uploads non-gating Safari failures and queues a digest alert."""
+    nightly = yaml.safe_load((WORKFLOWS_DIR / "nightly.yml").read_text("utf-8"))
+    e2e_steps = nightly["jobs"]["e2e"]["steps"]
+    assert any(
+        "mobile-safari-failures-shard-" in str(s.get("with", {}).get("name", ""))
+        for s in e2e_steps
+    )
+    notify = nightly["jobs"]["notify-summary"]
+    download = next(
+        s for s in notify["steps"] if "actions/download-artifact@" in s.get("uses", "")
+    )
+    assert download["with"]["pattern"] == "mobile-safari-failures-shard-*"
+    alert_step = next(
+        s for s in notify["steps"] if "digest alerts" in s.get("name", "")
+    )
+    assert "nightly-mobile-safari" in alert_step["run"]
+    assert 'severity: "digest"' in alert_step["run"]
+
+
 def test_mixed_changes_trigger_tests(paths_filter: PathsFilterSimulator) -> None:
     """A PR mixing non-code files with a website file must trigger tests."""
     mixed_files = [
