@@ -38,8 +38,8 @@ A **refresh** reads the Pinside value of every linked machine in one pass, so al
 ## 3. Pinside values
 
 - **3.1** Pinside values arrive only through a refresh (§1), apart from the single read when a machine is linked (§3.4).
-- **3.2** A refresh starts when a person opens the report or a valuation card and the Pinside values are more than 6 days old. PinPoint never refreshes on a schedule, or while nobody is looking.
-- **3.3** The report offers **Refresh now**, which starts a refresh whatever the values' age.
+- **3.2** A refresh starts when a person opens the report or a valuation card and the Pinside values are more than 1 day old. PinPoint never refreshes on a schedule, or while nobody is looking.
+- **3.3** The report offers **Refresh now**, which retries the machines whose last read failed. It is unavailable when no read has failed.
 - **3.4** Linking a machine reads that machine's Pinside value at once.
 - **3.5** A Pinside value is cleared 7 days after it was read.
 - **3.6** Only one refresh runs at a time. Opening the report or a card during a refresh shows that refresh's progress instead of starting another.
@@ -47,6 +47,7 @@ A **refresh** reads the Pinside value of every linked machine in one pass, so al
 - **3.8** PinPoint never keeps an older Pinside value beside a newer one: a refresh replaces the previous value. A saved export (§7.7) is the lasting record.
 - **3.9** When Pinside's estimate rests on few recent sales, the machine shows **Based on few sales** beside its Pinside value, on the valuation card and in the report. PinPoint asks Pinside to look further back for sales when the recent year has too few.
 - **3.10** While Pinside has not enabled price data for PinPoint's app, refreshes are disabled with that reason, and linking still works.
+- **3.11** PinPoint reads a machine's Pinside value successfully at most once a day. A failed read does not count toward that limit.
 
 ## 4. Hand-entered ranges
 
