@@ -31,9 +31,16 @@ FRONTMATTER_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|\Z)", re.DOTALL)
 KEY_VAL_RE = re.compile(r"^([A-Za-z0-9_-]+):\s*(.*)$")
 SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 MAX_NAME_LENGTH = 64
-MAX_DESCRIPTION_LENGTH = 1024
+MAX_DESCRIPTION_LENGTH = 200
 ALLOWED_KEYS = frozenset(
-    {"name", "description", "license", "allowed-tools", "metadata"}
+    {
+        "name",
+        "description",
+        "disable-model-invocation",
+        "license",
+        "allowed-tools",
+        "metadata",
+    }
 )
 
 
@@ -190,6 +197,13 @@ def check_skill_file(skill_file: Path, config_path: Path | None = None) -> list[
                 errors.append(
                     f"{skill_file}: 'description' contains disallowed angle brackets ('<' or '>')"
                 )
+
+    if "disable-model-invocation" in data and not isinstance(
+        data["disable-model-invocation"], bool
+    ):
+        errors.append(
+            f"{skill_file}: 'disable-model-invocation' in frontmatter must be a boolean, got {type(data['disable-model-invocation']).__name__}"
+        )
 
     return errors
 

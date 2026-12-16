@@ -1,13 +1,8 @@
 ---
 name: pinpoint-deployment
 description: >-
-  Deployment reference for PinPoint — Postgres Supavisor poolers, Drizzle
-  migration loop, resolving drizzle/meta conflicts, Vercel production builds,
-  and the pnpm audit gate. Use when changing the schema or writing a migration;
-  touching src/server/db/**, scripts/migrate-production.ts, or
-  scripts/lib/pg-client.mjs; resolving drizzle/meta conflicts; when a
-  production deploy fails or env vars change; or when the local Supabase stack
-  fails to start.
+  PinPoint deployment, Supavisor poolers, Drizzle migrations, and `pnpm audit`.
+  Use when editing `src/server/db/**`, migrations, `drizzle/meta`, or deploys.
 ---
 
 # PinPoint Deployment
@@ -144,9 +139,9 @@ Because `vercel-build` runs `next build` only, a failed Vercel build never mutat
 
 `MARK_MIGRATION_FORCE_PRODUCTION=1 POSTGRES_URL=<prod_url> tsx scripts/mark-migration-applied.ts <n>`. The token is required — the script refuses a remote target without it, and prompts once more when run in a TTY. It writes the row drizzle's migrator would (`migrationRecord` in `scripts/lib/migration-record.ts`: the file's sha256, with the journal `when` as `created_at`, so later entries still run) without running the migration's SQL, so later `db:migrate` runs skip it: verify every schema effect of that migration already exists in prod before using it. A wrong number makes prod's schema diverge from history permanently.
 
-### Diagnosing a failed production deploy without build logs
+### Diagnosing a failed production deploy
 
-The `claude_ai_Vercel` MCP's `get_deployment_build_logs` **401s** — `get_deployment` and `list_teams` work, the log tool does not; the Vercel CLI is the only path to build logs. Without them, infer from two signals:
+Use the `vercel` CLI (`vercel ls`, `vercel inspect <url> --logs`) as the primary path to build logs and deployment status. If logs aren't available, infer from two signals:
 
 - **The `buildingAt` → `ready` delta.** A very short one (~19s) means it died at **module evaluation**, not on a compile error — i.e. a top-level assertion or import-time throw, which is exactly what a missing registered env var looks like.
 - **Whether the previous production deploy succeeded**, which isolates the failure to the change that just landed.
