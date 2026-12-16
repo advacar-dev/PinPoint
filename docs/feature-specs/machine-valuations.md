@@ -18,14 +18,14 @@
 - **Adjustment** — a signed dollar amount with a reason, recording something that moves this machine's value away from the market (a topper, playfield wear, missing parts). A machine has any number of adjustments. An amount of $0 is allowed, so a reason can be recorded without changing the value.
 - **Estimated value** — the midpoint plus the sum of the machine's adjustments. A machine with no current range has no estimated value, whatever its adjustments.
 
+A Pinside value is **fresh** for 1 day after it was read and **stale** after that, until it is cleared at 7 days (§3.5).
+
 A machine's **valuation state** is one of:
 
 - **Valued** — it has a current range, so it has an estimated value.
-- **Refreshing** — a refresh (§3) is reading Pinside values. Nothing that depends on a Pinside value is shown until it ends (§6.3, §7.4).
-- **Missing** — it is linked but has no current Pinside value: it has never been read, or its refreshes failed until the value passed 7 days.
+- **Reading** — PinPoint is reading its Pinside value. Nothing that depends on that value is shown until the read ends (§6.3, §7.5).
+- **Missing** — it is linked but has no current Pinside value: it has never been read, or its reads failed until the value passed 7 days.
 - **Unlinked** — no Pinside link and no hand-entered range.
-
-A **refresh** reads the Pinside value of every linked machine in one pass, so all Pinside values share one read date.
 
 ## 2. Linking a machine to Pinside
 
@@ -37,17 +37,16 @@ A **refresh** reads the Pinside value of every linked machine in one pass, so al
 
 ## 3. Pinside values
 
-- **3.1** Pinside values arrive only through a refresh (§1), apart from the single read when a machine is linked (§3.4).
-- **3.2** A refresh starts when a person opens the report or a valuation card and the Pinside values are more than 1 day old. PinPoint never refreshes on a schedule, or while nobody is looking.
-- **3.3** The report offers **Refresh now**, which retries the machines whose last read failed. It is unavailable when no read has failed.
-- **3.4** Linking a machine reads that machine's Pinside value at once.
+- **3.1** PinPoint reads a machine's Pinside value only when a page needs it: a report row on screen, the machine's valuation card, or the totals when a person asks for them (§7.4). It never reads on a schedule, or for machines nobody is looking at.
+- **3.2** Opening the report reads the stale and missing values of the machines on the current page only. Changing the page or the filters reads the newly shown machines the same way. Opening a valuation card reads that machine's value if it is stale or missing.
+- **3.3** Linking a machine reads that machine's Pinside value at once.
+- **3.4** PinPoint reads a machine's Pinside value successfully at most once a day. A failed read does not count toward that limit.
 - **3.5** A Pinside value is cleared 7 days after it was read.
-- **3.6** Only one refresh runs at a time. Opening the report or a card during a refresh shows that refresh's progress instead of starting another.
-- **3.7** A refresh that fails for a machine leaves that machine's existing Pinside value, and its clearing date, unchanged. When a refresh ends with failures, the report and each affected card say how many machines failed and why, and offer **Refresh now**.
-- **3.8** PinPoint never keeps an older Pinside value beside a newer one: a refresh replaces the previous value. A saved export (§7.7) is the lasting record.
+- **3.6** Only one read of a machine runs at a time. A page that needs a machine already being read waits for that read instead of starting another.
+- **3.7** A failed read leaves the machine's existing Pinside value, and its clearing date, unchanged. The row or card says the read failed and why, and offers **Retry**.
+- **3.8** PinPoint never keeps an older Pinside value beside a newer one: a read replaces the previous value. A saved export (§7.8) is the lasting record.
 - **3.9** When Pinside's estimate rests on few recent sales, the machine shows **Based on few sales** beside its Pinside value, on the valuation card and in the report. PinPoint asks Pinside to look further back for sales when the recent year has too few.
-- **3.10** While Pinside has not enabled price data for PinPoint's app, refreshes are disabled with that reason, and linking still works.
-- **3.11** PinPoint reads a machine's Pinside value successfully at most once a day. A failed read does not count toward that limit.
+- **3.10** While Pinside has not enabled price data for PinPoint's app, reads are disabled with that reason, and linking still works.
 
 ## 4. Hand-entered ranges
 
@@ -65,19 +64,20 @@ A **refresh** reads the Pinside value of every linked machine in one pass, so al
 
 - **6.1** A machine's page shows its valuation on a card to the people allowed to see it (§9). Nobody else sees that the card exists.
 - **6.2** The card shows the range, Pinside's estimate, the midpoint, each adjustment, the adjustment total, and the estimated value with how it was reached.
-- **6.3** While a refresh runs, the card says so and shows its progress. It hides the range, Pinside's estimate, the midpoint and the estimated value; adjustments stay visible.
+- **6.3** While the machine is Reading, the card says so. It hides the range, Pinside's estimate, the midpoint and the estimated value; adjustments stay visible and editable.
 - **6.4** For a linked machine the card shows the linked Pinside entry with a way to change it, when the Pinside value was read, and Pinside attribution (§8). Missing, it says the machine has no current Pinside value and why, in place of the estimated value.
 - **6.5** For an unlinked machine the card offers **Link to Pinside** and the hand-entered range (§4).
 
 ## 7. The valuations report
 
 - **7.1** One report lists every machine with its owner, availability, range, Pinside estimate, midpoint, adjustment total, estimated value, each adjustment's reason, and when its range was read or entered.
-- **7.2** The report filters by availability and by owner. It opens showing On the Floor and Off the Floor machines, the ones in the building.
-- **7.3** The report totals the machines it shows: how many are valued out of how many shown, and the totals of the midpoints, adjustments and estimated values. Only Valued machines count toward the totals; Missing and Unlinked machines are listed but not counted.
-- **7.4** While a refresh runs, the report says so above the table with its progress (how many machines of how many). It hides every column that depends on a Pinside value, and every total and subtotal, until the refresh ends. Export is disabled until then.
-- **7.5** When any machine the report shows is Missing, the totals are marked incomplete and say how many machines they leave out.
-- **7.6** **Group by owner** sorts the report by owner and adds a subtotal for each owner, counted and marked the same way as the totals (§7.3, §7.5).
-- **7.7** The report exports what it shows as CSV, one row per machine: its columns, with the adjustment total in one column and every adjustment's amount and reason together in one cell. The export ends with the totals.
+- **7.2** The report filters by availability and by owner. It opens showing On the Floor and Off the Floor machines, the ones in the building. It shows 10 machines per page.
+- **7.3** The totals cover every machine the filters match, not only the current page: how many are valued out of how many matched, and the totals of the midpoints, adjustments and estimated values. Only Valued machines count; Missing and Unlinked machines are listed but not counted.
+- **7.4** When any linked machine the totals cover has a stale or missing Pinside value, the totals are not shown. In their place the report says how many machines need fresh Pinside values and offers **Refresh totals**, which reads those machines, shows its progress (how many of how many), and then shows the totals.
+- **7.5** A row whose machine is Reading says so and hides its Pinside-dependent cells until the read ends.
+- **7.6** When reads fail so that a machine the totals cover is Missing, the totals are marked incomplete and say how many machines they leave out.
+- **7.7** **Group by owner** sorts the report by owner and adds a subtotal for each owner, shown, hidden and marked under the same rules as the totals (§7.3–§7.6).
+- **7.8** The report exports every machine the filters match as CSV, one row per machine: its columns, with the adjustment total in one column and every adjustment's amount and reason together in one cell. The export ends with the totals. It needs the same fresh values as the totals and offers **Refresh totals** first when they are stale.
 
 ## 8. Attribution
 
@@ -85,7 +85,7 @@ A **refresh** reads the Pinside value of every linked machine in one pass, so al
 
 ## 9. Permissions
 
-- **9.1** The manage-valuations capability, an admin-tier grant, lets a person see and edit every machine's valuation, link machines to Pinside, refresh, and open and export the report.
+- **9.1** The manage-valuations capability, an admin-tier grant, lets a person see and edit every machine's valuation, link machines to Pinside, read Pinside values, and open and export the report.
 - **9.2** A machine's owner can see and edit their own machine's valuation, with the same actions as 9.1 for that machine only. They cannot open the report.
 - **9.3** Nobody else sees any valuation data. Valuations never appear on public pages, in the public machine export, or to signed-out visitors.
 
@@ -93,8 +93,8 @@ A **refresh** reads the Pinside value of every linked machine in one pass, so al
 
 - **10.1** Admin Integrations has a Pinside section where an admin enters the client ID and client secret of PinPoint's Pinside app (`admin-integrations.md` §8). The secret is stored encrypted and never shown again after saving; an admin can replace or remove it.
 - **10.2** PinPoint gets and renews Pinside's access token itself from the stored credentials. Nobody enters a token.
-- **10.3** The section offers **Test connection** and shows: whether Pinside has enabled price data for the app, the last refresh and how many machines it read, how many machines are not linked to Pinside, and the last failure, if any.
-- **10.4** Removing the credentials disables linking and refreshes; links and adjustments are kept, and Pinside values still clear 7 days after they were read (§3.5).
+- **10.3** The section offers **Test connection** and shows: whether Pinside has enabled price data for the app, the last successful read and the last failure, and how many machines are not linked to Pinside.
+- **10.4** Removing the credentials disables linking and reads; links and adjustments are kept, and Pinside values still clear 7 days after they were read (§3.5).
 
 ## 11. Pinside facts this design depends on
 
@@ -123,4 +123,4 @@ Changes to this document. Divergence-table rows are working state and are not lo
 
 | Date | Change |
 | :-- | :-- |
-| 2026-12-16 | Created from the approved design canvas: Pinside link, value, hand-entered range, adjustments and estimated value (§1); linking (§2); Pinside values refreshed together when someone looks, never on a schedule, and kept 7 days (§3); hand-entered ranges (§4); adjustments (§5); the valuation card (§6); the report with owner subtotals and CSV export, with Pinside-dependent figures and totals hidden while a refresh runs (§6–§7); attribution (§8); admin and owner access (§9); the Pinside connection on Admin Integrations (§10); dated Pinside facts (§11). |
+| 2026-12-16 | Created from the approved design canvas: Pinside link, value, hand-entered range, adjustments and estimated value (§1); linking (§2); Pinside values read only for the machines a page shows, at most once a day per machine, and kept 7 days (§3); hand-entered ranges (§4); adjustments (§5); the valuation card (§6); the report with owner subtotals and CSV export, with totals shown only once every value they use is fresh (§6–§7); attribution (§8); admin and owner access (§9); the Pinside connection on Admin Integrations (§10); dated Pinside facts (§11). |
