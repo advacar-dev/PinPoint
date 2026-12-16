@@ -1076,11 +1076,12 @@ def test_ci_jobs_share_runtime_aware_dependency_cache() -> None:
 
 
 def test_package_json_vercel_build_contract() -> None:
-    """Vercel production build stays decoupled from mise."""
+    """Vercel production build stays decoupled from mise and migrations."""
     pkg = json.loads(PACKAGE_JSON_PATH.read_text(encoding="utf-8"))
     scripts = pkg.get("scripts", {})
-    assert scripts.get("vercel-build") == "pnpm run migrate:production && next build"
+    assert scripts.get("vercel-build") == "next build"
     assert "mise" not in scripts.get("vercel-build", "")
+    assert "migrate:production" not in scripts.get("vercel-build", "")
     assert scripts.get("migrate:production") == "tsx scripts/migrate-production.ts"
 
 
