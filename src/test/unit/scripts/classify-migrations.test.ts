@@ -37,6 +37,38 @@ describe("classifyMigrationSql — destructive DDL detection", () => {
     ["DROP TYPE", 'DROP TYPE "public"."old_enum";', "drop-type"],
     ["DROP INDEX", 'DROP INDEX "idx_old";', "drop-index"],
     [
+      "DROP FUNCTION",
+      "DROP FUNCTION IF EXISTS public.old_fn();",
+      "drop-function",
+    ],
+    ["DROP VIEW", "DROP VIEW IF EXISTS public.old_view;", "drop-view"],
+    [
+      "DROP MATERIALIZED VIEW",
+      "DROP MATERIALIZED VIEW IF EXISTS public.old_mv;",
+      "drop-view",
+    ],
+    [
+      "DROP TRIGGER",
+      'DROP TRIGGER IF EXISTS trg_old ON "machines";',
+      "drop-trigger",
+    ],
+    [
+      "DROP SEQUENCE",
+      "DROP SEQUENCE IF EXISTS public.old_seq;",
+      "drop-sequence",
+    ],
+    ["DROP EXTENSION", "DROP EXTENSION IF EXISTS pg_trgm;", "drop-extension"],
+    [
+      "REVOKE privileges",
+      'REVOKE SELECT ON TABLE "machines" FROM authenticated;',
+      "revoke",
+    ],
+    [
+      "dynamic EXECUTE inside DO block",
+      "DO $$ BEGIN EXECUTE 'DROP TABLE machines'; END $$;",
+      "dynamic-sql-execute",
+    ],
+    [
       "ALTER TABLE DROP COLUMN",
       'ALTER TABLE "machines" DROP COLUMN "legacy_col";',
       "drop-column",
@@ -308,6 +340,16 @@ describe("non-transactional pragma & concurrent index rules", () => {
     );
   });
 
+  it("does not treat PL/pgSQL BEGIN/END inside DO blocks as explicit transactions", () => {
+    const res = classifyMigrationSql(
+      `${NON_TRANSACTIONAL_PRAGMA}\nDO $$ BEGIN IF true THEN PERFORM 1; END IF; END $$;`
+    );
+    expect(res.lintErrors.map((e) => e.rule)).not.toContain(
+      "non-transactional-forbids-explicit-tx"
+    );
+    expect(res.lintErrors).toEqual([]);
+  });
+
   it("requires --> statement-breakpoint between multiple statements in non-transactional migrations", () => {
     const missingBreakpoints = classifyMigrationSql(
       `${NON_TRANSACTIONAL_PRAGMA}\nCREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_a" ON "t" ("a");\nCREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_b" ON "t" ("b");`
@@ -400,6 +442,23 @@ describe("lintMigrationFiles (Squawk + classifier) & CLI", () => {
     expect(report.errors.join("\n")).toContain(
       "require-concurrent-index-creation"
     );
+  });
+
+  it("surfaces ENOENT and pnpm install hint when squawk binary is missing", () => {
+    const dir = makeTempDir();
+    const file = path.join(dir, "0118_add-col.sql");
+    writeFileSync(file, 'ALTER TABLE "machines" ADD COLUMN "notes" text;\n');
+    const missingBin = path.join(dir, "nonexistent-squawk-bin");
+
+    const fileReport = lintMigrationFiles([file], { squawkBin: missingBin });
+    expect(fileReport.ok).toBe(false);
+    expect(fileReport.errors.join("\n")).toContain("ENOENT");
+    expect(fileReport.errors.join("\n")).toContain("pnpm install");
+
+    const configReport = lintMigrationFiles([], { squawkBin: missingBin });
+    expect(configReport.ok).toBe(false);
+    expect(configReport.errors.join("\n")).toContain("ENOENT");
+    expect(configReport.errors.join("\n")).toContain("pnpm install");
   });
 
   it("CLI outputs machine-readable JSON for classifyMigrationFiles", () => {

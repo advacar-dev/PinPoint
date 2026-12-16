@@ -276,6 +276,13 @@ describe("sanitizeMigrationError — PII scrubbing (CORE-SEC-007 / Blocker B5)",
     expect(sanitized.tableName).toBeNull();
     expect(sanitized.constraintName).toBeNull();
   });
+
+  it("classifies 5-letter Node errno codes like EPIPE as connection_error, never SQLSTATE", () => {
+    const epipe = Object.assign(new Error("write EPIPE"), { code: "EPIPE" });
+    const sanitized = sanitizeMigrationError(epipe, "0118_epipe");
+    expect(sanitized.sqlstate).toBeNull();
+    expect(sanitized.summary).toBe("connection_error (EPIPE)");
+  });
 });
 
 describe("runMigrations — timeouts, lock retry, and non-transactional execution", () => {
@@ -638,5 +645,36 @@ describe("runMigrations — timeouts, lock retry, and non-transactional executio
       expect(err.sanitized.summary).toContain("overall_migration_timeout");
     }
     expect(fake.calls.some((c) => c.sql.startsWith("RESET "))).toBe(false);
+  });
+
+  it("reports missing/corrupt journal or invalid schema ident as migration_preflight_error", async () => {
+    const fake = createFakeExecutor();
+
+    const missingFolderErr = await runMigrations(fake.executor, {
+      migrationsFolder: path.join(tmpdir(), "nonexistent-drizzle-folder-xyz"),
+      log: () => undefined,
+    }).catch((caught: unknown) => caught);
+
+    expect(missingFolderErr).toBeInstanceOf(MigrationExecutionError);
+    if (missingFolderErr instanceof MigrationExecutionError) {
+      expect(missingFolderErr.sanitized.summary).toBe(
+        "migration_preflight_error"
+      );
+      expect(missingFolderErr.sanitized.sqlstate).toBeNull();
+    }
+
+    const dir = makeMigrationFolder([
+      { tag: "0000_ok", when: 1000, sql: "SELECT 1;" },
+    ]);
+    const badSchemaErr = await runMigrations(fake.executor, {
+      migrationsFolder: dir,
+      migrationsSchema: "bad schema; drop",
+      log: () => undefined,
+    }).catch((caught: unknown) => caught);
+
+    expect(badSchemaErr).toBeInstanceOf(MigrationExecutionError);
+    if (badSchemaErr instanceof MigrationExecutionError) {
+      expect(badSchemaErr.sanitized.summary).toBe("migration_preflight_error");
+    }
   });
 });

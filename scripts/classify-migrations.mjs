@@ -479,7 +479,7 @@ function extractAlterTableClauses(stmt) {
 }
 
 /**
- * Inspects a single top-level SQL statement and records destructive reasons
+ * Inspects a single SQL statement and records destructive reasons
  * and non-transactional requirements.
  *
  * @param {string} stmt
@@ -488,16 +488,30 @@ function extractAlterTableClauses(stmt) {
  *   requiresNonTransactional: { value: boolean },
  *   explicitTransaction: { value: boolean },
  * }} state
+ * @param {boolean} [inDoBlock=false]
  */
-function inspectStatement(stmt, state) {
+function inspectStatement(stmt, state, inDoBlock = false) {
   const preview = previewStatement(stmt);
   const addReason = (rule, message) => {
     state.reasons.push({ rule, message, statement: preview });
   };
 
-  // Explicit transaction control
-  if (/^(?:BEGIN|START\s+TRANSACTION|COMMIT|END|ROLLBACK)\b/i.test(stmt)) {
+  // Explicit transaction control (top-level only — PL/pgSQL DO blocks use
+  // BEGIN / END for block structure, not transaction boundaries).
+  if (
+    !inDoBlock &&
+    /^(?:BEGIN|START\s+TRANSACTION|COMMIT|END|ROLLBACK)\b/i.test(stmt)
+  ) {
     state.explicitTransaction.value = true;
+  }
+
+  // Dynamic SQL inside DO blocks can execute arbitrary destructive DDL/DML.
+  if (inDoBlock && /^EXECUTE\b/i.test(stmt)) {
+    addReason(
+      "dynamic-sql-execute",
+      "Dynamic EXECUTE inside a DO block can perform unanalyzed destructive changes"
+    );
+    return;
   }
 
   // Non-transactional DDL detection
@@ -512,7 +526,7 @@ function inspectStatement(stmt, state) {
     state.requiresNonTransactional.value = true;
   }
 
-  // 1. DROP statements
+  // 1. DROP & REVOKE statements
   if (/^DROP\s+TABLE\b/i.test(stmt)) {
     addReason("drop-table", "DROP TABLE permanently deletes a table");
     return;
@@ -527,6 +541,30 @@ function inspectStatement(stmt, state) {
   }
   if (/^DROP\s+INDEX\b/i.test(stmt)) {
     addReason("drop-index", "DROP INDEX removes an existing index");
+    return;
+  }
+  if (/^DROP\s+FUNCTION\b/i.test(stmt)) {
+    addReason("drop-function", "DROP FUNCTION removes a database function");
+    return;
+  }
+  if (/^DROP\s+(?:MATERIALIZED\s+)?VIEW\b/i.test(stmt)) {
+    addReason("drop-view", "DROP VIEW removes a database view");
+    return;
+  }
+  if (/^DROP\s+TRIGGER\b/i.test(stmt)) {
+    addReason("drop-trigger", "DROP TRIGGER removes a database trigger");
+    return;
+  }
+  if (/^DROP\s+SEQUENCE\b/i.test(stmt)) {
+    addReason("drop-sequence", "DROP SEQUENCE removes a database sequence");
+    return;
+  }
+  if (/^DROP\s+EXTENSION\b/i.test(stmt)) {
+    addReason("drop-extension", "DROP EXTENSION removes a database extension");
+    return;
+  }
+  if (/^REVOKE\b/i.test(stmt)) {
+    addReason("revoke", "REVOKE removes database privileges");
     return;
   }
 
@@ -603,7 +641,7 @@ function inspectStatement(stmt, state) {
         normalized = normalized.replace(controlPrefixRe, "").trim();
       }
       if (normalized.length > 0) {
-        inspectStatement(normalized, state);
+        inspectStatement(normalized, state, true);
       }
     }
     return;
@@ -939,6 +977,36 @@ export function lintMigrationFiles(filePaths, options = {}) {
     }
   }
 
+  const formatSquawkError = (err, context) => {
+    const stdout =
+      err && typeof err === "object" && "stdout" in err
+        ? String(err.stdout ?? "").trim()
+        : "";
+    const stderr =
+      err && typeof err === "object" && "stderr" in err
+        ? String(err.stderr ?? "").trim()
+        : "";
+    const combined = [stdout, stderr].filter(Boolean).join("\n");
+    if (combined) {
+      return context ? `${context}: ${combined}` : combined;
+    }
+    const code =
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      typeof err.code === "string"
+        ? err.code
+        : null;
+    if (code === "ENOENT") {
+      const detail = `squawk binary not found (ENOENT) — run \`pnpm install\` to install squawk-cli`;
+      return context ? `${context}: ${detail}` : detail;
+    }
+    const detail = code
+      ? `squawk failed (${code})`
+      : "squawk exited with a non-zero status";
+    return context ? `${context}: ${detail}` : detail;
+  };
+
   const runSquawk = (files, extraArgs) => {
     if (files.length === 0) return;
     try {
@@ -947,18 +1015,7 @@ export function lintMigrationFiles(filePaths, options = {}) {
         stdio: ["ignore", "pipe", "pipe"],
       });
     } catch (err) {
-      const stdout =
-        err && typeof err === "object" && "stdout" in err
-          ? String(err.stdout ?? "")
-          : "";
-      const stderr =
-        err && typeof err === "object" && "stderr" in err
-          ? String(err.stderr ?? "")
-          : "";
-      const combined = [stdout.trim(), stderr.trim()]
-        .filter(Boolean)
-        .join("\n");
-      errors.push(combined || "squawk exited with a non-zero status");
+      errors.push(formatSquawkError(err, ""));
     }
   };
 
@@ -976,13 +1033,7 @@ export function lintMigrationFiles(filePaths, options = {}) {
         }
       );
     } catch (err) {
-      const stderr =
-        err && typeof err === "object" && "stderr" in err
-          ? String(err.stderr ?? "").trim()
-          : "";
-      errors.push(
-        `squawk config check failed: ${stderr || "unknown squawk error"}`
-      );
+      errors.push(formatSquawkError(err, "squawk config check failed"));
     }
   } else {
     runSquawk(toLintTransactional, []);

@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 
+import { isLocalDatabaseUrl } from "../assert-local-db.mjs";
 import {
   extractConcurrentIndexTargets,
   hasNonTransactionalPragma,
   splitExecutableSqlStatements,
 } from "../classify-migrations.mjs";
-import { describeTarget, isCloudDatabaseUrl } from "./db-target.mjs";
+import { describeTarget } from "./db-target.mjs";
 
 export const LOCK_TIMEOUT = "5s";
 export const STATEMENT_TIMEOUT = "30s";
@@ -22,10 +23,13 @@ export const TRANSACTION_POOLER_PORT = "6543";
 export const SQLSTATE_LOCK_NOT_AVAILABLE = "55P03";
 export const SQLSTATE_UNDEFINED_TABLE = "42P01";
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
-const SAFE_SQLSTATE_RE = /^[0-9A-Z]{5}$/;
+// Every PostgreSQL SQLSTATE is 5 uppercase alphanumeric chars with at least
+// one digit (e.g. 23505, 42P01, 55P03, XX000), distinguishing them from
+// 5-letter Node errno codes like EPIPE.
+const SAFE_SQLSTATE_RE = /^(?=.*\d)[0-9A-Z]{5}$/;
 const SAFE_IDENTIFIER_RE = /^[a-zA-Z_][a-zA-Z0-9_$]{0,62}$/;
 const SAFE_RUNTIME_ERROR_CODES = new Set([
+  "MIGRATION_PREFLIGHT_ERROR",
   "MIGRATION_TIMEOUT",
   "ECONNREFUSED",
   "ENOTFOUND",
@@ -136,6 +140,15 @@ export interface SanitizedMigrationError {
   readonly isUndefinedTable: boolean;
 }
 
+export class MigrationPreflightError extends Error {
+  readonly code = "MIGRATION_PREFLIGHT_ERROR";
+
+  constructor(reason: string) {
+    super(`Migration preflight failed: ${reason}`);
+    this.name = "MigrationPreflightError";
+  }
+}
+
 export class MigrationOverallTimeoutError extends Error {
   readonly code = "MIGRATION_TIMEOUT";
 
@@ -216,26 +229,11 @@ function isLocalTarget(
   connectionString: string,
   env: Readonly<Record<string, string | undefined>>
 ): boolean {
-  if (isCloudDatabaseUrl(connectionString)) return false;
-  let host: string;
   try {
-    const rawHost = new URL(connectionString).hostname.toLowerCase();
-    // Node's URL.hostname retains brackets around IPv6 literals (e.g. "[::1]").
-    host =
-      rawHost.startsWith("[") && rawHost.endsWith("]")
-        ? rawHost.slice(1, -1)
-        : rawHost;
+    return isLocalDatabaseUrl(connectionString, env);
   } catch {
     return false;
   }
-  if (LOCAL_HOSTS.has(host)) return true;
-  const allowlist = new Set(
-    (env["PINPOINT_DEV_DB_HOSTS"] ?? "")
-      .split(",")
-      .map((entry) => entry.trim().toLowerCase())
-      .filter((entry) => entry.length > 0)
-  );
-  return allowlist.has(host);
 }
 
 /**
@@ -343,13 +341,10 @@ export function sanitizeMigrationError(
   for (let depth = 0; depth < 5 && isObjectRecord(current); depth += 1) {
     const rawCode = readRecordProp(current, "code");
     if (rawCode !== null) {
-      if (sqlstate === null && SAFE_SQLSTATE_RE.test(rawCode)) {
-        sqlstate = rawCode;
-      } else if (
-        runtimeCode === null &&
-        SAFE_RUNTIME_ERROR_CODES.has(rawCode)
-      ) {
+      if (runtimeCode === null && SAFE_RUNTIME_ERROR_CODES.has(rawCode)) {
         runtimeCode = rawCode;
+      } else if (sqlstate === null && SAFE_SQLSTATE_RE.test(rawCode)) {
+        sqlstate = rawCode;
       }
     }
 
@@ -367,6 +362,8 @@ export function sanitizeMigrationError(
   let summary: string;
   if (sqlstate !== null) {
     summary = SQLSTATE_SUMMARIES[sqlstate] ?? "postgres_error";
+  } else if (runtimeCode === "MIGRATION_PREFLIGHT_ERROR") {
+    summary = "migration_preflight_error";
   } else if (runtimeCode === "MIGRATION_TIMEOUT") {
     summary =
       "overall_migration_timeout (connection closed; in-flight DDL outcome may be unknown — inspect database state before retrying)";
@@ -440,39 +437,51 @@ export function loadMigrationsFromFolder(
   migrationsFolder: string
 ): LoadedMigration[] {
   const journalPath = join(migrationsFolder, "meta", "_journal.json");
-  const parsedJournal: unknown = JSON.parse(readFileSync(journalPath, "utf8"));
+  let parsedJournal: unknown;
+  try {
+    parsedJournal = JSON.parse(readFileSync(journalPath, "utf8"));
+  } catch {
+    throw new MigrationPreflightError("unreadable or invalid Drizzle journal");
+  }
   if (
     !isObjectRecord(parsedJournal) ||
     !Array.isArray(parsedJournal["entries"])
   ) {
-    throw new Error(`Invalid Drizzle journal at ${journalPath}`);
+    throw new MigrationPreflightError("invalid Drizzle journal structure");
   }
 
   const rawEntries: unknown[] = parsedJournal["entries"];
   const entries: MigrationJournalEntry[] = [];
   for (const item of rawEntries) {
     if (!isMigrationJournalEntry(item)) {
-      throw new Error(`Malformed Drizzle journal entry in ${journalPath}`);
+      throw new MigrationPreflightError("malformed Drizzle journal entry");
     }
     entries.push(item);
   }
-  const drizzleMetas = readMigrationFiles({ migrationsFolder });
+  let drizzleMetas: ReturnType<typeof readMigrationFiles>;
+  try {
+    drizzleMetas = readMigrationFiles({ migrationsFolder });
+  } catch {
+    throw new MigrationPreflightError("failed to read Drizzle migration files");
+  }
 
   if (entries.length !== drizzleMetas.length) {
-    throw new Error(
-      `Journal entries (${entries.length}) do not match readMigrationFiles (${drizzleMetas.length})`
+    throw new MigrationPreflightError(
+      "journal entry count does not match migration files"
     );
   }
 
   return entries.map((entry, idx) => {
     const meta = drizzleMetas[idx];
     if (!meta) {
-      throw new Error(`Missing migration metadata for ${entry.tag}`);
+      throw new MigrationPreflightError("missing migration metadata entry");
     }
-    const rawSql = readFileSync(
-      join(migrationsFolder, `${entry.tag}.sql`),
-      "utf8"
-    );
+    let rawSql: string;
+    try {
+      rawSql = readFileSync(join(migrationsFolder, `${entry.tag}.sql`), "utf8");
+    } catch {
+      throw new MigrationPreflightError("missing migration SQL file");
+    }
     const nonTransactional = hasNonTransactionalPragma(rawSql);
     const concurrentIndexes = nonTransactional
       ? extractConcurrentIndexTargets(rawSql)
@@ -537,7 +546,7 @@ export function partitionPendingMigrations(
 
 function quoteIdent(identifier: string): string {
   if (!SAFE_IDENTIFIER_RE.test(identifier)) {
-    throw new Error(`Unsafe SQL identifier: ${identifier}`);
+    throw new MigrationPreflightError("unsafe SQL identifier");
   }
   return `"${identifier}"`;
 }
@@ -681,10 +690,6 @@ export async function runMigrations(
   const log = options.log ?? ((line: string) => console.log(line));
 
   const deadlineMs = now() + overallTimeoutMs;
-  const schemaIdent = quoteIdent(migrationsSchema);
-  const tableIdent = quoteIdent(migrationsTable);
-
-  const loaded = loadMigrationsFromFolder(options.migrationsFolder);
 
   let activeTag: string | null = null;
   let lockRetries = 0;
@@ -698,6 +703,9 @@ export async function runMigrations(
   };
 
   try {
+    const schemaIdent = quoteIdent(migrationsSchema);
+    const tableIdent = quoteIdent(migrationsTable);
+    const loaded = loadMigrationsFromFolder(options.migrationsFolder);
     await withOverallTimeout(
       async () => {
         await executor.executeUnsafe(
