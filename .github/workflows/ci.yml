@@ -1,142 +1,92 @@
 name: CI
 
+# Spec: docs/feature-specs/release-pipeline.md §2
+#
+# Runs on pull requests and merge_group only. Redundant `push: main` E2E runs
+# are retired because the merge queue already verified the exact commit before
+# landing, and Deploy Gate + Nightly test `main` (§2.10).
 on:
-  push:
-    branches:
-      - main
   pull_request:
     branches:
       - main
       - claude/**
-  # The merge queue's run: main plus every PR ahead in the queue plus this one,
-  # tested together before any of them lands. CI Gate is required here too, so
-  # the jobs a PR runs (path filter included) run again on the combined commit;
-  # the filter diffs the whole group against main (merge_group.base_sha).
   merge_group:
     types: [checks_requested]
 
 permissions: read-all  # zizmor: ignore[excessive-permissions]
 
-# PR runs: a new push cancels the run in progress. Main runs: one at a time,
-# never cancelled mid-run. Merge-queue runs each get their own ref
-# (gh-readonly-queue/main/pr-<n>-<sha>), so they never share a group and are
-# never cancelled here; the queue itself discards a group it no longer needs.
-#
-# A PR push supersedes the one before it — same branch, same question, and the
-# older answer is worthless — so cancelling saves runners with nothing lost.
-#
-# Main shares one group with `cancel-in-progress: false`. A running main run
-# always finishes, so the post-merge comprehensive verdict is never cut off
-# mid-suite (run 31755670441 lost its Full verdict that way under PP-tbhv's
-# original shared group with cancel-in-progress). GitHub keeps at most one
-# more run waiting: a newer push to main cancels the waiting run before it
-# starts and waits in its place. Commits in a merge burst therefore get no run
-# of their own. The next run that executes covers them: the `changes` job's
-# code filter diffs against the last main commit a run passed on, not this
-# push's `before`, so their code still selects E2E. (Dependency changes are
-# audited on their PRs; the push audit stays per push.) A red result may come
-# from any commit since the last passing one, and while main stays red every
-# main run repeats the jobs the red range selects.
-#
-# A re-run joins this group too: re-running a main run while a newer merge's
-# run is waiting cancels that waiting run.
-#
-# This replaces per-SHA groups (PP-tbhv), which never cancelled but let every
-# merge run at once — up to 10 concurrent main runs in a day, each holding
-# runners under the account's 20-job cap while PR jobs queued. A main run takes
-# ~15-20 minutes (the comprehensive legs run in parallel, PP-yva7.3), so a
-# merge normally waits at most one run before a run covering it starts (a
-# hung run holds the slot until its job timeouts end it).
-# (PP-yva7.7.)
+# PR pushes supersede the run in progress; merge-queue runs get their own ref
+# (gh-readonly-queue/main/pr-<n>-<sha>) and are never cancelled here.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Detect which files changed so non-website PRs skip the expensive jobs
-  # (integration, migrations, Supabase, E2E). `static` and `linters` always
-  # run, so a hole in this filter can skip E2E but never type-check, lint,
-  # unit tests or the build.
+  # ============================================================================
+  # Detect Changes: docs-only ~30s fast path + ~10 coarse E2E/pooler buckets
   #
-  # "Non-website": docs and *.md, .beads, agent configs (.agent[s], .claude,
-  # .codex), non-TS/JS files under scripts/ (py/sh/sql/json/txt and
-  # scripts/tests/**), editor/git configs, test/linter configs, and the
-  # GitHub configs/workflows that don't affect this workflow. TS/JS under
-  # scripts/ and package.json count as code (scripts/migrate-production.ts runs
-  # on every prod build; PP-9jar). ci.yml and .github/actions/** always count.
-  #
-  # predicate-quantifier 'every' with a positive '**' plus negative exclusions:
-  # a file is "code" only if it is excluded by none of them. New or unknown
-  # paths default to running full CI.
-  #
-  # Why 'every' and not 'some': under 'some', the positive '**' matches every
-  # file by itself, short-circuiting the negative exclusions and forcing
-  # has_code=true on every PR. PR #1327 / PP-r5v shipped 'some' and the
-  # filter never fired (e.g. PR #1386, a single .agent/skills/*.md change,
-  # still ran the full E2E suite).
+  # - `has_code` uses predicate-quantifier 'every' with '**' + exclusions so any
+  #   unknown or newly added file defaults to running full CI (fail-closed).
+  # - Docs-only / non-website PRs skip `static`, `test-integration`, and
+  #   `test-e2e`, running only `changes` + `linters` + `ci-gate` (~30s).
+  # - Ordinary code PRs run affected E2E tests selected from ~10 coarse
+  #   folder-based buckets plus any directly changed E2E spec files (§2.5).
+  # - Sensitive paths, dependency updates, or unbucketed code run the whole E2E
+  #   suite (§2.6).
+  # - DB access layer or dependency changes run pre-merge E2E through the
+  #   Supavisor `:6543` transaction pooler (§2.7).
+  # ============================================================================
   changes:
     name: Detect Changes
-    # Short jobs run on GitHub-hosted runners: a Bazzite VM takes about 27 s to
-    # boot, longer than these jobs would save there (scripts/bazzite-runner/README.md).
     runs-on: ubuntu-latest
     outputs:
-      code: ${{ steps.set-code.outputs.code }}
-      deps: ${{ steps.base.outputs.force == 'true' && 'true' || steps.deps-filter.outputs.deps }}
+      code: ${{ steps.filter.outputs.has_code }}
+      deps: ${{ steps.buckets.outputs.deps }}
+      db: ${{ steps.buckets.outputs.db }}
+      e2e_mode: ${{ steps.e2e-plan.outputs.mode }}
+      e2e_buckets: ${{ steps.e2e-plan.outputs.buckets }}
+      e2e_changed_specs: ${{ steps.buckets.outputs.e2e_specs_files }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
         with:
           egress-policy: audit
 
+      # Front-door PR author & fork guard: fail closed BEFORE checking out PR
+      # code or starting any downstream/Bazzite job. merge_group passes through.
+      - name: Guard PR author and fork
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          if [ -z "$HEAD_REPO" ] || [ "$HEAD_REPO" != "$BASE_REPO" ]; then
+            echo "::error::Fork pull requests are blocked from running CI automatically."
+            exit 1
+          fi
+          author_lc=$(printf '%s' "$PR_AUTHOR" | tr '[:upper:]' '[:lower:]')
+          case "$author_lc" in
+            timothyfroehlich|'pinpoint-agent[bot]'|'dependabot[bot]'|'renovate[bot]'|'claude[bot]'|'github-actions[bot]')
+              echo "Authorized PR author: $PR_AUTHOR"
+              ;;
+            *)
+              echo "::error::Untrusted PR author ($PR_AUTHOR) is not on the CI allowlist."
+              exit 1
+              ;;
+          esac
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
         with:
           persist-credentials: false
-          # Push runs diff back past `before` (next step) and merge-queue runs
-          # diff the group against merge_group.base_sha, both with git; PR runs
-          # use the API. Strings, because a bare 0 is falsy in an expression.
+          # Merge-queue runs diff the group against merge_group.base_sha with
+          # git; PR runs use the GitHub API. Strings because 0 is falsy.
           fetch-depth: ${{ github.event_name != 'pull_request' && '0' || '1' }}
-
-      # Main runs one at a time and a newer merge cancels the waiting run (see
-      # the concurrency block), so this push's `before` can skip merges whose
-      # run never started. Diffing against the last main commit a run PASSED on
-      # makes every change since then select the jobs that test it: a merge
-      # whose run was cancelled while waiting, cancelled mid-run, or failed
-      # before E2E ran (in setup, say) is still covered by the next run. Each
-      # passing run covered everything since the one before it, so the chain
-      # holds. (PP-yva7.7.)
-      - name: Find the last main commit CI passed on
-        id: base
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          # No narrower fallback: diffing from `before` could skip a superseded
-          # merge, and a run that passed that way would become the next base.
-          # When the base is unknown, every job runs instead.
-          # A run being re-run is in progress, so status=success already leaves
-          # it out; the select also ignores any other passing run of this same
-          # commit, so the diff is never empty against itself.
-          if ! sha=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=5" \
-            --jq "[.workflow_runs[] | select(.head_sha != \"$GITHUB_SHA\")][0].head_sha // empty"); then
-            echo "::warning::Could not list main's CI runs; running every job."
-            echo "force=true" >> "$GITHUB_OUTPUT"
-          elif [ -z "$sha" ]; then
-            echo "::warning::No passing main run found; running every job."
-            echo "force=true" >> "$GITHUB_OUTPUT"
-          elif ! git merge-base --is-ancestor "$sha" HEAD; then
-            echo "::warning::Last passing main run ($sha) is not an ancestor of this commit (a re-run of an older commit?); running every job."
-            echo "force=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Diffing against $sha, the last main commit CI passed on."
-            echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          fi
 
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # ratchet:dorny/paths-filter@v4.0.3
         with:
-          base: ${{ steps.base.outputs.sha }}
           predicate-quantifier: "every"
           filters: |
             has_code:
@@ -169,38 +119,278 @@ jobs:
               - '!.github/renovate.json'
               - '!.github/CODEOWNERS'
               - '!.github/workflows/ownerless-renovate-issues.yaml'
-      # Separate filter for dependency changes using default "some" quantifier
-      # so deps=true when ANY changed file is a dependency file (not ALL).
-      - id: deps-filter
+
+      - id: buckets
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # ratchet:dorny/paths-filter@v4.0.3
-        # Per push, not reached back: the push audit compares against
-        # `before`, and every lockfile change was already audited on its PR.
         with:
+          list-files: json
           filters: |
             deps:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
-      - name: Determine code changes
-        id: set-code
+            db:
+              - 'src/server/db/**'
+              - 'drizzle/**'
+              - 'drizzle.config.ts'
+              - 'supabase/**'
+              - 'scripts/migrate-production.ts'
+              - 'scripts/lib/pg-client.mjs'
+              - 'pnpm-lock.yaml'
+            sensitive:
+              - 'src/server/**'
+              - 'src/proxy.ts'
+              - 'src/instrumentation*.ts'
+              - 'src/app/layout.tsx'
+              - 'src/app/globals.css'
+              - 'src/app/error.tsx'
+              - 'src/app/global-error.tsx'
+              - 'src/app/not-found.tsx'
+              - 'src/app/(app)/layout.tsx'
+              - 'src/app/api/**'
+              - 'src/lib/auth/**'
+              - 'src/lib/permissions/**'
+              - 'src/lib/supabase/**'
+              - 'src/lib/actions/**'
+              - 'src/lib/db/**'
+              - 'src/lib/runtime-env.ts'
+              - 'src/lib/url.ts'
+              - 'src/lib/rate-limit.ts'
+              - 'src/lib/sanitize-html-config.ts'
+              - 'src/lib/mcp/**'
+              - 'src/lib/query-recorder/**'
+              - 'src/components/ui/**'
+              - 'src/components/layout/**'
+              - 'drizzle/**'
+              - 'supabase/**'
+              - 'next.config.ts'
+              - 'vercel.json'
+              - 'playwright.config.ts'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
+              - 'e2e/global-setup.ts'
+              - 'e2e/auth.setup.ts'
+              - 'e2e/support/**'
+            bucket_auth:
+              - 'src/app/(auth)/**'
+              - 'src/components/password-*.tsx'
+              - 'src/components/CookieConsentBanner.tsx'
+              - 'src/lib/cookies/**'
+              - 'src/lib/login-url.ts'
+            bucket_machines:
+              - 'src/app/(app)/m/**'
+              - 'src/app/(app)/machines/**'
+              - 'src/components/machines/**'
+              - 'src/components/settings-tags/**'
+              - 'src/components/print/**'
+              - 'src/lib/machines/**'
+              - 'src/lib/export/**'
+              - 'src/lib/opdb/**'
+              - 'src/lib/pintips/**'
+              - 'src/lib/iscored/**'
+              - 'src/services/machines.ts'
+              - 'src/services/machine-settings.ts'
+              - 'src/services/settings-tags.ts'
+            bucket_issues:
+              - 'src/app/(app)/issues/**'
+              - 'src/app/(app)/report/**'
+              - 'src/app/(app)/mentions/**'
+              - 'src/components/issues/**'
+              - 'src/components/editor/**'
+              - 'src/components/images/**'
+              - 'src/lib/issues/**'
+              - 'src/lib/report/**'
+              - 'src/lib/tiptap/**'
+              - 'src/lib/blob/**'
+              - 'src/services/issues.ts'
+            bucket_collections:
+              - 'src/app/(app)/c/**'
+              - 'src/components/collections/**'
+              - 'src/components/machine-groups/**'
+              - 'src/components/tags/**'
+              - 'src/components/list-view/**'
+              - 'src/lib/collections/**'
+              - 'src/lib/machine-groups/**'
+              - 'src/lib/tags/**'
+              - 'src/lib/list-view/**'
+              - 'src/lib/share/**'
+            bucket_pinballmap:
+              - 'src/components/pinballmap/**'
+              - 'src/lib/pinballmap/**'
+            bucket_notifications:
+              - 'src/app/(app)/notifications/**'
+              - 'src/components/notifications/**'
+              - 'src/lib/notifications/**'
+              - 'src/lib/notifications.ts'
+              - 'src/lib/email/**'
+              - 'src/lib/discord/**'
+            bucket_admin_users:
+              - 'src/app/(app)/admin/**'
+              - 'src/app/(app)/settings/**'
+              - 'src/app/(app)/u/**'
+              - 'src/components/users/**'
+              - 'src/components/people/**'
+              - 'src/components/integrations/**'
+              - 'src/lib/users/**'
+              - 'src/lib/profiles/**'
+            bucket_dashboard_site:
+              - 'src/app/(app)/dashboard/**'
+              - 'src/app/(app)/help/**'
+              - 'src/app/(site)/**'
+              - 'src/components/dashboard/**'
+              - 'src/components/help/**'
+              - 'src/components/summary-widgets/**'
+              - 'src/lib/dashboard/**'
+              - 'src/lib/quick-search/**'
+              - 'src/lib/timeline/**'
+              - 'content/**'
+            e2e_specs:
+              - 'e2e/**/*.spec.ts'
+
+      - name: Compute E2E execution plan
+        id: e2e-plan
         env:
-          HAS_CODE: ${{ steps.filter.outputs.has_code }}
-          FORCE: ${{ steps.base.outputs.force }}
+          DEPS: ${{ steps.buckets.outputs.deps }}
+          DB: ${{ steps.buckets.outputs.db }}
+          SENSITIVE: ${{ steps.buckets.outputs.sensitive }}
+          B_AUTH: ${{ steps.buckets.outputs.bucket_auth }}
+          B_MACHINES: ${{ steps.buckets.outputs.bucket_machines }}
+          B_ISSUES: ${{ steps.buckets.outputs.bucket_issues }}
+          B_COLLECTIONS: ${{ steps.buckets.outputs.bucket_collections }}
+          B_PINBALLMAP: ${{ steps.buckets.outputs.bucket_pinballmap }}
+          B_NOTIFICATIONS: ${{ steps.buckets.outputs.bucket_notifications }}
+          B_ADMIN_USERS: ${{ steps.buckets.outputs.bucket_admin_users }}
+          B_DASHBOARD_SITE: ${{ steps.buckets.outputs.bucket_dashboard_site }}
+          B_E2E_SPECS: ${{ steps.buckets.outputs.e2e_specs }}
         run: |
-          if [ "$HAS_CODE" = "true" ] || [ "$FORCE" = "true" ]; then
-            echo "code=true" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          matched=()
+          [ "$B_AUTH" = "true" ] && matched+=(auth)
+          [ "$B_MACHINES" = "true" ] && matched+=(machines)
+          [ "$B_ISSUES" = "true" ] && matched+=(issues)
+          [ "$B_COLLECTIONS" = "true" ] && matched+=(collections)
+          [ "$B_PINBALLMAP" = "true" ] && matched+=(pinballmap)
+          [ "$B_NOTIFICATIONS" = "true" ] && matched+=(notifications)
+          [ "$B_ADMIN_USERS" = "true" ] && matched+=(admin_users)
+          [ "$B_DASHBOARD_SITE" = "true" ] && matched+=(dashboard_site)
+
+          if [ "$SENSITIVE" = "true" ] || [ "$DEPS" = "true" ] || [ "$DB" = "true" ]; then
+            echo "mode=all" >> "$GITHUB_OUTPUT"
+            echo "buckets=" >> "$GITHUB_OUTPUT"
+          elif [ "${#matched[@]}" -gt 0 ] || [ "$B_E2E_SPECS" = "true" ]; then
+            IFS=,
+            echo "mode=subset" >> "$GITHUB_OUTPUT"
+            echo "buckets=${matched[*]}" >> "$GITHUB_OUTPUT"
           else
-            echo "code=false" >> "$GITHUB_OUTPUT"
+            # Fail-safe: unbucketed code changes run the entire E2E suite.
+            echo "mode=all" >> "$GITHUB_OUTPUT"
+            echo "buckets=" >> "$GITHUB_OUTPUT"
           fi
 
-  # Static checks, unit tests and build. Always runs (no path filter), so a
-  # change that only touches files the filter treats as non-code still gets
-  # type-checked, linted and unit-tested.
+  # ============================================================================
+  # Fast Linters — always runs (~30s), the sole heavy-free check on docs-only PRs.
+  # All binary linters come from the cached mise toolchain (zero apt-get / curl).
+  # ============================================================================
+  linters:
+    name: Fast Linters
+    runs-on: ubuntu-latest
+    needs: changes
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # Gitleaks scans the commits, not the tree
+
+      - name: Setup locked Python and linter toolchain
+        uses: $/.github/actions/setup-mise
+        with:
+          install-args: "--locked python ruff zizmor actionlint gitleaks shellcheck"
+          cache-pnpm: "false"
+
+      - name: Cache pip packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # ratchet:actions/cache@v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/requirements.txt') }}
+
+      - name: Install Python test and YAML lint dependencies
+        run: python3 -m pip install -r scripts/requirements.txt
+
+      # The gitleaks CLI from mise (not gitleaks-action, which requires a
+      # license key in an organization repo).
+      - name: Gitleaks secret scan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+        run: |
+          set -euo pipefail
+          case "$EVENT_NAME" in
+            pull_request) range="${PR_BASE}..${PR_HEAD}" ;;
+            merge_group) range="${MQ_BASE}..${MQ_HEAD}" ;;
+            *) range="-1 HEAD" ;;
+          esac
+          gitleaks git --redact --verbose --exit-code=2 \
+            --log-opts="--no-merges --first-parent ${range}" .
+
+      - name: YAML lint
+        run: yamllint .
+
+      - name: Check skill frontmatter
+        run: python3 scripts/check_skill_frontmatter.py
+
+      # actionlint reads .github/actionlint.yaml, which ignores self-repo
+      # `uses: $/...` references until rhysd/actionlint#711.
+      - name: Action lint
+        run: |
+          find .github/workflows \( -name '*.yml' -o -name '*.yaml' \) \
+            ! -name '*.lock.yml' -print0 | xargs -0 actionlint
+
+      - name: Ruff check
+        run: ruff check scripts/
+
+      - name: Ruff format check
+        run: ruff format --check scripts/
+
+      - name: Pytest (scripts)
+        run: python3 -m pytest scripts/tests/
+
+      - name: Check E2E spec locations
+        run: python3 scripts/check_e2e_spec_locations.py
+
+      - name: ShellCheck
+        run: find scripts/ .claude/hooks/ -name '*.sh' -print0 | xargs -0 shellcheck
+
+      - name: Zizmor (GitHub Actions security)
+        run: |
+          find .github/workflows .github/actions \
+            \( -name '*.yml' -o -name '*.yaml' \) ! -name '*.lock.yml' -print0 \
+            | xargs -0 zizmor --min-severity low --format plain
+
+      - name: Ratchet Check (pinned actions)
+        uses: sethvargo/ratchet@a7ead07a89972fef4316ad196af18f87ac77bb97  # ratchet:sethvargo/ratchet@main
+        with:
+          files: |
+            .github/actions/*/action.yml
+            .github/workflows/*.yml
+            .github/workflows/*.yaml
+
+  # ============================================================================
+  # Static checks, unit tests, and single shared `next build` artifact.
+  # Skipped on docs-only / non-website PRs (§2.1).
+  # ============================================================================
   static:
     name: Static checks, unit tests, build
-    # Bazzite runner (scripts/bazzite-runner/README.md): Tim's machine takes a
-    # first-attempt run while its lease is newer than the run's event. A lapsed
-    # lease, any re-run, and every other event go to ubuntu-latest. The lease is
-    # UTC and compares as a string, so only a UTC event time is compared.
     runs-on: >-
       ${{ github.run_attempt == 1
       && ((github.event_name == 'merge_group'
@@ -214,6 +404,8 @@ jobs:
       && github.triggering_actor == 'timothyfroehlich'
       && vars.BAZZITE_PR_LEASE > github.event.pull_request.updated_at))
       && format('pinpoint-run-{0}-l', github.run_id) || 'ubuntu-latest' }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.deps == 'true'
     timeout-minutes: 30
     steps:
       - name: Harden Runner
@@ -260,144 +452,38 @@ jobs:
           set +a
           pnpm run test:_run
 
+      # Built once with CI's deterministic local Supabase URL/key and
+      # VERCEL_ENV=development so downstream E2E jobs reuse `.next` directly
+      # via `PLAYWRIGHT_SKIP_BUILD=1` instead of rebuilding.
       - name: Build application
+        env:
+          VERCEL_ENV: "development"
+          NEXT_PUBLIC_SUPABASE_URL: "http://localhost:24321"
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH"
+          NEXT_PUBLIC_SITE_URL: "http://localhost:3000"
         run: |
           set -a
           source .env.ci
           set +a
+          export VERCEL_ENV="development"
+          export NEXT_PUBLIC_SUPABASE_URL="http://localhost:24321"
+          export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH"
+          export NEXT_PUBLIC_SITE_URL="http://localhost:3000"
           pnpm run build
 
-  # Job count, not job length, is what makes PR CI slow: every job waits for one
-  # of the account's 20 concurrent runner slots, and in a busy hour a job waits
-  # ~10 minutes for one and then runs 3-5. So checks that need the same setup
-  # share a job, and nothing runs as its own job to save a minute of wall clock.
-  # A code PR run is 7 jobs: Detect Changes, Static, Fast Linters, Integration,
-  # E2E Smoke, E2E Full, CI Gate. Under the old 15 (2026-11-15 measurements,
-  # PP-bg1u), two PRs pushed together filled the cap.
-  #
-  # There is no dependency-cache job. `static` saves the node_modules cache
-  # (actions/cache), and every other job restores it and installs on a miss,
-  # so a lockfile change costs each job one install instead of a queue hop.
-
-  # Fast linters that always run — cheap enough to never skip. Gitleaks runs
-  # here, not in a job of its own (~20s of work against a slot's ~2 min of
-  # wait and setup).
-  linters:
-    name: Fast Linters
-    # Short jobs run on GitHub-hosted runners: a Bazzite VM takes about 27 s to
-    # boot, longer than these jobs would save there (scripts/bazzite-runner/README.md).
-    runs-on: ubuntu-latest
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
+      - name: Upload shared Next.js build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
         with:
-          egress-policy: audit
+          name: next-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .next/
+          include-hidden-files: true
+          retention-days: 1
 
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0  # Gitleaks scans the commits, not the tree
-
-      # The gitleaks CLI, not gitleaks-action: the action refuses to run in a
-      # repository owned by an organization without a GITLEAKS_LICENSE key,
-      # and PinPoint moved to the advacar-dev org. The CLI needs no key. Same scan
-      # as the action: the commits this event introduces, merges skipped.
-      - name: Gitleaks secret scan
-        env:
-          GITLEAKS_VERSION: "8.30.1"
-          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          PUSH_AFTER: ${{ github.event.after }}
-          MQ_BASE: ${{ github.event.merge_group.base_sha }}
-          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
-        run: |
-          set -euo pipefail
-          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -fsSL -o "$RUNNER_TEMP/$tarball" \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
-          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
-          case "$EVENT_NAME" in
-            pull_request) range="${PR_BASE}..${PR_HEAD}" ;;
-            merge_group) range="${MQ_BASE}..${MQ_HEAD}" ;;
-            push)
-              if [[ -z "$PUSH_BEFORE" || "$PUSH_BEFORE" =~ ^0+$ ]]; then
-                range="-1 ${PUSH_AFTER}"
-              else
-                range="${PUSH_BEFORE}..${PUSH_AFTER}"
-              fi ;;
-            *) range="-1 HEAD" ;;
-          esac
-          "$RUNNER_TEMP/gitleaks" git --redact --verbose --exit-code=2 \
-            --log-opts="--no-merges --first-parent ${range}" .
-
-      - name: Install system linters
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y yamllint shellcheck
-
-      - name: Setup locked Python toolchain
-        uses: $/.github/actions/setup-mise
-        with:
-          install-args: "--locked python ruff zizmor actionlint"
-          cache-pnpm: "false"
-
-      - name: Install Python test dependencies
-        run: python3 -m pip install -r scripts/requirements.txt
-
-      - name: YAML lint
-        run: yamllint .
-
-      - name: Check skill frontmatter
-        run: python3 scripts/check_skill_frontmatter.py
-
-      # actionlint reads .github/actionlint.yaml, which ignores the
-      # self-repository `uses: $/...` references until rhysd/actionlint#711.
-      - name: Action lint
-        run: |
-          find .github/workflows \( -name '*.yml' -o -name '*.yaml' \) \
-            ! -name '*.lock.yml' -print0 | xargs -0 actionlint
-
-      - name: Ruff check
-        run: ruff check scripts/
-
-      - name: Ruff format check
-        run: ruff format --check scripts/
-
-      - name: Pytest (scripts)
-        run: python3 -m pytest scripts/tests/
-
-      - name: Check E2E spec locations
-        run: python3 scripts/check_e2e_spec_locations.py
-
-      - name: ShellCheck
-        run: find scripts/ .claude/hooks/ -name '*.sh' -print0 | xargs -0 shellcheck
-
-      - name: Zizmor (GitHub Actions security)
-        run: |
-          find .github/workflows \( -name '*.yml' -o -name '*.yaml' \) \
-            ! -name '*.lock.yml' -print0 \
-            | xargs -0 zizmor --min-severity low --format plain \
-                .github/actions/setup-mise/action.yml
-
-      - name: Ratchet Check (pinned actions)
-        uses: sethvargo/ratchet@a7ead07a89972fef4316ad196af18f87ac77bb97  # ratchet:sethvargo/ratchet@main
-        with:
-          files: |
-            .github/actions/setup-mise/action.yml
-            .github/workflows/ci.yml
-
-  # PGlite integration tests, plus `pnpm audit` when the lockfile changed.
+  # ============================================================================
+  # PGlite integration tests + fail-closed `pnpm audit` (§2.2, §2.3).
+  # ============================================================================
   test-integration:
     name: Integration Tests
-    # Bazzite runner (scripts/bazzite-runner/README.md): Tim's machine takes a
-    # first-attempt run while its lease is newer than the run's event. A lapsed
-    # lease, any re-run, and every other event go to ubuntu-latest. The lease is
-    # UTC and compares as a string, so only a UTC event time is compared.
     runs-on: >-
       ${{ github.run_attempt == 1
       && ((github.event_name == 'merge_group'
@@ -423,9 +509,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
         with:
           persist-credentials: false
-          # The audit reads the base commit's lockfile. Strings, because a
-          # bare 0 is falsy in an expression.
-          fetch-depth: ${{ needs.changes.outputs.deps == 'true' && '0' || '1' }}
 
       - name: Setup locked mise toolchain
         id: toolchain
@@ -449,91 +532,32 @@ jobs:
           set +a
           pnpm run test:integration
 
-      # Only when the lockfile changed. Fails only on high/critical advisories
-      # the change adds over its base: one published against a version already
-      # locked on main is Dependabot's job (dependabot.yml security updates) and
-      # must not block unrelated dependency PRs. After the tests, and on their
-      # failure too, so one verdict never hides the other. pnpm audit reads the
-      # lockfile only. `--dir` keeps pnpm's mise shim resolving from the
-      # checkout.
-      - name: Run pnpm audit
+      # Fail-closed dependency vulnerability audit (§2.3): fails on actionable
+      # high/critical vulnerabilities (honoring any documented pnpm-workspace.yaml
+      # auditConfig allowlist) AND fails closed on registry/network errors after
+      # one transient retry.
+      - name: Run pnpm audit (fail-closed)
         if: ${{ !cancelled() && needs.changes.outputs.deps == 'true' }}
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
-          # Writes "<id> <package>: <title>" per high/critical advisory in the
-          # lockfile at $1 to $RUNNER_TEMP/$2.ids; fails when there is no report.
-          audit() {
-            local out="$RUNNER_TEMP/$2"
-            pnpm --dir "$1" --pm-on-fail=ignore audit --json >"$out.json" 2>"$out.err" || true
-            jq -e '.advisories | type == "object"' "$out.json" >/dev/null 2>&1 || return 1
-            jq -r '.advisories | to_entries[]
-              | select(.value.severity == "high" or .value.severity == "critical")
-              | "\(.key) \(.value.module_name): \(.value.title)"' "$out.json" >"$out.ids"
-          }
-
-          if ! audit . head; then
-            cat "$RUNNER_TEMP/head.json" "$RUNNER_TEMP/head.err"
-            registry_errors="ERR_PNPM_AUDIT_BAD_RESPONSE|ERR_PNPM_AUDIT_REGISTRY"
-            registry_errors+="|ECONNREFUSED|EAI_AGAIN|ETIMEDOUT"
-            if grep -qE "$registry_errors" "$RUNNER_TEMP/head.json" "$RUNNER_TEMP/head.err"; then
-              echo "::warning::pnpm audit skipped: registry error"
+          set -euo pipefail
+          for attempt in 1 2; do
+            if pnpm --pm-on-fail=ignore audit --audit-level=high; then
               exit 0
             fi
-            echo "::error::pnpm audit produced no report."
-            exit 1
-          fi
-
-          base="$RUNNER_TEMP/base"
-          mkdir -p "$base"
-          for f in package.json pnpm-lock.yaml pnpm-workspace.yaml; do
-            git show "$BASE_SHA:$f" >"$base/$f" 2>/dev/null || rm -f "$base/$f"
+            if [ "$attempt" -eq 1 ]; then
+              echo "::warning::pnpm audit failed on attempt 1; retrying once in 5s..."
+              sleep 5
+            fi
           done
-          if ! audit "$base" base; then
-            echo "::warning::Could not audit the base lockfile; every advisory counts as new."
-            : >"$RUNNER_TEMP/base.ids"
-          fi
+          echo "::error::pnpm audit failed closed (high/critical advisory or registry failure)."
+          exit 1
 
-          new=$(awk 'FILENAME == ARGV[1] { seen[$1]; next } !($1 in seen)' \
-            "$RUNNER_TEMP/base.ids" "$RUNNER_TEMP/head.ids")
-          if [[ -s "$RUNNER_TEMP/base.ids" ]]; then
-            echo "Already on the base (Dependabot's job):"
-            cat "$RUNNER_TEMP/base.ids"
-          fi
-          if [[ -n "$new" ]]; then
-            echo "::error::This change adds high/critical advisories:"
-            echo "$new"
-            exit 1
-          fi
-          echo "No high/critical advisories added over the base."
-
-  # ==============================================================================
-  # PR E2E: two jobs, unsharded
-  #
-  # Each E2E job pays ~130s before its first test: ~95s of checkout, toolchain,
-  # cache restore and Supabase start, then ~35s of `next build` inside the
-  # Playwright step. The tests themselves are short (2026-11-15: ~45s per smoke
-  # project, ~3 min for Full on chromium at 3 workers). Sharding repeated that
-  # 130s on every shard and took a runner slot each, which under the account's
-  # 20-job cap costs far more in queueing than it saves in test time. One job
-  # per suite instead (PP-bg1u; the shards came from PP-yva7.2):
-  #   - Smoke runs chromium and Mobile Chrome in one Playwright process against
-  #     one database, as the comprehensive legs already do with three browsers.
-  #   - Full also runs the Supabase integration tests and checks the migration
-  #     metadata, since it already has a migrated Supabase stack. Setup
-  #     Supabase applies every migration to a fresh database, so a migration
-  #     that cannot apply fails there. E2E global setup fast-resets the
-  #     database, so the integration tests leave nothing behind for E2E.
-  # Both need only `changes`, so they start within a minute of the run, not
-  # after static and integration finish. CI Gate still needs every job; the cost
-  # is runner time spent on E2E in a run that static goes on to fail. (PP-yva7.1.)
-  # ==============================================================================
-  test-e2e-smoke:
-    name: E2E Smoke Tests (Chromium, Mobile Chrome)
-    # Bazzite runner (scripts/bazzite-runner/README.md): Tim's machine takes a
-    # first-attempt run while its lease is newer than the run's event. A lapsed
-    # lease, any re-run, and every other event go to ubuntu-latest. The lease is
-    # UTC and compares as a string, so only a UTC event time is compared.
+  # ============================================================================
+  # Unified Pre-Merge E2E (Chromium + Mobile Chrome), Supabase integration,
+  # migration metadata check, and pre-merge `:6543` Supavisor pooler lane.
+  # ============================================================================
+  test-e2e:
+    name: E2E Tests (Chromium, Mobile Chrome) & Supabase Integration
     runs-on: >-
       ${{ github.run_attempt == 1
       && ((github.event_name == 'merge_group'
@@ -547,11 +571,11 @@ jobs:
       && github.triggering_actor == 'timothyfroehlich'
       && vars.BAZZITE_PR_LEASE > github.event.pull_request.updated_at))
       && format('pinpoint-run-{0}-l', github.run_id) || 'ubuntu-latest' }}
+    needs: [changes, static]
     if: >-
       ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group')
       && (needs.changes.outputs.code == 'true' || needs.changes.outputs.deps == 'true') }}
-    needs: changes
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
@@ -567,7 +591,7 @@ jobs:
         id: toolchain
         uses: $/.github/actions/setup-mise
         with:
-          install-args: "--locked node pnpm supabase"
+          install-args: "--locked node pnpm python supabase"
 
       - name: Restore node_modules
         id: cache-restore
@@ -580,85 +604,11 @@ jobs:
         if: steps.cache-restore.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
 
-      - name: Setup Playwright browsers
-        uses: $/.github/actions/setup-playwright
+      - name: Download shared Next.js build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # ratchet:actions/download-artifact@v8.0.2
         with:
-          browsers: chromium
-
-      - name: Setup Supabase
-        uses: $/.github/actions/setup-supabase
-
-      - name: Run Smoke Tests (Chromium, Mobile Chrome)
-        env:
-          MOCK_BLOB_STORAGE: "true"
-          # Production server: the webServer runs `next build && next start`
-          # inside this step, after Setup Supabase exported the NEXT_PUBLIC_*
-          # values the build inlines. See playwright.config.ts (PP-izj5).
-          PLAYWRIGHT_WEB_SERVER: "start"
-          PLAYWRIGHT_STDOUT: "pipe"
-          PLAYWRIGHT_STDERR: "pipe"
-          UNSUBSCRIBE_SIGNING_SECRET: "ci-test-only-not-a-real-secret-0000000000000000000000000000000000"
-        run: pnpm exec playwright test e2e/smoke --project=chromium --project="Mobile Chrome"
-
-      - name: Upload Playwright report
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
-        with:
-          name: playwright-report-smoke
-          path: playwright-report/
-          retention-days: 7
-
-  test-e2e-full-chromium:
-    name: E2E Full Tests (Chromium), Supabase integration
-    # Bazzite runner (scripts/bazzite-runner/README.md): Tim's machine takes a
-    # first-attempt run while its lease is newer than the run's event. A lapsed
-    # lease, any re-run, and every other event go to ubuntu-latest. The lease is
-    # UTC and compares as a string, so only a UTC event time is compared.
-    runs-on: >-
-      ${{ github.run_attempt == 1
-      && ((github.event_name == 'merge_group'
-      && (endsWith(github.event.merge_group.head_commit.timestamp, 'Z')
-      || endsWith(github.event.merge_group.head_commit.timestamp, '+00:00'))
-      && vars.BAZZITE_LEASE > github.event.merge_group.head_commit.timestamp)
-      || (github.event_name == 'pull_request'
-      && github.event.pull_request.head.repo.full_name == github.repository
-      && github.event.pull_request.user.login == 'timothyfroehlich'
-      && github.actor == 'timothyfroehlich'
-      && github.triggering_actor == 'timothyfroehlich'
-      && vars.BAZZITE_PR_LEASE > github.event.pull_request.updated_at))
-      && format('pinpoint-run-{0}-l', github.run_id) || 'ubuntu-latest' }}
-    if: >-
-      ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group')
-      && (needs.changes.outputs.code == 'true' || needs.changes.outputs.deps == 'true') }}
-    needs: changes
-    timeout-minutes: 20
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup locked mise toolchain
-        id: toolchain
-        uses: $/.github/actions/setup-mise
-        with:
-          install-args: "--locked node pnpm supabase"
-
-      - name: Restore node_modules
-        id: cache-restore
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # ratchet:actions/cache/restore@v6.1.0
-        with:
-          path: node_modules
-          key: ${{ steps.toolchain.outputs.node-modules-key }}
-
-      - name: Install dependencies (if cache miss)
-        if: steps.cache-restore.outputs.cache-hit != 'true'
-        run: pnpm install --frozen-lockfile
+          name: next-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .next/
 
       - name: Setup Playwright browsers
         uses: $/.github/actions/setup-playwright
@@ -668,268 +618,78 @@ jobs:
       - name: Setup Supabase
         id: supabase
         uses: $/.github/actions/setup-supabase
+        with:
+          pooler: "true"
+          use_pooler: ${{ needs.changes.outputs.db == 'true' && 'true' || 'false' }}
 
       - name: Verify migration metadata integrity
         run: pnpm run check:migrations
 
-      # This step and the next run whenever Supabase is up, even after an
-      # earlier check failed, so one red step never hides another verdict.
-      # Runs test:ensure-schema first, so a stale test schema fails here.
       - name: Run Supabase integration tests
         if: ${{ !cancelled() && steps.supabase.outcome == 'success' }}
         run: pnpm run test:integration:supabase
 
-      - name: Run Full Tests (Chromium)
+      - name: Select affected E2E specs
+        id: select-specs
+        if: ${{ !cancelled() && steps.supabase.outcome == 'success' && needs.changes.outputs.e2e_mode == 'subset' }}
+        env:
+          E2E_BUCKETS: ${{ needs.changes.outputs.e2e_buckets }}
+          E2E_CHANGED_SPECS: ${{ needs.changes.outputs.e2e_changed_specs }}
+        run: |
+          set -euo pipefail
+          python3 scripts/workflow/e2e-select-specs.py \
+            --buckets "$E2E_BUCKETS" \
+            --changed-specs "$E2E_CHANGED_SPECS" \
+            >"$RUNNER_TEMP/e2e-selected.txt"
+          if [ -s "$RUNNER_TEMP/e2e-selected.txt" ]; then
+            echo "use_list=true" >> "$GITHUB_OUTPUT"
+            echo "Selected E2E specs:"
+            cat "$RUNNER_TEMP/e2e-selected.txt"
+          else
+            echo "use_list=false" >> "$GITHUB_OUTPUT"
+            echo "No specific specs resolved; falling back to full unified E2E suite."
+          fi
+
+      - name: Run Unified E2E Tests (Chromium, Mobile Chrome)
         if: ${{ !cancelled() && steps.supabase.outcome == 'success' }}
         env:
           MOCK_BLOB_STORAGE: "true"
-          # Production server: the webServer runs `next build && next start`
-          # inside this step, after Setup Supabase exported the NEXT_PUBLIC_*
-          # values the build inlines. See playwright.config.ts (PP-izj5).
           PLAYWRIGHT_WEB_SERVER: "start"
+          PLAYWRIGHT_SKIP_BUILD: "1"
           PLAYWRIGHT_STDOUT: "pipe"
           PLAYWRIGHT_STDERR: "pipe"
+          PLAYWRIGHT_VERDICT_LABEL: "PR (${{ needs.changes.outputs.e2e_mode }}${{ needs.changes.outputs.db == 'true' && ', pooler' || '' }})"
+          PLAYWRIGHT_EXPECTED_TEST_LIST: ${{ steps.select-specs.outputs.use_list == 'true' && format('{0}/e2e-selected.txt', runner.temp) || '' }}
           UNSUBSCRIBE_SIGNING_SECRET: "ci-test-only-not-a-real-secret-0000000000000000000000000000000000"
-        run: pnpm exec playwright test --config=playwright.config.full.ts --project=chromium
+        run: |
+          set -euo pipefail
+          args=(--project=chromium --project="Mobile Chrome")
+          if [ -n "${PLAYWRIGHT_EXPECTED_TEST_LIST:-}" ]; then
+            args+=(--test-list "$PLAYWRIGHT_EXPECTED_TEST_LIST")
+          fi
+          pnpm exec playwright test "${args[@]}"
 
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
         with:
-          name: playwright-report-full-chromium
+          name: playwright-report-pr
           path: playwright-report/
           retention-days: 7
 
-  test-e2e-comprehensive:
-    # ==============================================================================
-    # E2E Comprehensive Tests (Post-Merge)
-    #
-    # Runs the full E2E suite across all browsers after merging to main.
-    # Not a required check for PR merge — runs only on push to main.
-    #
-    # Six parallel legs: Smoke in 2 shards, Full in 4. Each leg runs chromium,
-    # Mobile Chrome and Mobile Safari together, in one Playwright process
-    # against its own database, for the spec files
-    # scripts/workflow/e2e-shard-files.py assigns it. Sharding by file, not
-    # with Playwright's --shard, keeps all three browsers of a spec on one
-    # database — the cross-project seeded-state check this job exists for
-    # (pinpoint-e2e skill, PP-168u). --shard splits in project order and would
-    # put each browser on a different leg. Before the split one runner ran
-    # Smoke then Full serially, ~35 minutes of tests; the validation run on
-    # #2421 took 7-13 minutes of tests per leg, and Smoke 1/2 is the long pole
-    # because responsive-overflow.spec.ts is one file of 117 tests. (PP-yva7.3.)
-    # ==============================================================================
-    # A plain name: GitHub appends the matrix values ("(smoke, 1, 2)"), and this
-    # job is skipped on every PR, where a matrix expression in the name would
-    # show unexpanded.
-    name: E2E Comprehensive Tests (Post-Merge)
-    runs-on: ubuntu-latest
-    # Explicit code/deps guard mirrors the two PR E2E siblings. It is the
-    # only thing keeping this job off docs-only main pushes: like them it
-    # needs only `changes`, so no skipped upstream job cascades a skip. (PP-x0ke.)
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.deps == 'true') }}
-    needs: changes
-    # Backstop only — the real limit is the Playwright step's own timeout (see
-    # the comment there). Must stay above setup + that timeout, or a job
-    # cancellation silently swallows the verdict again. (PP-jxhy.)
-    #
-    # 35 minutes of step budget (5 to select files, 30 to run) leaves 25 for
-    # setup. Sized for the COLD-cache
-    # case, not the warm one: the node_modules cache keys on the lockfile, so
-    # every dependency bump that lands on main — the most frequent push there
-    # is — misses it and the leg pays `pnpm install --frozen-lockfile`, plus a
-    # full chromium+webkit browser download whenever that bump moves
-    # Playwright itself.
-    timeout-minutes: 60
-    # Job-level so the shard-selection `--list` loads the suite with the same
-    # environment as the run; a spec that reads one of these at load time
-    # would otherwise be weighed, or listed, differently from how it runs.
-    env:
-      CONFIG: playwright.config.${{ matrix.suite }}.ts
-      MOCK_BLOB_STORAGE: "true"
-      UNSUBSCRIBE_SIGNING_SECRET: "ci-test-only-not-a-real-secret-0000000000000000000000000000000000"
-    strategy:
-      # Every leg must report: one red leg must not cancel the others and
-      # leave their parts of main's verdict unknown.
-      fail-fast: false
-      matrix:
-        include:
-          - suite: smoke
-            shard: 1
-            total: 2
-          - suite: smoke
-            shard: 2
-            total: 2
-          - suite: full
-            shard: 1
-            total: 4
-          - suite: full
-            shard: 2
-            total: 4
-          - suite: full
-            shard: 3
-            total: 4
-          - suite: full
-            shard: 4
-            total: 4
-    steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
-        with:
-          egress-policy: audit
-
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup locked mise toolchain
-        id: toolchain
-        uses: $/.github/actions/setup-mise
-        with:
-          install-args: "--locked node pnpm supabase"
-
-      - name: Restore node_modules
-        id: cache-restore
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # ratchet:actions/cache/restore@v6.1.0
-        with:
-          path: node_modules
-          key: ${{ steps.toolchain.outputs.node-modules-key }}
-
-      - name: Install dependencies (if cache miss)
-        if: steps.cache-restore.outputs.cache-hit != 'true'
-        run: pnpm install --frozen-lockfile
-
-      # Always, even on a cache hit: the cache holds browser binaries, not the
-      # apt packages WebKit needs. Installed once here, so the setup action
-      # skips its own --with-deps on a miss.
-      - name: Install Playwright system dependencies
-        run: pnpm exec playwright install-deps chromium webkit
-
-      - name: Setup Playwright browsers
-        uses: $/.github/actions/setup-playwright
-        with:
-          browsers: chromium webkit
-          with-deps: "false"
-          # One leg saves; the others would race to upload the same key.
-          save-cache: ${{ matrix.suite == 'full' && matrix.shard == 1 }}
-
-      - name: Setup Supabase
-        uses: $/.github/actions/setup-supabase
-
-      # Main's migration check. Setup Supabase has just applied every
-      # migration to a fresh database; this checks the drizzle/meta chain.
-      # (On a PR, the E2E Full job runs it.)
-      - name: Verify migration metadata integrity
-        if: matrix.suite == 'full' && matrix.shard == 1
-        run: pnpm run check:migrations
-
-      # Lists the suite with the same config and projects the run uses, so the
-      # assignment covers exactly the files the run would load. Every leg
-      # computes the same assignment, so the legs partition the suite. Not
-      # continue-on-error: a leg that cannot pick its files has no verdict and
-      # must fail. After Setup Supabase because spec support modules read its
-      # environment at import (e2e/support/supabase-admin.ts throws without it).
-      - name: Select this shard's spec files
-        timeout-minutes: 5
-        env:
-          SHARD: ${{ matrix.shard }}/${{ matrix.total }}
-          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-list.json
-        run: |
-          # --list exits non-zero on a spec load error; the shard script prints
-          # those errors from the report, so run it before failing on status.
-          list_status=0
-          pnpm exec playwright test --config="$CONFIG" \
-            --project=chromium --project="Mobile Chrome" \
-            --project="Mobile Safari" --list --reporter=json >/dev/null || list_status=$?
-          python3 scripts/workflow/e2e-shard-files.py \
-            "$RUNNER_TEMP/e2e-list.json" "$SHARD" >"$RUNNER_TEMP/e2e-shard.txt"
-          if [ "$list_status" -ne 0 ]; then
-            echo "::error::playwright --list exited $list_status"
-            exit "$list_status"
-          fi
-          cat "$RUNNER_TEMP/e2e-shard.txt"
-
-      # The Playwright step carries its OWN timeout-minutes, deliberately.
-      # A job-level timeout cancels the job outright: the evaluate step never
-      # runs, and the run reports `cancelled` — which reads as "superseded by a
-      # newer push" rather than "main is broken". That is exactly how run
-      # 31430839981 hid ten real failures. A step-level timeout paired with
-      # `continue-on-error: true` instead marks the step failed and lets the
-      # job carry on to its verdict. The job timeout above is only a backstop
-      # and must stay comfortably above this one. (PP-jxhy.) 30 minutes, not
-      # the ~13 a green leg takes: on a red main every failure costs a locator
-      # timeout plus retries (120s and 3 retries on Mobile Safari), and a leg
-      # that times out reports no verdict at all.
-      #
-      # continue-on-error is also what keeps Mobile Safari non-gating: a red
-      # WebKit spec fails this step, and the evaluate step below decides.
-      - name: Run Comprehensive ${{ matrix.suite }} Tests (all browsers)
-        continue-on-error: true
-        timeout-minutes: 30
-        env:
-          # Production server: the webServer runs `next build && next start`
-          # inside this step, after Setup Supabase exported the NEXT_PUBLIC_*
-          # values the build inlines. See playwright.config.ts (PP-izj5).
-          PLAYWRIGHT_WEB_SERVER: "start"
-          PLAYWRIGHT_STDOUT: "pipe"
-          PLAYWRIGHT_STDERR: "pipe"
-          PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-report/results.json
-        run: |
-          rm -f playwright-report/results.json
-          pnpm exec playwright test --config="$CONFIG" \
-            --project=chromium --project="Mobile Chrome" \
-            --project="Mobile Safari" --workers=3 \
-            --test-list "$RUNNER_TEMP/e2e-shard.txt"
-
-      # The only step that fails the leg on test results. A missing report, an
-      # empty or all-skipped run, run-level errors, and an assigned file
-      # missing from the report all fail it, not just red gating specs
-      # (evaluate-e2e-results.sh header).
-      - name: Evaluate gating browser results
-        env:
-          LABEL: ${{ matrix.suite }} ${{ matrix.shard }}/${{ matrix.total }}
-        run: bash scripts/workflow/evaluate-e2e-results.sh "$LABEL" playwright-report/results.json "$RUNNER_TEMP/e2e-shard.txt"
-
-      - name: Upload Playwright report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
-        with:
-          name: playwright-report-comprehensive-${{ matrix.suite }}-${{ matrix.shard }}
-          path: playwright-report/
-          retention-days: 7
-
-  # ==============================================================================
-  # CI Gate (Aggregator) — the only required check.
-  #
-  # Fails if any job it needs failed or was cancelled; `skipped` passes.
-  #   - Path-filtered jobs skip on docs-only PRs, and test-e2e-comprehensive
-  #     skips on pull_request and merge_group events, so `skipped` must pass.
-  #     Because a skip passes, every job a PR runs must also be allowed to run
-  #     on merge_group; an event check that leaves merge_group out would make
-  #     the queue's verdict a silent pass.
-  #   - `cancelled` fails because a job that hits its timeout-minutes reports
-  #     `cancelled` — a hung E2E run must not leave the gate green (PP-jxhy).
-  #   - `changes` is listed so a failure there, which skips the jobs that
-  #     need it, cannot pass as a skip.
-  #
-  # On push to main this also carries the post-merge full-matrix verdict
-  # (test-e2e-comprehensive, PP-x0ke): a red or hung run turns CI Gate red on
-  # the main commit. It cannot block a merge; it is the alarm.
-  # ==============================================================================
+  # ============================================================================
+  # CI Gate (Aggregator) — the required check.
+  # Fails if any needed job failed or was cancelled; `skipped` passes.
+  # ============================================================================
   ci-gate:
     name: CI Gate
     if: always()
     needs:
       - changes
-      - static
       - linters
+      - static
       - test-integration
-      - test-e2e-smoke
-      - test-e2e-full-chromium
-      - test-e2e-comprehensive
-    # Short jobs run on GitHub-hosted runners: a Bazzite VM takes about 27 s to
-    # boot, longer than these jobs would save there (scripts/bazzite-runner/README.md).
+      - test-e2e
     runs-on: ubuntu-latest
     steps:
       - name: Harden Runner

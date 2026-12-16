@@ -3,7 +3,9 @@
 # pytest is the test runner dependency for scripts/tests/.
 # pytest-xdist distributes test execution across available CPU cores.
 # pyyaml is the YAML parser dependency for scripts/check_skill_frontmatter.py.
+# yamllint lints repository YAML files without apt-get in CI.
 pytest==9.0.3
 pytest-xdist==3.8.0
 pyyaml==6.0.3
+yamllint==1.38.0
 

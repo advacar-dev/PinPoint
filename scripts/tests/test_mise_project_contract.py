@@ -44,20 +44,40 @@ CI_WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 MISE_ACTION_PATH = REPO_ROOT / ".github" / "actions" / "setup-mise" / "action.yml"
 
 MINIMUM_MISE_VERSION = (2026, 11, 7)
-MISE_MANAGED_TOOLS = ("node", "python", "ruff", "supabase", "zizmor", "actionlint")
+MISE_MANAGED_TOOLS = (
+    "node",
+    "python",
+    "ruff",
+    "supabase",
+    "zizmor",
+    "actionlint",
+    "gitleaks",
+    "shellcheck",
+)
 EXPECTED_TOOL_BACKENDS = {
     "actionlint": "aqua:rhysd/actionlint",
+    "gitleaks": "aqua:gitleaks/gitleaks",
     "node": "core:node",
     # A packageManager checksum selects the npm backend whatever [tool_alias] says
     # (PP-66o0); the lock entry carries the checksum, not per-platform artifacts.
     "pnpm": "npm:pnpm",
     "python": "core:python",
     "ruff": "aqua:astral-sh/ruff",
+    "shellcheck": "aqua:koalaman/shellcheck",
     "supabase": "aqua:supabase/cli",
     "zizmor": "aqua:zizmorcore/zizmor",
 }
 REQUIRED_LOCK_PLATFORMS = {
     "actionlint": {
+        "linux-arm64",
+        "linux-arm64-musl",
+        "linux-x64",
+        "linux-x64-musl",
+        "macos-arm64",
+        "macos-x64",
+        "windows-x64",
+    },
+    "gitleaks": {
         "linux-arm64",
         "linux-arm64-musl",
         "linux-x64",
@@ -84,6 +104,15 @@ REQUIRED_LOCK_PLATFORMS = {
         "windows-x64",
     },
     "ruff": {
+        "linux-arm64",
+        "linux-arm64-musl",
+        "linux-x64",
+        "linux-x64-musl",
+        "macos-arm64",
+        "macos-x64",
+        "windows-x64",
+    },
+    "shellcheck": {
         "linux-arm64",
         "linux-arm64-musl",
         "linux-x64",
@@ -733,6 +762,8 @@ def test_mise_ls_resolves_sources_correctly() -> None:
     assert "supabase" in tools_dict, "supabase not listed by mise ls"
     assert "zizmor" in tools_dict, "zizmor not listed by mise ls"
     assert "actionlint" in tools_dict, "actionlint not listed by mise ls"
+    assert "gitleaks" in tools_dict, "gitleaks not listed by mise ls"
+    assert "shellcheck" in tools_dict, "shellcheck not listed by mise ls"
 
     # pnpm's version is authored in package.json; the rest are pinned in mise.toml.
     expected_sources = {
@@ -743,6 +774,8 @@ def test_mise_ls_resolves_sources_correctly() -> None:
         "supabase": MISE_TOML_PATH,
         "zizmor": MISE_TOML_PATH,
         "actionlint": MISE_TOML_PATH,
+        "gitleaks": MISE_TOML_PATH,
+        "shellcheck": MISE_TOML_PATH,
     }
     for tool, expected_path in expected_sources.items():
         selected_entry = _selected_tool_entry(tools_dict[tool])
@@ -960,7 +993,7 @@ def test_ci_installs_pytest_for_mise_python() -> None:
     workflow = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
 
     setup_mise = workflow.index(
-        "- name: Setup locked Python toolchain", workflow.index("linters:")
+        "- name: Setup locked Python and linter toolchain", workflow.index("linters:")
     )
     install_pytest = workflow.index(
         "python3 -m pip install -r scripts/requirements.txt"
@@ -972,11 +1005,15 @@ def test_ci_installs_pytest_for_mise_python() -> None:
 
 
 def test_ci_installs_linters_from_locked_mise_toolchain() -> None:
-    """Verify local and CI zizmor and actionlint use the same mise-authored exact pin."""
+    """Verify local and CI linters (ruff, zizmor, actionlint, gitleaks, shellcheck) use mise."""
     workflow = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
     linters = _workflow_job_block(workflow, "linters")
 
-    assert 'install-args: "--locked python ruff zizmor actionlint"' in linters
+    assert (
+        'install-args: "--locked python ruff zizmor actionlint gitleaks shellcheck"'
+        in linters
+    )
+    assert "apt-get install" not in linters
     assert "pipx install" not in linters
     assert "download-actionlint" not in workflow
 
@@ -993,14 +1030,16 @@ def _workflow_job_block(workflow: str, job_name: str) -> str:
 
 
 def test_ci_static_job_contract() -> None:
-    """The always-run static job uses the shared mise setup and gates the PR."""
+    """The static job gates on code/deps (docs-only fast path) and uploads the shared build."""
     workflow = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
     static = _workflow_job_block(workflow, "static")
 
     assert static.index("uses: actions/checkout@") < static.index(
         "uses: $/.github/actions/setup-mise"
     )
-    assert "if:" not in static.split("steps:")[0], "static must always run"
+    static_header = static.split("steps:")[0]
+    assert "needs.changes.outputs.code == 'true'" in static_header
+    assert "needs.changes.outputs.deps == 'true'" in static_header
     for command in (
         "pnpm install --frozen-lockfile",
         "pnpm run typecheck",
@@ -1012,6 +1051,7 @@ def test_ci_static_job_contract() -> None:
         "pnpm run build",
     ):
         assert command in static
+    assert "Upload shared Next.js build artifact" in static
 
     assert "- static" in _workflow_job_block(workflow, "ci-gate")
 
@@ -1051,15 +1091,9 @@ def test_ci_jobs_share_runtime_aware_dependency_cache() -> None:
     dependency_jobs = (
         "static",
         "test-integration",
-        "test-e2e-smoke",
-        "test-e2e-full-chromium",
-        "test-e2e-comprehensive",
+        "test-e2e",
     )
-    supabase_jobs = {
-        "test-e2e-smoke",
-        "test-e2e-full-chromium",
-        "test-e2e-comprehensive",
-    }
+    supabase_jobs = {"test-e2e"}
     for job_name in dependency_jobs:
         job = _workflow_job_block(workflow, job_name)
         assert "id: toolchain" in job, f"{job_name} must expose toolchain outputs"
@@ -1070,7 +1104,7 @@ def test_ci_jobs_share_runtime_aware_dependency_cache() -> None:
             f"{job_name} must use the runtime-aware node_modules cache key"
         )
         if job_name in supabase_jobs:
-            assert 'install-args: "--locked node pnpm supabase"' in job
+            assert "supabase" in job
         else:
             assert "supabase" not in job
 
@@ -1132,75 +1166,72 @@ def test_offline_python_and_ruff_resolution() -> None:
     )
 
 
-def test_pr_e2e_jobs_unsharded_and_browser_cache_wiring() -> None:
-    """PR E2E is two unsharded jobs that never save the shared browser cache.
+def test_pr_e2e_unified_job_and_nightly_browser_cache_wiring() -> None:
+    """PR E2E is one unified job reusing static's build; Nightly owns the browser cache.
 
-    Each E2E job pays ~130s of setup and build before its first test, so a
-    shard costs a runner slot and that 130s again for under two minutes of
-    tests; under the account's 20-job cap the queueing costs more than the
-    split saves (PP-bg1u). Smoke runs both projects in one process; Full also
-    carries the Supabase integration tests and the migration metadata check,
-    which used to be jobs of their own. A PR-scoped browser save would spread
-    one cache entry per PR; only main's comprehensive job saves (PP-yva7.4).
+    PR CI runs a single unsharded `test-e2e` job over the unified Playwright
+    config (`playwright.config.ts`) on Chromium + Mobile Chrome, downloading
+    `static`'s shared `.next` artifact (`PLAYWRIGHT_SKIP_BUILD=1`) and toggling
+    the `:6543` Supavisor pooler whenever DB files or deps change.
+    Redundant `push: main` comprehensive E2E runs moved to `nightly.yml`, where
+    shard 1 saves the shared Chromium + WebKit browser cache.
     """
     workflow = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
-    smoke = _workflow_job_block(workflow, "test-e2e-smoke")
-    full = _workflow_job_block(workflow, "test-e2e-full-chromium")
-    for job_name, job in (("test-e2e-smoke", smoke), ("test-e2e-full-chromium", full)):
-        assert "matrix" not in job, f"{job_name} must not shard"
-        assert "--shard" not in job, f"{job_name} must not shard"
-        assert "uses: $/.github/actions/setup-playwright" in job, job_name
-        assert "save-cache" not in job, f"{job_name} must not save the browser cache"
-
-    assert '--project=chromium --project="Mobile Chrome"' in smoke
-    assert "name: playwright-report-smoke\n" in smoke
-    assert "name: playwright-report-full-chromium\n" in full
-
-    # Full runs every check the removed Supabase jobs ran, after Supabase is
-    # up, and runs E2E even when an earlier check is red.
-    order = [
-        full.index("uses: $/.github/actions/setup-supabase"),
-        full.index("run: pnpm run check:migrations"),
-        full.index("run: pnpm run test:integration:supabase"),
-        full.index("--config=playwright.config.full.ts --project=chromium"),
-    ]
-    assert order == sorted(order)
+    e2e = _workflow_job_block(workflow, "test-e2e")
+    assert "matrix" not in e2e, "PR test-e2e must not shard"
+    assert "--shard" not in e2e, "PR test-e2e must not shard"
+    assert "uses: $/.github/actions/setup-playwright" in e2e
+    assert "save-cache" not in e2e, "PR test-e2e must not save the browser cache"
+    assert 'PLAYWRIGHT_SKIP_BUILD: "1"' in e2e
+    assert "uses: actions/download-artifact@" in e2e
+    assert '--project=chromium --project="Mobile Chrome"' in e2e
+    assert "name: playwright-report-pr\n" in e2e
     assert (
-        full.count("if: ${{ !cancelled() && steps.supabase.outcome == 'success' }}")
-        == 2
+        "use_pooler: ${{ needs.changes.outputs.db == 'true' && 'true' || 'false' }}"
+        in e2e
     )
 
-    # The merged-away jobs stay merged, and main still checks migrations.
+    order = [
+        e2e.index("uses: $/.github/actions/setup-supabase"),
+        e2e.index("run: pnpm run check:migrations"),
+        e2e.index("run: pnpm run test:integration:supabase"),
+        e2e.index('pnpm exec playwright test "${args[@]}"'),
+    ]
+    assert order == sorted(order)
+
+    # Retired split/post-merge jobs stay removed from ci.yml.
     for removed in (
         "setup",
         "gitleaks",
         "pnpm-audit",
         "test-migrations",
         "test-integration-supabase",
+        "test-e2e-smoke",
         "test-e2e-smoke-mobile-chrome",
+        "test-e2e-full-chromium",
+        "test-e2e-comprehensive",
     ):
         assert f"\n  {removed}:\n" not in workflow, (
-            f"{removed} is folded into another job"
+            f"{removed} must not exist as a standalone job in ci.yml"
         )
-    linters = _workflow_job_block(workflow, "linters")
-    # The CLI, not gitleaks-action, which needs a license key in an org repo.
-    assert '"$RUNNER_TEMP/gitleaks" git --redact' in linters
-    assert "gitleaks/gitleaks-action@" not in linters
-    assert "- name: Run pnpm audit" in _workflow_job_block(workflow, "test-integration")
 
-    comprehensive = _workflow_job_block(workflow, "test-e2e-comprehensive")
-    # One leg saves; six would race to upload the same key.
-    assert (
-        "save-cache: ${{ matrix.suite == 'full' && matrix.shard == 1 }}"
-        in comprehensive
+    linters = _workflow_job_block(workflow, "linters")
+    # Mise-installed gitleaks CLI, not gitleaks-action or manual curl.
+    assert "gitleaks git --redact" in linters
+    assert "gitleaks/gitleaks-action@" not in linters
+    assert "curl -fsSL" not in linters
+    assert "Run pnpm audit (fail-closed)" in _workflow_job_block(
+        workflow, "test-integration"
     )
-    # Needing only `changes`, the explicit guard is all that keeps the
-    # all-browser suite off docs-only main pushes (PP-x0ke).
-    assert "\n    needs: changes\n" in comprehensive
-    assert (
-        "(needs.changes.outputs.code == 'true' || needs.changes.outputs.deps == 'true')"
-        in comprehensive
-    )
-    assert workflow.count("save-cache:") == 1
-    # Main has no PR E2E jobs, so one comprehensive leg checks the migrations.
-    assert "run: pnpm run check:migrations" in comprehensive
+
+    # Nightly workflow saves the shared browser cache on shard 1 and shares `.next`.
+    nightly_path = REPO_ROOT / ".github" / "workflows" / "nightly.yml"
+    assert nightly_path.is_file(), "expected .github/workflows/nightly.yml to exist"
+    nightly = nightly_path.read_text(encoding="utf-8")
+    nightly_e2e = _workflow_job_block(nightly, "e2e")
+    assert "save-cache: ${{ matrix.shard == 1 }}" in nightly_e2e
+    assert nightly.count("save-cache:") == 1
+    assert 'use_pooler: "true"' in nightly_e2e
+    assert 'PLAYWRIGHT_SKIP_BUILD: "1"' in nightly_e2e
+    assert "run: pnpm run check:migrations" in nightly_e2e
+    assert "Run pnpm audit (fail-closed)" in _workflow_job_block(nightly, "build")

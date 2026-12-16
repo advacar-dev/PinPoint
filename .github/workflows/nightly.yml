@@ -1,0 +1,283 @@
+# Nightly Comprehensive Verification (Wave 4 PR 4A)
+#
+# Spec: docs/feature-specs/release-pipeline.md §5
+#
+# Runs once daily on `main` (4:00 AM CDT / 3:00 AM CST) and on demand via
+# `workflow_dispatch`:
+#   1. `build`          — fails closed on `pnpm audit --audit-level=high` and
+#                         produces one shared `.next` artifact for all shards.
+#   2. `e2e`            — 4 balanced shards running the unified Playwright suite
+#                         across all release browsers (Chromium, Mobile Chrome,
+#                         non-gating Mobile Safari) against the Supavisor `:6543`
+#                         transaction pooler, plus migration & Supabase checks.
+#   3. `notify-failure` — queues a non-urgent morning `digest` alert to
+#                         `pinpoint-ops` (`/internal/alert` via keyless GCP OIDC)
+#                         when configured, never waking the owner overnight.
+
+name: Nightly
+
+on:
+  schedule:
+    # 4:00 AM CDT / 3:00 AM CST daily
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-main
+  cancel-in-progress: false
+
+env:
+  GCP_WIF_PROVIDER: projects/536745849756/locations/global/workloadIdentityPools/github-actions-pool/providers/github-oidc
+  GCP_SERVICE_ACCOUNT: pinpoint-gha-deploy@pinpoint-517723.iam.gserviceaccount.com
+
+jobs:
+  build:
+    name: Audit & Shared Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup locked mise toolchain
+        id: toolchain
+        uses: $/.github/actions/setup-mise
+        with:
+          install-args: "--locked node pnpm"
+
+      - name: Cache node_modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # ratchet:actions/cache@v6.1.0
+        with:
+          path: node_modules
+          key: ${{ steps.toolchain.outputs.node-modules-key }}
+
+      - name: Install dependencies from lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Run pnpm audit (fail-closed)
+        run: |
+          set -euo pipefail
+          for attempt in 1 2; do
+            if pnpm --pm-on-fail=ignore audit --audit-level=high; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 1 ]; then
+              echo "::warning::pnpm audit failed on attempt 1; retrying once in 5s..."
+              sleep 5
+            fi
+          done
+          echo "::error::Nightly pnpm audit failed closed (high/critical advisory or registry failure)."
+          exit 1
+
+      - name: Build application once for all shards
+        run: |
+          set -a
+          source .env.ci
+          set +a
+          export VERCEL_ENV="development"
+          export NEXT_PUBLIC_SUPABASE_URL="http://localhost:24321"
+          export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH"
+          export NEXT_PUBLIC_SITE_URL="http://localhost:3000"
+          pnpm run build
+
+      - name: Upload shared Next.js build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
+        with:
+          name: next-build-nightly-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .next/
+          include-hidden-files: true
+          retention-days: 1
+
+  e2e:
+    name: Comprehensive E2E (Supavisor Pooler, All Browsers)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      MOCK_BLOB_STORAGE: "true"
+      UNSUBSCRIBE_SIGNING_SECRET: "ci-test-only-not-a-real-secret-0000000000000000000000000000000000"
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup locked mise toolchain
+        id: toolchain
+        uses: $/.github/actions/setup-mise
+        with:
+          install-args: "--locked node pnpm python supabase"
+
+      - name: Restore node_modules
+        id: cache-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # ratchet:actions/cache/restore@v6.1.0
+        with:
+          path: node_modules
+          key: ${{ steps.toolchain.outputs.node-modules-key }}
+
+      - name: Install dependencies (if cache miss)
+        if: steps.cache-restore.outputs.cache-hit != 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Download shared Next.js build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # ratchet:actions/download-artifact@v8.0.2
+        with:
+          name: next-build-nightly-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .next/
+
+      # Always install apt deps for WebKit; cache holds browser binaries only.
+      - name: Install Playwright system dependencies
+        run: pnpm exec playwright install-deps chromium webkit
+
+      - name: Setup Playwright browsers
+        uses: $/.github/actions/setup-playwright
+        with:
+          browsers: chromium webkit
+          with-deps: "false"
+          save-cache: ${{ matrix.shard == 1 }}
+
+      - name: Setup Supabase (Supavisor transaction pooler)
+        id: supabase
+        uses: $/.github/actions/setup-supabase
+        with:
+          pooler: "true"
+          use_pooler: "true"
+
+      - name: Verify migration metadata integrity
+        if: matrix.shard == 1
+        run: pnpm run check:migrations
+
+      - name: Run Supabase & Supavisor pooler integration tests
+        if: matrix.shard == 1 && !cancelled() && steps.supabase.outcome == 'success'
+        run: pnpm run test:integration:supabase
+
+      - name: Select this shard's spec files
+        timeout-minutes: 5
+        env:
+          SHARD: ${{ matrix.shard }}/4
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/e2e-list.json
+        run: |
+          set -euo pipefail
+          list_status=0
+          pnpm exec playwright test \
+            --project=chromium --project="Mobile Chrome" \
+            --project="Mobile Safari" --list --reporter=json >/dev/null || list_status=$?
+          python3 scripts/workflow/e2e-shard-files.py \
+            "$RUNNER_TEMP/e2e-list.json" "$SHARD" >"$RUNNER_TEMP/e2e-shard.txt"
+          if [ "$list_status" -ne 0 ]; then
+            echo "::error::playwright --list exited $list_status"
+            exit "$list_status"
+          fi
+          cat "$RUNNER_TEMP/e2e-shard.txt"
+
+      - name: Run Unified E2E Shard (Chromium, Mobile Chrome, Mobile Safari)
+        timeout-minutes: 30
+        env:
+          PLAYWRIGHT_WEB_SERVER: "start"
+          PLAYWRIGHT_SKIP_BUILD: "1"
+          PLAYWRIGHT_STDOUT: "pipe"
+          PLAYWRIGHT_STDERR: "pipe"
+          PLAYWRIGHT_VERDICT_LABEL: "Nightly shard ${{ matrix.shard }}/4"
+          PLAYWRIGHT_EXPECTED_TEST_LIST: ${{ runner.temp }}/e2e-shard.txt
+          PLAYWRIGHT_NON_GATING_SUMMARY_FILE: ${{ runner.temp }}/mobile-safari-failures.txt
+        run: |
+          pnpm exec playwright test \
+            --project=chromium --project="Mobile Chrome" \
+            --project="Mobile Safari" --workers=3 \
+            --test-list "$RUNNER_TEMP/e2e-shard.txt"
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # ratchet:actions/upload-artifact@v7.0.2
+        with:
+          name: playwright-report-nightly-shard-${{ matrix.shard }}
+          path: playwright-report/
+          retention-days: 7
+
+  notify-failure:
+    name: Queue Morning Digest Alert on Failure
+    needs: [build, e2e]
+    if: >-
+      always() && (
+        needs.build.result == 'failure' || needs.build.result == 'cancelled' ||
+        needs.e2e.result == 'failure' || needs.e2e.result == 'cancelled'
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Skip alert when PINPOINT_OPS_URL is not configured
+        if: vars.PINPOINT_OPS_URL == ''
+        run: echo "::notice::PINPOINT_OPS_URL is unset; skipping pinpoint-ops digest alert."
+
+      - name: Authenticate to pinpoint-ops (GCP OIDC)
+        id: gcp-ops-auth
+        if: vars.PINPOINT_OPS_URL != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # ratchet:google-github-actions/auth@v3.0.0
+        with:
+          workload_identity_provider: ${{ env.GCP_WIF_PROVIDER }}
+          service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
+          token_format: id_token
+          id_token_audience: ${{ vars.PINPOINT_OPS_URL }}
+          id_token_include_email: true
+          create_credentials_file: false
+
+      - name: Send digest alert to pinpoint-ops
+        if: vars.PINPOINT_OPS_URL != ''
+        env:
+          PINPOINT_OPS_URL: ${{ vars.PINPOINT_OPS_URL }}
+          PINPOINT_OPS_OIDC_TOKEN: ${{ steps.gcp-ops-auth.outputs.id_token }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          payload=$(jq -n \
+            --arg fp "nightly:failed:${HEAD_SHA}" \
+            --arg title "Nightly verification failed on main" \
+            --arg msg "build=${BUILD_RESULT}, e2e=${E2E_RESULT} (${HEAD_SHA:0:7}). Live production is unaffected." \
+            --arg url "$RUN_URL" \
+            --arg sha "$HEAD_SHA" \
+            --arg build "$BUILD_RESULT" \
+            --arg e2e "$E2E_RESULT" \
+            '{
+              severity: "digest",
+              source: "nightly",
+              fingerprint: $fp,
+              title: $title,
+              message: $msg,
+              url: $url,
+              metadata: { sha: $sha, build: $build, e2e: $e2e }
+            }')
+          curl -fsSL --max-time 15 -X POST \
+            -H "Authorization: Bearer ${PINPOINT_OPS_OIDC_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$payload" \
+            "${PINPOINT_OPS_URL%/}/internal/alert"
