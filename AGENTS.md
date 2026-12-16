@@ -160,7 +160,7 @@ When running the superpowers plugin lifecycle (`brainstorming → writing-plans 
 - **Supabase (`pinpoint-prod`, Live, Pro):** real user data; daily backups with 7-day retention, no PITR (asserted weekly by `pnpm run chores:backups`). Local `db:reset` is OK; **prod is NEVER `db:reset` — only `db:migrate`**. Prod-mutating Supabase surfaces are gated (`CORE-SEC-010`).
 - **Pooler connection (`:6543`):** app and scripts use `POSTGRES_URL` (Supavisor transaction pooler, IPv4) with **`prepare: false`** and **`max_pipeline: 1`** on every porsager client (`src/server/db/index.ts`, `scripts/lib/pg-client.mjs`). **Never reintroduce `prepare: true` or remove `max_pipeline: 1` on `:6543`.** Full endpoint reference and incident writeups: `pinpoint-deployment`.
 - **Production deploys & migrations:** promotion order, stuck-migration recovery (`scripts/mark-migration-applied.ts`), and env-var footguns live in `pinpoint-deployment`.
-- **`pnpm audit` gate:** CI audits lockfile/workspace changes and fails on newly introduced high/critical advisories (`pinpoint-deployment`).
+- **`pnpm audit` gate:** CI audits lockfile/workspace changes (and nightly runs on `main`) fail-closed via `pnpm audit --audit-level=high` on any actionable high/critical advisory or registry failure (`docs/feature-specs/release-pipeline.md` §2.3, `pinpoint-deployment`).
 
 ## 8. Documentation
 

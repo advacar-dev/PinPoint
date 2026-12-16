@@ -142,7 +142,7 @@ runs:
       env:
         SETUP_POOLER: ${{ inputs.pooler }}
         USE_POOLER: ${{ inputs.use_pooler }}
-      run: |
+      run: | # zizmor: ignore[github-env] values come from local supabase CLI status and config.toml
         env_lines=$(supabase status --output json | jq -r '
           "NEXT_PUBLIC_SUPABASE_URL="              + (.API_URL | gsub("127\\.0\\.0\\.1";"localhost")),
           "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="  + .ANON_KEY,
