@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for machine valuations: an estimated replacement value for each machine, built from Pinside's market price range plus hand-entered adjustments, and a report that totals them for the collective's insurance. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** Bead PP-nlgs3 (design decisions and the live API findings). Design canvas "Machine valuations" (report, valuation card in its normal, expired and hand-entered states, and the Pinside section of Admin Integrations), which owns the exact copy. `docs/feature-specs/admin-integrations.md` (the page that hosts the Pinside section).
+**Related records.** Bead PP-nlgs3 (design decisions and the live API findings). Design canvas "Machine valuations" (report, valuation card in its normal, expired and hand-entered states, and the Pinside section of Admin Integrations), which owns the exact copy. `docs/feature-specs/admin-integrations.md` (the page that hosts the Pinside section), `docs/feature-specs/list-views.md` (the shared List View the report is built on).
 
 ---
 
@@ -23,11 +23,11 @@ A Pinside value is **fresh** for 1 day after it was read and **stale** after tha
 A machine's **valuation state** is one of:
 
 - **Valued** — it has a current range, so it has an estimated value.
-- **Reading** — PinPoint is reading its Pinside value. Nothing that depends on that value is shown until the read ends (§6.3, §7.5).
+- **Reading** — PinPoint is reading its Pinside value. Nothing that depends on that value is shown until the read ends (§6.3, §7.10).
 - **Missing** — it is linked but has no current Pinside value: it has never been read, or its reads failed until the value passed 7 days.
 - **Unlinked** — no Pinside link and no hand-entered range.
 
-A machine can be **excluded from totals**: listed in the report but left out of its totals and subtotals. The exclusion is either **for this view**, lasting until the report is reopened, or **saved** on the machine, lasting until a person includes it again (§7.9).
+A machine can be **excluded from totals**: a setting saved on the machine that leaves it out of the report's totals while it stays listed (§6.6, §7.9). Any other narrowing of the totals is done with the report's filters.
 
 ## 2. Linking a machine to Pinside
 
@@ -39,14 +39,14 @@ A machine can be **excluded from totals**: listed in the report but left out of 
 
 ## 3. Pinside values
 
-- **3.1** PinPoint reads a machine's Pinside value only when a page needs it: a report row on screen, the machine's valuation card, or the totals when a person asks for them (§7.4). It never reads on a schedule, or for machines nobody is looking at.
+- **3.1** PinPoint reads a machine's Pinside value only when a page needs it: a report row on screen, the machine's valuation card, or the totals when a person asks for them (§7.7). It never reads on a schedule, or for machines nobody is looking at.
 - **3.2** Opening the report reads the stale and missing values of the machines on the current page only. Changing the page or the filters reads the newly shown machines the same way. Opening a valuation card reads that machine's value if it is stale or missing.
 - **3.3** Linking a machine reads that machine's Pinside value at once.
 - **3.4** PinPoint reads a machine's Pinside value successfully at most once a day. A failed read does not count toward that limit.
 - **3.5** A Pinside value is cleared 7 days after it was read.
 - **3.6** Only one read of a machine runs at a time. A page that needs a machine already being read waits for that read instead of starting another.
 - **3.7** A failed read leaves the machine's existing Pinside value, and its clearing date, unchanged. The row or card says the read failed and why, and offers **Retry**.
-- **3.8** PinPoint never keeps an older Pinside value beside a newer one: a read replaces the previous value. A saved export (§7.8) is the lasting record.
+- **3.8** PinPoint never keeps an older Pinside value beside a newer one: a read replaces the previous value. A saved export (§7.11) is the lasting record.
 - **3.9** When Pinside's estimate rests on few recent sales, the machine shows **Based on few sales** beside its Pinside value, on the valuation card and in the report. PinPoint asks Pinside to look further back for sales when the recent year has too few.
 - **3.10** While Pinside has not enabled price data for PinPoint's app, reads are disabled with that reason, and linking still works.
 
@@ -65,23 +65,25 @@ A machine can be **excluded from totals**: listed in the report but left out of 
 ## 6. The valuation card
 
 - **6.1** A machine's page shows its valuation on a card to the people allowed to see it (§9). Nobody else sees that the card exists.
-- **6.2** The card shows the range, Pinside's estimate, the midpoint, each adjustment, the adjustment total, and the estimated value with how it was reached.
+- **6.2** The card shows the range, Pinside's estimate, the midpoint, each adjustment, the adjustment total, and the estimated value with how it was reached. On the card, a reading or a failed read replaces a line already shown rather than adding one.
 - **6.3** While the machine is Reading, the card says so. It hides the range, Pinside's estimate, the midpoint and the estimated value; adjustments stay visible and editable.
 - **6.4** For a linked machine the card shows the linked Pinside entry with a way to change it, when the Pinside value was read, and Pinside attribution (§8). Missing, it says the machine has no current Pinside value and why, in place of the estimated value.
 - **6.5** For an unlinked machine the card offers **Link to Pinside** and the hand-entered range (§4).
+- **6.6** The card has a **Count in totals** switch, on by default. Turning it off excludes the machine from totals (§1) until someone turns it back on.
 
 ## 7. The valuations report
 
-- **7.1** One report lists every machine with its owner, availability, range, Pinside estimate, midpoint, adjustment total, estimated value, each adjustment's reason, and when its range was read or entered.
-- **7.2** The report filters by availability and by owner. It opens showing On the Floor and Off the Floor machines, the ones in the building. It shows 10 machines per page.
-- **7.3** The totals cover every machine the filters match that is not excluded from totals, not only the current page: how many machines they cover, and the totals of the midpoints, adjustments and estimated values.
-- **7.4** When any linked machine the totals cover has a stale or missing Pinside value, the totals are not shown. In their place the report says how many machines need fresh Pinside values and offers **Refresh totals**, which reads those machines, shows its progress (how many of how many), and then shows the totals.
-- **7.5** A row whose machine is Reading says so and hides its Pinside-dependent cells until the read ends.
-- **7.6** The totals are never partial. When a machine they cover is Missing or Unlinked, the totals are not shown; in their place the report lists those machines, each with its way forward: **Retry** for a failed read, **Link to Pinside** or a hand-entered range for an unlinked machine, and **Exclude from totals** for either.
-- **7.7** **Group by owner** sorts the report by owner and adds a subtotal for each owner, shown, hidden and marked under the same rules as the totals (§7.3–§7.6).
-- **7.8** The report exports every machine the filters match as CSV, one row per machine: its columns, with the adjustment total in one column, every adjustment's amount and reason together in one cell, and whether the machine is excluded from totals. The export ends with the totals. It is available only when the totals are shown (§7.4, §7.6).
-- **7.9** Each row has an **In totals** checkbox, checked by default. Unchecking it excludes the machine for this view; the row then offers to save the exclusion. A saved exclusion shows on the row in every later view, and checking the box again removes it.
-- **7.10** Whenever any machine the filters match is excluded, the totals say how many they exclude, and the excluded rows are marked as excluded.
+- **7.1** The report is Valuation View, a List Host (`list-views.md`) on its own page, titled "Valuations". Everything List View defines applies: search, filters, List Header, Saved Views, pagination, URL state, phones and the Collapse Order. Its Row Layout is a Table (list-views §6.5).
+- **7.2** The columns, in order, are Machine, Owner, Availability, Low, High, Pinside estimate, Midpoint, Adjustments, Estimated value, Read, and Actions. Adjustments shows the adjustment total and the reasons on one line. Read shows when the range was read or entered, or the machine's Reading, Read failed or Not linked state.
+- **7.3** Search matches machine names. The Primary Filters, in order, are Availability, Owner, and Totals (Counted or Excluded).
+- **7.4** The Page Preset shows On the Floor and Off the Floor machines, the ones in the building.
+- **7.5** Valuation View has one Summary Widget (`widgets.md`), Pinside values, whose Segments are Fresh, Stale, Read failed, Not linked, and Excluded. Each Segment sets the filters that show those machines.
+- **7.6** The Table ends with a totals line covering every machine the filters match that counts toward totals, not only the current page: how many machines it covers, and the totals of the midpoints, adjustments and estimated values. Filtering to one owner makes it that owner's total.
+- **7.7** When any machine the totals cover has a stale or missing Pinside value, the totals line shows no figures. It says how many machines need fresh Pinside values and offers **Refresh totals**, which reads those machines, shows its progress (how many of how many) in the same line, and then shows the totals.
+- **7.8** The totals are never partial. When a machine they cover is Missing or Unlinked, the totals line shows no figures; it says how many machines have no value and offers a filter showing them.
+- **7.9** A row's ⋯ (list-views §6.6) offers **Open valuation**, **Exclude from totals** or **Count in totals**, and, when they apply, **Retry** for a failed read and **Link to Pinside** for an unlinked machine. An excluded machine's row shows that it is excluded.
+- **7.10** A row whose machine is Reading says so in its Read cell and hides its Pinside-dependent cells until the read ends, without changing the row's height.
+- **7.11** Export is a page action in ⋯ (list-views §3.7). It exports every machine the filters match as CSV, one row per machine: its columns, with every adjustment's amount and reason together in one cell, and whether the machine is excluded from totals. The export ends with the totals line. It is available only when the totals line shows figures.
 
 ## 8. Attribution
 

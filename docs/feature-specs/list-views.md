@@ -4,14 +4,14 @@
 
 **What this document is.** The requirements every PinPoint List View shares: the Machines list, the Issues list, the Collection and Tag tabs that show them, and the admin Users list. Each List Host's own spec adds its fields, filters, rows, and Built-in Views. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** `docs/feature-specs/machine-views.md`, `docs/feature-specs/issues-list.md`, and `docs/feature-specs/users-list.md` (the List Hosts), `docs/feature-specs/widgets.md` (Summary Widgets on a List Host), `pinpoint-design-bible` §5 (List Page archetype). Epic PP-jb9v.
+**Related records.** `docs/feature-specs/machine-views.md`, `docs/feature-specs/issues-list.md`, `docs/feature-specs/users-list.md`, and `docs/feature-specs/machine-valuations.md` (the List Hosts), `docs/feature-specs/widgets.md` (Summary Widgets on a List Host), `pinpoint-design-bible` §5 (List Page archetype). Epic PP-jb9v.
 
 ---
 
 ## 1. Concepts
 
 - **List View** — the one shared list framework: page layout, search, filters, list header, rows, pagination, URL state, and Saved Views. It knows nothing about machines or issues.
-- **List Host** — a list built on List View. Machine View (machine-views), Issue View (issues-list), and User View (users-list) are the List Hosts. A host defines its fields, filters, sorts, Row Layout, Page Presets, and Built-in Views.
+- **List Host** — a list built on List View. Machine View (machine-views), Issue View (issues-list), User View (users-list), and Valuation View (machine-valuations) are the List Hosts. A host defines its fields, filters, sorts, Row Layout, Page Presets, and Built-in Views.
 - **Row Layout** — how a List Host shows its records: **Two-Line Rows** (§6.4) or a **Table** (§6.5), one line per record under a row of column headers. Each host's spec names its Row Layout.
 - **View Scope** — the authoritative set of records a route may show, supplied by that route. Filtering can narrow a scope but never widen it.
 - **Page Preset** — a route-owned configuration defining a host's default filters, sorting, and page size.
@@ -205,6 +205,7 @@ _None — the current implementation matches this spec._
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-16 | Valuation View (machine-valuations) joins the List Hosts (§1). |
 | 2026-12-05 | A List Host names its Row Layout: Two-Line Rows or a Table (§1, 2.4). Tables add column headers, an Actions column with a per-record ⋯ menu, and sortable column headers that share the sort control's state and URL (6.5–6.7, 9.9); they show as Two-Line Rows on phones (7.13), drop columns in the host's order when narrow (8.25), and are exposed as tables (12.7). The admin Users list joins as User View (users-list). |
 | 2026-11-23 | View options is renamed Display, an icon button with the sliders icon at every width (§1, 5.5, 5.6, 12.1); when the List Header is crowded and the compact pager is gone, Sort moves into Display (8.17). |
 | 2026-11-23 | 8.9 retired: the breadcrumb always sits above the title (collections-and-tags 4.9), so it no longer moves; 8.8's example names the description step instead. |
