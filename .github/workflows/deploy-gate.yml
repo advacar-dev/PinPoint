@@ -203,14 +203,17 @@ jobs:
 
   # Red pre-promotion gate (plan failure or pooler-gate failure) while live
   # production stays healthy -> morning digest summary via pinpoint-ops
-  # (release-pipeline.md §4.6). Skips `blocked_destructive` because `plan`
-  # already emits a dedicated destructive-migration digest alert.
+  # (release-pipeline.md §4.6). Skips `blocked_destructive` and
+  # `blocked_unknown_history` because `plan` already emits dedicated digest
+  # alerts for those statuses.
   notify-gate-failure:
     name: Notify Pre-Promotion Gate Failure
     needs: [plan, pooler-gate]
     if: >-
       always() && github.ref == 'refs/heads/main' &&
-      ((needs.plan.result == 'failure' && needs.plan.outputs.status != 'blocked_destructive') ||
+      ((needs.plan.result == 'failure' &&
+        needs.plan.outputs.status != 'blocked_destructive' &&
+        needs.plan.outputs.status != 'blocked_unknown_history') ||
       (needs.plan.outputs.should_deploy == 'true' && needs.pooler-gate.result == 'failure'))
     runs-on: ubuntu-latest
     timeout-minutes: 5

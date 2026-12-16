@@ -150,7 +150,8 @@ const CONSERVATIVE_DESTRUCTIVE_RULES = [
   },
   {
     name: "update-data",
-    pattern: /\bUPDATE\s+(?:ONLY\s+)?(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$.]*)/i,
+    pattern:
+      /(?:^|;)\s*UPDATE\s+(?:ONLY\s+)?(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)(?:\.(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*))?(?:\s+(?:AS\s+)?(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*))?\s+SET\b/i,
   },
   {
     name: "alter-rename",
@@ -774,18 +775,60 @@ export async function evaluatePlan(input, deps) {
     };
   }
 
-  let changedFiles = [];
-  let changedMigrations = [];
   const canDiffFromLive = Boolean(
     liveSha && isAncestorFn(liveSha, input.headSha)
   );
-  if (canDiffFromLive) {
-    changedFiles = listChangedFn(liveSha, input.headSha);
-    changedMigrations = listChangedFn(liveSha, input.headSha, "drizzle/");
+  if (!canDiffFromLive) {
+    const unknownHistoryReason =
+      "Live commit could not be diffed against HEAD (missing live SHA or non-ancestor history).";
+    const allowUnknownHistory = !isScheduled && input.force;
+    if (!allowUnknownHistory) {
+      await alertFn({
+        opsUrl: input.opsUrl,
+        oidcToken: input.oidcToken,
+        severity: "digest",
+        fingerprint: `deploy-gate:unknown-history:${shortHead}`,
+        title: `Deploy gate blocked: unknown diff history (${shortHead})`,
+        message: `Refused promotion of ${shortHead}: live production commit (${shortLive}) cannot be diffed against HEAD. Verify git history and trigger Deploy now with force=true if appropriate.`,
+        url: input.runUrl,
+        metadata: {
+          headSha: input.headSha,
+          liveSha: liveSha || null,
+          eventName: input.eventName,
+        },
+      });
+      return {
+        shouldDeploy: false,
+        exitCode: 1,
+        status: "blocked_unknown_history",
+        summary: `Refused promotion of \`${shortHead}\`: live production commit (\`${shortLive}\`) cannot be diffed against HEAD (missing live SHA or non-ancestor history). Verify git history and trigger \`workflow_dispatch\` with \`force=true\` to override.`,
+        liveDeploymentId,
+        liveSha,
+        hasMigrations: false,
+        hasDestructiveMigrations: false,
+        migrationReasons: [unknownHistoryReason],
+      };
+    }
+
+    return {
+      shouldDeploy: true,
+      exitCode: 0,
+      status: "proceed",
+      summary: `Proceeding to gate & promote \`${shortHead}\` with \`force=true\` despite unknown diff against live (\`${shortLive}\`${liveDeploymentId ? ` / ${liveDeploymentId}` : ""}); pre-migration backup and idempotent \`migrate:production\` will run.`,
+      liveDeploymentId,
+      liveSha,
+      hasMigrations: true,
+      hasDestructiveMigrations: false,
+      migrationReasons: [
+        `${unknownHistoryReason} Running pre-migration backup and idempotent migrate:production under manual force override.`,
+      ],
+    };
   }
 
+  const changedFiles = listChangedFn(liveSha, input.headSha);
+  const changedMigrations = listChangedFn(liveSha, input.headSha, "drizzle/");
+
   if (
-    canDiffFromLive &&
     changedFiles.length > 0 &&
     isDocsOnlyChangeSet(changedFiles) &&
     !input.force
@@ -803,16 +846,7 @@ export async function evaluatePlan(input, deps) {
     };
   }
 
-  const migrationClass = canDiffFromLive
-    ? classifyFn(changedMigrations)
-    : {
-        hasMigrations: true,
-        hasDestructiveMigrations: true,
-        reasons: [
-          "Live commit could not be diffed against HEAD (missing live SHA or non-ancestor history); failing closed as destructive — requires manual workflow_dispatch with allow_destructive=true.",
-        ],
-        usedCanonicalClassifier: false,
-      };
+  const migrationClass = classifyFn(changedMigrations);
 
   if (migrationClass.hasDestructiveMigrations) {
     const allowed = !isScheduled && input.allowDestructive;
@@ -1202,10 +1236,33 @@ export async function executePromoteAndVerify(input, deps) {
     };
   }
 
-  const previousId = input.previousDeploymentId?.trim();
+  const initialPreviousId = input.previousDeploymentId?.trim() || "";
+  let previousId = initialPreviousId;
+  if (!previousId || previousId === stagedDeployment.id) {
+    try {
+      const recentProduction = await deps.vercel.listProductionDeployments({
+        limit: 20,
+        state: "READY",
+      });
+      const distinctPrevious =
+        recentProduction.find(
+          (d) =>
+            d.id !== stagedDeployment.id &&
+            d.state === "READY" &&
+            d.aliasAssigned
+        ) ??
+        recentProduction.find(
+          (d) => d.id !== stagedDeployment.id && d.state === "READY"
+        );
+      previousId = distinctPrevious?.id ?? "";
+    } catch {
+      previousId = "";
+    }
+  }
+
   if (!previousId || previousId === stagedDeployment.id) {
     const sameDeployment = Boolean(
-      previousId && previousId === stagedDeployment.id
+      initialPreviousId && initialPreviousId === stagedDeployment.id
     );
     await alertFn({
       opsUrl: input.opsUrl,
@@ -1216,13 +1273,13 @@ export async function executePromoteAndVerify(input, deps) {
         ? `CRITICAL: Re-promoted deploy ${shortHead} failed /api/health/db (no distinct previous deployment to roll back to)`
         : `CRITICAL: Deploy ${shortHead} failed /api/health/db (no previous deployment to roll back to)`,
       message: sameDeployment
-        ? `Post-promotion health check failed (${health.reason}) for ${stagedDeployment.id}, which was already the live production deployment (previousDeploymentId === deploymentId). Skipping no-op rollback — immediate manual intervention required.`
+        ? `Post-promotion health check failed (${health.reason}) for ${stagedDeployment.id}, which was already the live production deployment and no older READY production deployment was found. Skipping no-op rollback — immediate manual intervention required.`
         : `Post-promotion health check failed (${health.reason}) for ${stagedDeployment.id}, and no previous production deployment ID was available for automatic rollback.`,
       url: input.runUrl,
       metadata: {
         headSha: input.headSha,
         deploymentId: stagedDeployment.id,
-        previousDeploymentId: previousId || null,
+        previousDeploymentId: initialPreviousId || null,
         healthReason: health.reason,
       },
     });
@@ -1234,7 +1291,7 @@ export async function executePromoteAndVerify(input, deps) {
       deploymentId: stagedDeployment.id,
       health,
       summary: sameDeployment
-        ? `CRITICAL: Health check failed (${health.reason}) for \`${stagedDeployment.id}\`, which matches the previous live deployment ID — no distinct deployment to roll back to. Manual intervention required.`
+        ? `CRITICAL: Health check failed (${health.reason}) for \`${stagedDeployment.id}\`, and no distinct older READY deployment is available to roll back to. Manual intervention required.`
         : `Health check failed (${health.reason}) for \`${stagedDeployment.id}\`, and no previous deployment ID is known for rollback.`,
     };
   }
