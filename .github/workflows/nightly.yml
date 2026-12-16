@@ -176,12 +176,14 @@ jobs:
       - name: Run Per-Page Query Budgets
         if: matrix.shard == 1 && !cancelled() && steps.supabase.outcome == 'success'
         env:
+          MOCK_BLOB_STORAGE: "true"
           PLAYWRIGHT_WEB_SERVER: "start"
           PLAYWRIGHT_SKIP_BUILD: "1"
           PLAYWRIGHT_STDOUT: "pipe"
           PLAYWRIGHT_STDERR: "pipe"
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-query-budgets
           PLAYWRIGHT_VERDICT_LABEL: "Nightly query-budgets (pooler)"
+          UNSUBSCRIBE_SIGNING_SECRET: "ci-test-only-not-a-real-secret-0000000000000000000000000000000000"
         run: pnpm exec playwright test --project=query-budgets
 
       - name: Select this shard's spec files
@@ -286,10 +288,11 @@ jobs:
           fi
           : > "$RUNNER_TEMP/all-safari-failures.txt"
           if [ -d safari-failures ]; then
-            find safari-failures -type f -name 'mobile-safari-failures.txt' -print0 \
-              | sort -z | xargs -0 -r cat >> "$RUNNER_TEMP/all-safari-failures.txt"
+            while IFS= read -r -d '' f; do
+              awk 'NF' "$f" >> "$RUNNER_TEMP/all-safari-failures.txt"
+            done < <(find safari-failures -type f -name 'mobile-safari-failures.txt' -print0 | sort -z)
           fi
-          safari_count=$(wc -l < "$RUNNER_TEMP/all-safari-failures.txt" | tr -d ' ')
+          safari_count=$(awk 'NF{c++} END{print c+0}' "$RUNNER_TEMP/all-safari-failures.txt")
           has_safari="false"
           if [ "$safari_count" -gt 0 ]; then
             has_safari="true"
