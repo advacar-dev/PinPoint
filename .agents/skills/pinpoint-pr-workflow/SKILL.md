@@ -239,7 +239,7 @@ When a gate cannot pass for reasons unrelated to the change (an infrastructure f
 
 ### 4.3 Dependabot & Renovate PRs: auto-merge and back-to-back lockfile merges
 
-**Automated merge path:** `.github/workflows/dependabot-automerge.yml` listens for `pinpoint-gate` (`check_run` completed with `conclusion: success` from App ID `6222729`) and automatically arms GitHub Auto-Merge on eligible soaked minor/patch `dependabot[bot]` / `renovate[bot]` PRs. Major bumps (including transitive), `0.x` minor bumps, lifecycle script/`allowBuilds`/override changes, Supabase CLI bumps, 0-day `security-updates`, and sensitive-path changes are held by `pinpoint-gate` for Tim's native `Approve` review, and any `Claude Review` finding holds the PR until an agent adopts it and resolves the thread.
+**Automated merge path:** After `pinpoint-gate` (`6222729`) concludes `success` on an eligible soaked minor/patch `dependabot[bot]` / `renovate[bot]` PR, `pinpoint-ops` automatically arms GitHub Auto-Merge (or enqueues directly via `enqueuePullRequest` if already clean) using the `pinpoint-agent` GitHub App (`6222613`), avoiding GitHub's `GITHUB_TOKEN` anti-recursion block on `merge_group` runs. Major bumps (including transitive), `0.x` minor bumps, lifecycle script/`allowBuilds`/override changes, Supabase CLI bumps, 0-day `security-updates`, and sensitive-path changes are held by `pinpoint-gate` for Tim's native `Approve` review, and any `Claude Review` finding holds the PR until an agent adopts it and resolves the thread.
 
 **Back-to-back lockfile trap:** When two or more Dependabot PRs that both touch `pnpm-lock.yaml` (or any lockfile) are open at once, the second can carry a lockfile that is broken against current `main`.
 
