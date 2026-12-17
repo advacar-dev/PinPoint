@@ -381,7 +381,7 @@ jobs:
             | xargs -0 zizmor --min-severity low --format plain
 
       - name: Ratchet Check (pinned actions)
-        uses: sethvargo/ratchet@a7ead07a89972fef4316ad196af18f87ac77bb97  # ratchet:sethvargo/ratchet@main
+        uses: sethvargo/ratchet@361ea6d8157d83c975ee64a1d807ccadd83fc044  # ratchet:sethvargo/ratchet@main
         with:
           files: |
             .github/actions/*/action.yml
