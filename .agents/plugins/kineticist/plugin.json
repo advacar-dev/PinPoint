@@ -1,0 +1,4 @@
+{
+  "name": "kineticist",
+  "description": "Read-only Kineticist pinball database MCP server for looking up manuals, schematics, MPU hardware platforms, and machine/edition specs."
+}
