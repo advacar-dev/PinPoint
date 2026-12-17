@@ -47,7 +47,7 @@ A machine can be **excluded from totals**: a setting saved on the machine that l
 - **3.6** Only one read of a machine runs at a time. A page that needs a machine already being read waits for that read instead of starting another.
 - **3.7** A failed read leaves the machine's existing Pinside value, and its clearing date, unchanged. The row or card says the read failed and why, and offers **Retry**.
 - **3.8** PinPoint never keeps an older Pinside value beside a newer one: a read replaces the previous value. A saved export (§7.11) is the lasting record.
-- **3.9** When Pinside's estimate rests on few recent sales, the machine shows **Based on few sales** beside its Pinside value, on the valuation card and in the report. PinPoint asks Pinside to look further back for sales when the recent year has too few.
+- **3.9** Pinside's estimate always covers the past year of listings and never looks further back. When it rests on few listings, the machine shows **Based on few listings** beside its Pinside value, on the valuation card and in the report.
 - **3.10** While Pinside has not enabled price data for PinPoint's app, reads are disabled with that reason, and linking still works.
 
 ## 4. Hand-entered ranges
@@ -116,10 +116,9 @@ Verified against Pinside's developer documentation (2026-12-10) and live calls w
 
 ## Known divergences (code vs spec)
 
-| Spec | Code today | Resolution |
-| :-- | :-- | :-- |
-| §1–§10 | Not built | PP-nlgs3 |
-| §3.9 | How to tell that Pinside's estimate rests on few sales is unconfirmed until Pinside enables price data | Verify against a live price response (PP-nlgs3) |
+| Spec   | Code today | Resolution |
+| :----- | :--------- | :--------- |
+| §1–§10 | Not built  | PP-nlgs3   |
 
 ---
 
