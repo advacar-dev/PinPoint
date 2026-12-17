@@ -32,7 +32,7 @@ A machine can be **excluded from totals**: a setting saved on the machine that l
 
 - **2.1** A person links a machine by searching Pinside's machine list and choosing one entry. PinPoint never links a machine on its own.
 - **2.2** The search starts pre-filled from the machine's name. Each result shows its title, manufacturer and year, so editions of the same game (Pro, Premium, LE) are told apart before one is chosen.
-- **2.3** When the machine's IPDB number matches exactly one Pinside entry, that entry is offered first as a suggestion; it is linked only when the person confirms it.
+- **2.3** PinPoint offers one entry first as a suggestion, linked only when the person confirms it: the entry whose IPDB number matches the machine's, or, when either side has no IPDB number (new games often have none), the entry whose name, edition, manufacturer and year match the machine's Pinball Map title.
 - **2.4** Changing or removing a machine's link clears its Pinside value at once. Adjustments are kept.
 - **2.5** Linking a machine whose base value is set by hand leaves its source unchanged; switching it to Pinside is a separate choice (§4.3).
 
@@ -115,7 +115,7 @@ Verified against Pinside's developer documentation (2026-12-10) and live calls w
 - **11.2** Price data works only after Pinside approves the app; until then the price endpoints answer "not enabled for your app."
 - **11.3** The app's owner needs Pinside+ Addict or higher for price data. If the membership lapses, the app keeps working 14 more days.
 - **11.4** Limits are per developer account: at Addict, 2,500 calls a day, of which 1,250 can come from the app itself, and 60 a minute.
-- **11.5** Machine records carry the IPDB number (not listed in the API reference), and editions of one game are separate entries that share a parent entry.
+- **11.5** Machine records carry the IPDB number (not listed in the API reference; 0 when there is none, as for every 2026 game checked) and a group listing each edition of the game by name (Pro, Premium, LE) with its own entry. They carry no OPDB ID.
 - **11.6** Pinside's current estimate is the trimmed median asking price of the machine's listings over the past year. By default Pinside widens that to two years when the past year has fewer than 5 listings; PinPoint turns this off and asks for two years only when a person does (§3.11).
 - **11.7** The low and high Pinside shows beside an estimate are the estimate minus and plus 7.5%, not a range of real prices, so PinPoint does not use them.
 
