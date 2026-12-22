@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "kineticist": {
+      "url": "https://www.kineticist.com/api/mcp"
+    }
+  }
+}
