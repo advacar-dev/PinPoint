@@ -12,13 +12,16 @@ BRANCH_CHECKOUT=$3
 #      Linked worktrees have .git as a file — we only alarm in the primary clone.
 #   2. This is a branch checkout ($3 == 1), not a file checkout ($3 == 0).
 #   3. The current HEAD (after the checkout) is not `main`.
+#   4. This machine uses the multi-worktree setup: worktree_setup.py has written
+#      its slot manifest. In a plain clone, branches are normal work.
 #
 # We check the post-checkout state, not the pre-checkout state. This catches all
 # cases: switching from main to a feature branch, switching between two feature
 # branches, or landing on a detached HEAD — all forbidden in the root checkout
 # (AGENTS.md §2.2 "Root Checkout Is Read-Only").
 
-if [ "$BRANCH_CHECKOUT" = "1" ] && [ -d ".git" ]; then
+if [ "$BRANCH_CHECKOUT" = "1" ] && [ -d ".git" ] \
+  && [ -f "$HOME/.config/pinpoint/worktree-slots.json" ]; then
   # Detached HEAD returns empty from `symbolic-ref --short` — treat that as an
   # alarm condition too (the checkout is no longer on `main` in any case).
   CURRENT_BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
@@ -81,7 +84,8 @@ if [ -n "$_bd_hook_bin" ]; then
 fi
 # --- END BEADS INTEGRATION v1.0.3 ---
 
-if [ "$BRANCH_CHECKOUT" = "1" ]; then
+# Linked worktrees only (.git is a file); the main checkout needs no setup.
+if [ "$BRANCH_CHECKOUT" = "1" ] && [ ! -d ".git" ]; then
   if [ -f "supabase/config.toml.template" ]; then
     # Find worktree_setup.py in the main worktree
     MAIN_WT=$(git worktree list --porcelain | head -1 | sed 's/^worktree //')

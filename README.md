@@ -77,14 +77,28 @@ If you’re changing code, **start here**:
 
 ### Prerequisites
 
-- [mise](https://mise.jdx.dev/) **2026.11.7+**
-- A Docker-compatible container runtime for the local Supabase stack
-- GNU parallel (`sem`) for the host-wide heavy-command and dev-server slots
-- A Supabase account only for preview or production administration
+- [mise](https://mise.jdx.dev/) **2026.11.7+**, [activated in your shell](https://mise.jdx.dev/getting-started.html#activate-mise). It installs the right versions of everything else the project needs.
+- Docker Desktop, OrbStack, or another Docker-compatible runtime, running
+- `psql`, the PostgreSQL client: `brew install libpq && brew link --force libpq` on macOS, `sudo apt install postgresql-client` on Debian/Ubuntu
 
-`mise install --locked` supplies the project Node, Python, Ruff, Supabase CLI,
-and pnpm executables. Do not install separate project copies with Corepack, npm,
-Homebrew, or another version manager.
+### Local Setup
+
+```bash
+git clone https://github.com/advacar-dev/PinPoint.git
+cd PinPoint
+mise install --locked        # Node, Python, pnpm, Supabase CLI, linters
+pnpm install
+cp .env.example .env.local   # works as it is, nothing to fill in
+pnpm run supabase:start      # local database; the first run downloads images
+pnpm run db:reset            # creates the tables and sample data
+pnpm run dev
+```
+
+Open <http://localhost:3000>. You are signed in as a sample admin.
+
+- **Next time**, you only need `pnpm run supabase:start` and `pnpm run dev`.
+- **`pnpm: command not found`** means mise is not active in that shell. Prefix the command with `mise exec --`, or activate mise.
+- **Working on several branches at once?** See [scripts/README.md](scripts/README.md) for the optional worktree setup.
 
 ### Tool Ownership
 
@@ -103,22 +117,6 @@ backups, migrations (`migrate:production`), promotion, and rollback. The
 Supabase pin in `mise.toml` owns only the CLI executable: container images,
 generated worktree configuration, database lifecycle, and deployment migrations
 remain with their existing owners.
-
-### Local Setup (Short Version)
-
-```bash
-git clone https://github.com/advacar-dev/PinPoint.git
-cd PinPoint
-
-mise install --locked           # installs pinned Node, Python, Ruff, Supabase CLI, and pnpm
-mise exec -- python3 -m pip install -r scripts/requirements.txt
-mise exec -- pnpm install       # plain `pnpm` also works after mise shell activation
-cp .env.example .env.local      # then fill in Supabase + DB vars
-
-mise exec -- pnpm run dev       # automatically ensures Supabase is running
-```
-
-Open `http://localhost:<PORT>` (see `.env.local`) to use the app.
 
 ### Database Workflow (Migrations)
 
@@ -144,14 +142,22 @@ To browse or edit the data directly, `pnpm run db:studio` opens Drizzle Studio.
 ### Everyday Commands
 
 ```bash
-pnpm run dev          # start dev server
-pnpm run check        # static gate: typecheck + lint + format (no tests, no Python)
+pnpm run dev          # start dev server (needs pnpm run supabase:start)
+pnpm run check        # static gate: typecheck + lint + format (no tests)
 pnpm run test         # unit tests (PGlite)
 pnpm run test:integration           # PGlite integration tests
 pnpm run test:integration:supabase  # Supabase-backed integration tests (needs pnpm supabase:start)
 pnpm run check:python # ruff + pytest over scripts/ and the hooks
-pnpm run smoke        # Playwright smoke E2E tests
+pnpm exec playwright test e2e/smoke/navigation.spec.ts --project=chromium  # one E2E spec; resets local data
 pnpm run preflight    # full local CI gate before pushing
+```
+
+`check` and `check:python` need a few more tools:
+
+```bash
+python3 -m pip install -r scripts/requirements.txt
+brew install ratchet ripgrep
+pnpm exec playwright install chromium   # for E2E specs
 ```
 
 For the command reference and the rules behind it, see `AGENTS.md` §5; for which
