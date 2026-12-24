@@ -81,9 +81,10 @@ If you’re changing code, **start here**:
 - A running Docker-compatible container runtime (Docker Desktop, OrbStack, ...) for the local Supabase stack
 - `psql`, the PostgreSQL client, for seeding the local database: `brew install libpq && brew link --force libpq` on macOS, `sudo apt install postgresql-client` on Debian/Ubuntu
 
-Only `pnpm run check` needs one more tool, which mise does not install:
-[ratchet](https://github.com/sethvargo/ratchet) (`brew install ratchet`). You can
-run the app without it.
+`pnpm run check` needs two more tools that mise does not install:
+[ratchet](https://github.com/sethvargo/ratchet) and
+[ripgrep](https://github.com/BurntSushi/ripgrep) (`brew install ratchet ripgrep`).
+You can run the app without them.
 
 You do not need a Supabase account: local development uses a stack on your own
 machine. Do not install separate project copies of the mise-managed tools with
@@ -115,7 +116,6 @@ Get the code and its tools:
 git clone https://github.com/advacar-dev/PinPoint.git
 cd PinPoint
 
-mise trust                      # allow this repo's mise.toml
 mise install --locked           # Node, Python, pnpm, Supabase CLI, linters
 mise exec -- python3 -m pip install -r scripts/requirements.txt   # pytest, yamllint
 mise exec -- pnpm install
@@ -125,7 +125,7 @@ Create the local config, start the database, and fill it with sample data:
 
 ```bash
 mise exec -- pnpm run setup:local      # creates .env.local and supabase/config.toml
-mise exec -- pnpm run supabase:start   # the first run downloads several GB of images
+mise exec -- pnpm run supabase:start   # the first run downloads container images
 mise exec -- pnpm run db:reset         # creates the tables and sample data
 ```
 
@@ -138,7 +138,8 @@ mise exec -- pnpm run dev
 Open <http://localhost:3000>. You are signed in automatically as a sample admin,
 `admin@test.com`.
 
-- With [mise activated in your shell](https://mise.jdx.dev/getting-started.html#activate-mise), you can drop the `mise exec --` prefix. The rest of this README does.
+- With [mise activated in your shell](https://mise.jdx.dev/getting-started.html#activate-mise), you can drop the `mise exec --` prefix, as the rest of this README does. Activate it before you commit: the Git hooks call `pnpm` directly.
+- If mise says the config file is not trusted, run `mise trust` in the repository.
 - `setup:local` only creates files that are missing, so it is safe to run again. The values it writes work as they are; edit `.env.local` to change them. Do not copy `.env.example`, which is a reference for hosted environments.
 - `pnpm run dev` does not start Supabase. If it reports that Supabase is not running, start your container runtime and run `pnpm run supabase:start`.
 - `pnpm run supabase:stop` stops the database and keeps its data.
@@ -169,13 +170,13 @@ To browse or edit the data directly, `pnpm run db:studio` opens Drizzle Studio.
 
 ```bash
 pnpm run dev          # start dev server (Supabase must be running)
-pnpm run check        # static gate: typecheck + lint + format (no tests; needs ratchet)
+pnpm run check        # static gate: typecheck + lint + format (no tests; needs ratchet and ripgrep)
 pnpm run test         # unit tests (PGlite)
 pnpm run test:integration           # PGlite integration tests
 pnpm run test:integration:supabase  # Supabase-backed integration tests (needs pnpm supabase:start)
 pnpm run check:python # ruff + pytest over scripts/ and the hooks
 pnpm exec playwright install chromium   # once, before running E2E tests
-pnpm exec playwright test e2e/smoke/navigation.spec.ts --project=chromium  # one E2E spec
+pnpm exec playwright test e2e/smoke/navigation.spec.ts --project=chromium  # one E2E spec (resets local data)
 pnpm run preflight    # full local CI gate before pushing
 ```
 

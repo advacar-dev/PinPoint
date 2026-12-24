@@ -42,7 +42,7 @@ shift
 repo_root=$(git rev-parse --show-toplevel) || fail "not inside a Git checkout"
 cd "$repo_root"
 [[ -f .env.local && -f supabase/config.toml ]] ||
-  fail "no generated .env.local / supabase/config.toml here; run it from a PinPoint worktree"
+  fail ".env.local or supabase/config.toml is missing here; create them with: pnpm run setup:local"
 
 env_value() {
   sed -n "s/^$1=//p" .env.local | tail -n 1
