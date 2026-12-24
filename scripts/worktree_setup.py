@@ -5,11 +5,16 @@ Worktree port setup — run by .husky/post-checkout on every branch checkout.
 Detects fresh worktrees and configures them with unique Supabase ports.
 Existing worktrees get their configs regenerated on branch switch. Also run
 directly as `python3 scripts/worktree_setup.py` (scripts/supabase-stack.sh
-does, to switch backends); it takes no arguments and operates on $PWD.
+does, to switch backends); it operates on $PWD.
+
+The hook leaves the main checkout alone. `--main-checkout` (what
+`pnpm run setup:local` passes) creates its config files on the default ports,
+and never touches a file that already exists.
 
 Also holds the helpers worktree_cleanup.py and worktree_reap.py share.
 """
 
+import argparse
 import fcntl
 import hashlib
 import json
@@ -50,6 +55,15 @@ BASE_PORT_SMTP = 54325
 BASE_PORT_POP3 = 54326
 # Brainstorm server port: slot 1 → 49001, slot 96 → 49096. Uses high, non-privileged ports.
 BASE_PORT_BRAINSTORM = 49000
+
+# Slot 0 is the main checkout: default ports, never allocated to a worktree. Its
+# project id is the template's bare one, which worktree_reap.py's orphan sweep
+# (ids starting "pinpoint-") never matches.
+MAIN_CHECKOUT_SLOT = 0
+MAIN_CHECKOUT_PROJECT_ID = "pinpoint"
+
+# .env.example's NEXT_PUBLIC_SUPABASE_URL: a copy of that file, never filled in.
+ENV_EXAMPLE_PLACEHOLDER_URL = "your_supabase_url_here"
 
 MANIFEST_PATH = Path.home() / ".config" / "pinpoint" / "worktree-slots.json"
 
@@ -112,6 +126,12 @@ ENV_HEADER = """\
 # ⚠️ PORTS MANAGED BY worktree_setup.py — other keys preserved ⚠️
 # Port-related keys are auto-updated on branch switch. Custom keys are preserved.
 # To add custom vars: chmod +w .env.local, edit, then switch branches to regenerate.
+#
+"""
+
+MAIN_CHECKOUT_HEADER = """\
+# Created by `pnpm run setup:local`, which never overwrites it, so edits here
+# are kept. To start over, delete this file and run that command again.
 #
 """
 
@@ -487,7 +507,12 @@ def generate_config_toml(worktree_path: Path, port_config: PortConfig) -> str:
             f"localhost:{BASE_PORT_NEXTJS}", f"localhost:{port_config.nextjs_port}"
         )
 
-    return CONFIG_HEADER + content
+    header = (
+        MAIN_CHECKOUT_HEADER
+        if port_config.slot == MAIN_CHECKOUT_SLOT
+        else CONFIG_HEADER
+    )
+    return header + content
 
 
 def parse_env_file(path: Path) -> dict[str, str]:
@@ -507,13 +532,20 @@ def format_env_file(
     managed_values: dict[str, str], user_values: dict[str, str], port_config: PortConfig
 ) -> str:
     """Format environment variables into organized .env file content."""
+    is_main = port_config.slot == MAIN_CHECKOUT_SLOT
     lines = [
-        ENV_HEADER.rstrip(),
+        (MAIN_CHECKOUT_HEADER if is_main else ENV_HEADER).rstrip(),
         f"# Worktree: {port_config.name} (slot {port_config.slot})",
         f"# Ports: Next.js={port_config.nextjs_port}, Supabase API={port_config.api_port}, DB={port_config.db_port}, Pooler={port_config.pooler_port}",
         "",
-        "# === Managed by worktree_setup.py (do not edit) ===",
-        "# Supabase backend: local or remote. Switch with `pnpm supabase:use <backend>`.",
+        *(
+            ["# === Local app and Supabase stack ==="]
+            if is_main
+            else [
+                "# === Managed by worktree_setup.py (do not edit) ===",
+                "# Supabase backend: local or remote. Switch with `pnpm supabase:use <backend>`.",
+            ]
+        ),
         f"{BACKEND_ENV_KEY}={managed_values[BACKEND_ENV_KEY]}",
         f"NEXT_PUBLIC_SUPABASE_URL={managed_values['NEXT_PUBLIC_SUPABASE_URL']}",
         f"POSTGRES_URL={managed_values['POSTGRES_URL']}",
@@ -628,8 +660,12 @@ def resolve_supabase_backend(env_file: Path) -> tuple[str, str]:
     predates the backend key has its stack and data on this machine, so it
     stays local until someone switches it. A remote choice without a
     configured host falls back to local with a warning rather than failing
-    the checkout.
+    the checkout. The main checkout is always local, as supabase-stack.sh
+    enforces, whatever the environment says.
     """
+    if is_main_worktree(env_file.parent):
+        return "local", "localhost"
+
     new_worktree = not env_file.exists()
     candidates = (
         os.environ.get(BACKEND_SWITCH_ENV_KEY),
@@ -1269,15 +1305,76 @@ def get_branch() -> str:
     return result.stdout.strip()
 
 
-def main() -> int:
+def create_file_if_absent(path: Path, content: str) -> bool:
+    """Create a file, or return False and leave whatever is at `path` alone."""
+    try:
+        with path.open("x") as f:
+            f.write(content)
+    except FileExistsError:
+        return False
+    return True
+
+
+def setup_main_checkout(checkout: Path) -> None:
+    """Create the main checkout's missing config files, on the default ports.
+
+    Unlike a linked worktree's, these files belong to the developer: they stay
+    writable, and one that exists is never rewritten.
+    """
+    port_config = PortConfig(
+        slot=MAIN_CHECKOUT_SLOT,
+        project_id=MAIN_CHECKOUT_PROJECT_ID,
+        name="main checkout",
+    )
+    env_path = checkout / ".env.local"
+    for path, content in (
+        (
+            checkout / "supabase" / "config.toml",
+            generate_config_toml(checkout, port_config),
+        ),
+        (env_path, merge_env_local(checkout, port_config)),
+    ):
+        created = create_file_if_absent(path, content)
+        outcome = "created" if created else "already exists, left unchanged"
+        print(f"{path.relative_to(checkout)}: {outcome}")
+
+    if (
+        _read_managed_value(env_path, "NEXT_PUBLIC_SUPABASE_URL")
+        == ENV_EXAMPLE_PLACEHOLDER_URL
+    ):
+        print(
+            "WARNING: .env.local still has the placeholder values from "
+            ".env.example, so the app cannot reach Supabase. Move it aside and "
+            "run `pnpm run setup:local` again to get working local values.",
+            file=sys.stderr,
+        )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Generate the local Supabase and app config for this checkout."
+    )
+    parser.add_argument(
+        "--main-checkout",
+        action="store_true",
+        help="in the main checkout, create missing config files "
+        "(default: leave the main checkout alone)",
+    )
+    args = parser.parse_args(argv or [])
+
     worktree_path = Path.cwd().resolve()
 
-    # Skip if this is the main worktree (uses default ports)
+    # The hook skips the main worktree, whose config files are never regenerated
     try:
         main_wt = get_main_worktree()
         if worktree_path == main_wt.resolve():
+            if args.main_checkout:
+                setup_main_checkout(worktree_path)
             return EXIT_READY
-    except (subprocess.CalledProcessError, RuntimeError):
+    except (subprocess.CalledProcessError, RuntimeError) as exc:
+        if args.main_checkout:
+            print(f"worktree_setup: not a usable Git checkout: {exc}", file=sys.stderr)
+            return 1
         return EXIT_READY
 
     dependencies_ready = are_dependencies_ready(worktree_path)
@@ -1355,4 +1452,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
