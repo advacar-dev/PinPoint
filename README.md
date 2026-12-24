@@ -77,18 +77,28 @@ If you’re changing code, **start here**:
 
 ### Prerequisites
 
-- [mise](https://mise.jdx.dev/) **2026.11.7+**, which installs the project's Node, Python, pnpm, Supabase CLI, and most linters
-- A running Docker-compatible container runtime (Docker Desktop, OrbStack, ...) for the local Supabase stack
-- `psql`, the PostgreSQL client, for seeding the local database: `brew install libpq && brew link --force libpq` on macOS, `sudo apt install postgresql-client` on Debian/Ubuntu
+- [mise](https://mise.jdx.dev/) **2026.11.7+**, [activated in your shell](https://mise.jdx.dev/getting-started.html#activate-mise). It installs the right versions of everything else the project needs.
+- Docker Desktop, OrbStack, or another Docker-compatible runtime, running
+- `psql`, the PostgreSQL client: `brew install libpq && brew link --force libpq` on macOS, `sudo apt install postgresql-client` on Debian/Ubuntu
 
-`pnpm run check` needs two more tools that mise does not install:
-[ratchet](https://github.com/sethvargo/ratchet) and
-[ripgrep](https://github.com/BurntSushi/ripgrep) (`brew install ratchet ripgrep`).
-You can run the app without them.
+### Local Setup
 
-You do not need a Supabase account: local development uses a stack on your own
-machine. Do not install separate project copies of the mise-managed tools with
-Corepack, npm, Homebrew, or another version manager.
+```bash
+git clone https://github.com/advacar-dev/PinPoint.git
+cd PinPoint
+mise install --locked        # Node, Python, pnpm, Supabase CLI, linters
+pnpm install
+cp .env.example .env.local   # works as it is, nothing to fill in
+pnpm run supabase:start      # local database; the first run downloads images
+pnpm run db:reset            # creates the tables and sample data
+pnpm run dev
+```
+
+Open <http://localhost:3000>. You are signed in as a sample admin.
+
+- **Next time**, you only need `pnpm run supabase:start` and `pnpm run dev`.
+- **`pnpm: command not found`** means mise is not active in that shell. Prefix the command with `mise exec --`, or activate mise.
+- **Working on several branches at once?** See [scripts/README.md](scripts/README.md) for the optional worktree setup.
 
 ### Tool Ownership
 
@@ -108,43 +118,6 @@ Supabase pin in `mise.toml` owns only the CLI executable: container images,
 generated worktree configuration, database lifecycle, and deployment migrations
 remain with their existing owners.
 
-### Local Setup
-
-Get the code and its tools:
-
-```bash
-git clone https://github.com/advacar-dev/PinPoint.git
-cd PinPoint
-
-mise install --locked           # Node, Python, pnpm, Supabase CLI, linters
-mise exec -- python3 -m pip install -r scripts/requirements.txt   # pytest, yamllint
-mise exec -- pnpm install
-```
-
-Create the local config, start the database, and fill it with sample data:
-
-```bash
-mise exec -- pnpm run setup:local      # creates .env.local and supabase/config.toml
-mise exec -- pnpm run supabase:start   # the first run downloads container images
-mise exec -- pnpm run db:reset         # creates the tables and sample data
-```
-
-Start the app:
-
-```bash
-mise exec -- pnpm run dev
-```
-
-Open <http://localhost:3000>. You are signed in automatically as a sample admin,
-`admin@test.com`.
-
-- With [mise activated in your shell](https://mise.jdx.dev/getting-started.html#activate-mise), you can drop the `mise exec --` prefix, as the rest of this README does. Activate it before you commit: the Git hooks call `pnpm` directly.
-- If mise says the config file is not trusted, run `mise trust` in the repository.
-- `setup:local` only creates files that are missing, so it is safe to run again. The values it writes work as they are; edit `.env.local` to change them. Do not copy `.env.example`, which is a reference for hosted environments.
-- `pnpm run dev` does not start Supabase. If it reports that Supabase is not running, start your container runtime and run `pnpm run supabase:start`.
-- `pnpm run supabase:stop` stops the database and keeps its data.
-- The app uses port 3000 and Supabase uses ports 54320–54329, so only one ordinary clone can run at a time on a machine. Two clones would also share one database.
-
 ### Database Workflow (Migrations)
 
 Schema lives in `src/server/db/schema.ts` and is managed through **Drizzle migrations**:
@@ -162,22 +135,29 @@ For a full local reset (destructive – wipes app data):
 pnpm run db:reset
 ```
 
-This needs Supabase running and `psql` installed. It restarts Supabase, drops app tables, reapplies all migrations, regenerates the test schema, and seeds users/data.
+This restarts Supabase, drops app tables, reapplies all migrations, regenerates the test schema, and seeds users/data.
 
 To browse or edit the data directly, `pnpm run db:studio` opens Drizzle Studio.
 
 ### Everyday Commands
 
 ```bash
-pnpm run dev          # start dev server (Supabase must be running)
-pnpm run check        # static gate: typecheck + lint + format (no tests; needs ratchet and ripgrep)
+pnpm run dev          # start dev server (needs pnpm run supabase:start)
+pnpm run check        # static gate: typecheck + lint + format (no tests)
 pnpm run test         # unit tests (PGlite)
 pnpm run test:integration           # PGlite integration tests
 pnpm run test:integration:supabase  # Supabase-backed integration tests (needs pnpm supabase:start)
 pnpm run check:python # ruff + pytest over scripts/ and the hooks
-pnpm exec playwright install chromium   # once, before running E2E tests
-pnpm exec playwright test e2e/smoke/navigation.spec.ts --project=chromium  # one E2E spec (resets local data)
+pnpm exec playwright test e2e/smoke/navigation.spec.ts --project=chromium  # one E2E spec; resets local data
 pnpm run preflight    # full local CI gate before pushing
+```
+
+`check` and `check:python` need a few more tools:
+
+```bash
+python3 -m pip install -r scripts/requirements.txt
+brew install ratchet ripgrep
+pnpm exec playwright install chromium   # for E2E specs
 ```
 
 For the command reference and the rules behind it, see `AGENTS.md` §5; for which

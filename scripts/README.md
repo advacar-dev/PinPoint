@@ -20,11 +20,11 @@ with unique Supabase ports — no manual setup needed.
 slot N → Next.js 3000+(N*10), Supabase API 54321+(N*100), DB 54322+(N*100)
 ```
 
-Main worktree uses default ports (slot 0). The hook never touches its config; `pnpm run setup:local` creates `supabase/config.toml` and `.env.local` there when they are missing, and leaves existing ones alone. All others get dynamically allocated slots.
+Main worktree uses default ports (slot 0). All others get dynamically allocated slots.
 
 ## Scripts
 
-- **`worktree_setup.py`** — Called by post-checkout hook. Allocates ports, generates configs. `--main-checkout` (`pnpm run setup:local`) creates an ordinary clone's missing config files.
+- **`worktree_setup.py`** — Called by post-checkout hook. Allocates ports, generates configs.
 - **`worktree_reap.py`** — Reclaims finished worktrees (merged PR at `HEAD`, or clean, zero commits ahead and a day old), removing them through `worktree_cleanup.py`, and the orphans of deleted ones: slot entries, and Supabase containers, networks and volumes on the local and remote daemons. Dry-run by default (exit `0`, UNKNOWN parts printed); `--apply` acts and exits `1` if a removal failed or anything was UNKNOWN; `--branch` scopes it to one worktree (the agent's post-merge step: `--apply --branch <branch>`); `--quiet` prints a one-line nudge.
 - **`supabase-stack.sh`** — Starts, stops, and reports this worktree's Supabase stack on its local or remote backend (`pnpm supabase:start|stop|status|use`); see `docs/runbooks/remote-supabase.md`.
 - **`worktree_cleanup.py`** — The complete teardown entry point for Claude, Codex, reap, and manual callers: `python3 scripts/worktree_cleanup.py <worktree-path>`. Claude uses `--claude-hook`; configure Codex cleanup as `python3 scripts/worktree_cleanup.py .`. It stops Supabase, removes volumes, removes/prunes the Git worktree, then releases the slot. Exit `0` means complete; `1` means anything else — a refusal (the main worktree, or a remote backend without `PINPOINT_REMOTE_DOCKER_HOST`), a failed removal, a missing target with residue, or unknown Docker state — and stderr says which. Never treat `1` as done.

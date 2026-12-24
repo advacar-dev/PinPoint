@@ -41,8 +41,15 @@ shift
 
 repo_root=$(git rev-parse --show-toplevel) || fail "not inside a Git checkout"
 cd "$repo_root"
-[[ -f .env.local && -f supabase/config.toml ]] ||
-  fail ".env.local or supabase/config.toml is missing here; create them with: pnpm run setup:local"
+# A plain clone uses the committed defaults directly. The link is gitignored, as
+# are the per-worktree files worktree_setup.py generates. Never link in a linked
+# worktree (.git is a file there): it would share the main checkout's database.
+if [[ -d .git && ! -e supabase/config.toml ]]; then
+  ln -s config.toml.template supabase/config.toml
+fi
+[[ -f supabase/config.toml ]] ||
+  fail "this linked worktree has no supabase/config.toml; run: python3 scripts/worktree_setup.py"
+[[ -f .env.local ]] || fail "no .env.local here; run: cp .env.example .env.local"
 
 env_value() {
   sed -n "s/^$1=//p" .env.local | tail -n 1

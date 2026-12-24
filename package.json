@@ -8,7 +8,6 @@
   },
   "description": "Pinball machine issue tracking for Austin Pinball Collective",
   "scripts": {
-    "setup:local": "python3 scripts/worktree_setup.py --main-checkout",
     "dev": "bash -lc '_use_pooler=\"${PINPOINT_TEST_USE_POOLER:-}\"; _pooler_url=\"${POSTGRES_POOLER_URL:-}\"; set -a; source .env.local; set +a; if [ \"$_use_pooler\" = \"1\" ] || [ \"${PINPOINT_TEST_USE_POOLER:-}\" = \"1\" ]; then _target=\"${_pooler_url:-${POSTGRES_POOLER_URL:-}}\"; [ -n \"$_target\" ] || { echo \"PINPOINT_TEST_USE_POOLER=1 requires POSTGRES_POOLER_URL\" >&2; exit 1; }; export POSTGRES_URL=\"$_target\"; fi; bash scripts/ensure-supabase.sh && exec bash scripts/workflow/heavy-run.sh dev ./node_modules/.bin/next dev --port \"$PORT\"'",
     "dev:status": "bash scripts/dev-status.sh",
     "agent-load": "bash scripts/workflow/agent-load.sh",

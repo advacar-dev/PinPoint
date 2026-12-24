@@ -2,12 +2,9 @@
 
 import contextlib
 import json
-import os
 import re
 import shutil
-import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -1445,120 +1442,6 @@ class TestWorktreeSetupMainReadiness:
         assert "node=<not found>" in captured.err
         assert "pnpm=<not found>" in captured.err
         assert "failure_class=missing-tool" in captured.err
-
-
-class TestMainCheckoutSetup:
-    """`pnpm run setup:local`, against a real clone-shaped Git repository."""
-
-    TEMPLATE = (
-        Path(__file__).parents[2] / "supabase" / "config.toml.template"
-    ).read_text()
-
-    @pytest.fixture
-    def checkout(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-        monkeypatch.setattr(
-            "worktree_setup.MANIFEST_PATH", tmp_path / "worktree-slots.json"
-        )
-        # A shell that defaults new worktrees to a remote stack must not leak
-        # into the main checkout, which is always local.
-        monkeypatch.setenv("PINPOINT_SUPABASE_BACKEND", "remote")
-        monkeypatch.setenv("PINPOINT_REMOTE_SUPABASE_HOST", "elsewhere")
-        # Git exports these inside a hook, where they would redirect the test's
-        # own Git commands to the real repository.
-        for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
-            monkeypatch.delenv(name, raising=False)
-        checkout = tmp_path / "clone"
-        (checkout / "supabase").mkdir(parents=True)
-        (checkout / "supabase" / "config.toml.template").write_text(self.TEMPLATE)
-        subprocess.run(["git", "init", "-q", str(checkout)], check=True)
-        monkeypatch.chdir(checkout)
-        return checkout
-
-    def test_creates_missing_files_on_the_default_ports(self, checkout: Path) -> None:
-        assert main(["--main-checkout"]) == EXIT_READY
-
-        config = tomllib.loads((checkout / "supabase" / "config.toml").read_text())
-        assert config["project_id"] == "pinpoint"
-        assert config["api"]["port"] == 54321
-        assert config["db"]["port"] == 54322
-
-        env = parse_env_file(checkout / ".env.local")
-        assert env["PINPOINT_SUPABASE_BACKEND"] == "local"
-        assert env["PORT"] == "3000"
-        assert env["NEXT_PUBLIC_SUPABASE_URL"] == "http://localhost:54321"
-        assert env["POSTGRES_URL"].endswith("@localhost:54322/postgres")
-        assert env["SUPABASE_SERVICE_ROLE_KEY"] == LOCAL_SUPABASE_SERVICE_ROLE_KEY
-
-        # The main checkout's files are the developer's to edit.
-        assert os.access(checkout / ".env.local", os.W_OK)
-        assert os.access(checkout / "supabase" / "config.toml", os.W_OK)
-
-    def test_existing_files_stay_byte_identical(self, checkout: Path) -> None:
-        config_path = checkout / "supabase" / "config.toml"
-        env_path = checkout / ".env.local"
-        config_path.write_bytes(b'project_id = "mine"\r\n')
-        env_path.write_bytes(b"PORT=4000\nCUSTOM = kept \n")
-        env_path.chmod(0o444)
-
-        assert main(["--main-checkout"]) == EXIT_READY
-
-        assert config_path.read_bytes() == b'project_id = "mine"\r\n'
-        assert env_path.read_bytes() == b"PORT=4000\nCUSTOM = kept \n"
-        assert env_path.stat().st_mode & 0o777 == 0o444
-
-    def test_creates_only_the_missing_file(self, checkout: Path) -> None:
-        env_path = checkout / ".env.local"
-        env_path.write_bytes(b"PORT=4000\n")
-
-        assert main(["--main-checkout"]) == EXIT_READY
-
-        assert env_path.read_bytes() == b"PORT=4000\n"
-        assert (checkout / "supabase" / "config.toml").exists()
-
-    def test_unfilled_env_example_copy_is_kept_with_a_warning(
-        self, checkout: Path, capsys: pytest.CaptureFixture
-    ) -> None:
-        example = (Path(__file__).parents[2] / ".env.example").read_bytes()
-        (checkout / ".env.local").write_bytes(example)
-
-        assert main(["--main-checkout"]) == EXIT_READY
-
-        assert (checkout / ".env.local").read_bytes() == example
-        assert "placeholder values" in capsys.readouterr().err
-
-    def test_hook_invocation_leaves_the_main_checkout_alone(
-        self, checkout: Path
-    ) -> None:
-        assert main() == EXIT_READY
-        assert not (checkout / "supabase" / "config.toml").exists()
-        assert not (checkout / ".env.local").exists()
-
-    def test_linked_worktree_is_configured_the_same_with_the_flag(
-        self, checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
-        subprocess.run([*git, "add", "."], check=True)
-        subprocess.run([*git, "commit", "-qm", "init"], check=True)
-        linked = tmp_path / "linked"
-        subprocess.run(
-            [*git, "worktree", "add", "-q", "-b", "feat/x", str(linked)], check=True
-        )
-        (linked / "node_modules").mkdir()
-        (linked / "node_modules" / ".modules.yaml").touch()
-        monkeypatch.chdir(linked)
-        generated = (linked / ".env.local", linked / "supabase" / "config.toml")
-
-        assert main() == EXIT_READY
-        from_hook = [path.read_bytes() for path in generated]
-        assert main(["--main-checkout"]) == EXIT_READY
-
-        assert [path.read_bytes() for path in generated] == from_hook
-        assert all(path.stat().st_mode & 0o777 == 0o444 for path in generated)
-        assert b"AUTO-GENERATED" in from_hook[1]
-        env = parse_env_file(linked / ".env.local")
-        assert env["PORT"] == "3010"
-        assert env["PINPOINT_SUPABASE_BACKEND"] == "remote"
-        assert read_pinned_project_id(linked) == "pinpoint-feat-x"
 
 
 if __name__ == "__main__":
