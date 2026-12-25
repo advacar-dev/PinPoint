@@ -152,6 +152,13 @@ class ApiError extends Error {
   }
 }
 
+const emailTaken = (code: string): ApiError =>
+  new ApiError(
+    422,
+    code,
+    "A user with this email address has already been registered"
+  );
+
 async function readBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(Buffer.from(chunk as Uint8Array));
@@ -222,11 +229,7 @@ class LiteSupabase {
       ]
     );
     if (!row) {
-      throw new ApiError(
-        422,
-        duplicateCode,
-        "A user with this email address has already been registered"
-      );
+      throw emailTaken(duplicateCode);
     }
     return row;
   }
@@ -251,7 +254,11 @@ class LiteSupabase {
         JSON.stringify(input.user_metadata ?? input.data ?? {}),
         JSON.stringify(input.app_metadata ?? {}),
       ]
-    );
+    ).catch((error: unknown) => {
+      const isDuplicate =
+        error instanceof Error && "code" in error && error.code === "23505";
+      throw isDuplicate ? emailTaken("email_exists") : error;
+    });
     return row;
   }
 
@@ -430,9 +437,10 @@ export function createSupabaseApi(
     req: IncomingMessage,
     resp: ServerResponse
   ): Promise<void> => {
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
-    const label = `${req.method ?? ""} ${url.pathname}`;
+    let label = `${req.method ?? ""} ${req.url ?? ""}`;
     try {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      label = `${req.method ?? ""} ${url.pathname}`;
       if (
         label === "POST /dev-lite/stop" &&
         req.headers["apikey"] === SERVICE_KEY

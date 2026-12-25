@@ -26,6 +26,7 @@ import {
  * sink. The app itself is unchanged; it only gets different connection env.
  */
 
+// Not `localhost`: the servers bind IPv4 only, and browsers never see this host.
 const HOST = "127.0.0.1";
 const repoPath = (path: string): string =>
   fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -130,9 +131,17 @@ export async function startLiteBackend(
     );
   });
   const servers: Server[] = [];
+  const onStop = options.onStop ?? (() => undefined);
+  let crashed = false;
+  const onCrash = (error: unknown): void => {
+    crashed = true;
+    console.error("[dev:lite] The database crashed. Stopping.", error);
+    onStop();
+  };
 
   const close = async (): Promise<void> => {
     for (const server of servers) server.close();
+    if (crashed) return; // calling PGlite again can hang
     // Take the turn after any running statement and keep it.
     await Promise.race([
       lock.acquire(),
@@ -155,11 +164,8 @@ export async function startLiteBackend(
       servers.push(server);
       return listen(server, basePort === undefined ? 0 : basePort + offset);
     };
-    const pgPort = await start(createPgBridge(pg, lock), 0);
-    const apiPort = await start(
-      createSupabaseApi(pg, lock, options.onStop ?? (() => undefined)),
-      1_000
-    );
+    const pgPort = await start(createPgBridge(pg, lock, onCrash), 0);
+    const apiPort = await start(createSupabaseApi(pg, lock, onStop), 1_000);
     const mailPort = await start(
       createMailSink(options.onMail ?? (() => undefined)),
       2_000

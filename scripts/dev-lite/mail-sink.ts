@@ -76,8 +76,13 @@ function serve(socket: Socket, onMail: (mail: ReceivedMail) => void): void {
         const raw = input.slice(0, end).replace(/^\.\./gm, ".");
         input = input.slice(end === 0 ? 3 : end + 5);
         inData = false;
-        onMail(parseMail(raw));
-        reply("250 OK");
+        try {
+          onMail(parseMail(raw));
+          reply("250 OK");
+        } catch (error) {
+          console.error("[dev:lite] could not store an email:", error);
+          reply("451 Could not store the message");
+        }
         continue;
       }
       const newline = input.indexOf("\r\n");

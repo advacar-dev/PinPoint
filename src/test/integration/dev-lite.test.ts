@@ -4,6 +4,7 @@
  * Starting it runs every migration, and `seed()` runs every real seed script,
  * so a migration or seed that PGlite cannot run fails here.
  */
+import { get } from "node:http";
 import { createClient } from "@supabase/supabase-js";
 import nodemailer from "nodemailer";
 import postgres from "postgres";
@@ -108,6 +109,35 @@ describe("database bridge", () => {
     const [row] = await sql`select name from machines where initials = 'TZ'`;
     expect(row?.name).not.toBe("abandoned");
   });
+
+  it("refuses COPY FROM STDIN and keeps serving", async () => {
+    // PGlite exits when COPY waits for data, which used to hang the process.
+    await expect(
+      sql.unsafe("copy machines (name) from stdin")
+    ).rejects.toMatchObject({ code: "0A000" });
+    await expect(sql`copy machines (name) from stdin`).rejects.toMatchObject({
+      code: "0A000",
+    });
+    expect((await sql`select 1 as one`)[0]?.one).toBe(1);
+  });
+
+  it("drops a client's settings when it disconnects", async () => {
+    // pg_dump empties search_path, which the app's queries depend on.
+    const dump = postgres(env("POSTGRES_URL"), {
+      ...RUNTIME_POOLER_OPTIONS,
+      max: 1,
+    });
+    await dump`select set_config('search_path', '', false)`;
+    await dump.end();
+    await expect
+      .poll(() =>
+        sql`select 1 from machines limit 1`.then(
+          (r) => r.length,
+          () => 0
+        )
+      )
+      .toBe(1);
+  });
 });
 
 describe("auth", () => {
@@ -180,6 +210,27 @@ describe("auth", () => {
     expect((await admin().auth.admin.deleteUser(id)).error).toBeNull();
     const rows = await sql`select 1 from user_profiles where id = ${id}`;
     expect(rows).toHaveLength(0);
+  });
+
+  it("rejects changing an email to one already taken", async () => {
+    const client = anon();
+    const { email, password } = users.member;
+    await client.auth.signInWithPassword({ email, password });
+    const { error } = await client.auth.updateUser({
+      email: users.admin.email,
+    });
+    expect(error?.code).toBe("email_exists");
+  });
+
+  it("answers a malformed request instead of crashing", async () => {
+    const { port } = new URL(backend.apiUrl);
+    const status = await new Promise((resolve, reject) => {
+      get({ host: "127.0.0.1", port, path: "//" }, (resp) => {
+        resp.resume();
+        resolve(resp.statusCode);
+      }).once("error", reject);
+    });
+    expect(status).toBe(500);
   });
 
   it("says so when an endpoint is not supported", async () => {

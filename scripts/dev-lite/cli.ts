@@ -30,6 +30,8 @@ const dataDir = join(home, "db");
 const seededMarker = join(home, "seeded");
 const stateFile = join(home, "running.json");
 const mailDir = join(home, "mail");
+/** Only a start that never finished can be mistaken for another process. */
+const STALE_HINT = `If it is not running, delete ${stateFile}`;
 
 const stateSchema = z.object({
   pid: z.number(),
@@ -77,7 +79,9 @@ async function stop(): Promise<void> {
     return;
   }
   if (!running.apiUrl) {
-    throw new UsageError("dev:lite is still starting. Try again in a moment.");
+    throw new UsageError(
+      `dev:lite is still starting. Try again in a moment. ${STALE_HINT}`
+    );
   }
   await fetch(`${running.apiUrl}/dev-lite/stop`, {
     method: "POST",
@@ -129,7 +133,7 @@ async function claimCheckout(): Promise<void> {
   const running = await findRunning();
   if (running) {
     throw new UsageError(
-      `dev:lite is already running in this checkout${running.siteUrl ? ` at ${running.siteUrl}` : ""}. Stop it with: pnpm run dev:lite --stop`
+      `dev:lite is already running in this checkout${running.siteUrl ? ` at ${running.siteUrl}` : ""}. Stop it with: pnpm run dev:lite --stop${running.apiUrl ? "" : `\n${STALE_HINT}`}`
     );
   }
   mkdirSync(home, { recursive: true });
@@ -168,6 +172,7 @@ async function run(
   }
 
   try {
+    if (reset) rmSync(mailDir, { recursive: true, force: true });
     if (reset || !existsSync(seededMarker)) {
       rmSync(seededMarker, { force: true });
       rmSync(dataDir, { recursive: true, force: true });

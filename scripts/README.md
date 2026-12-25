@@ -60,7 +60,7 @@ agent-visible logs.
 
 `pnpm run dev:lite` starts Next.js and a small backend in one command. The app code is unchanged; it only receives different connection settings, which win over `.env.local`.
 
-- **Database** (`pg-bridge.ts`): PGlite behind the Postgres protocol. Every start applies pending migrations; the first also runs every step in `supabase/seed-steps.json`. Data stays in `tmp/dev-lite/` until `--reset`. `psql` and other clients can use the printed URL.
+- **Database** (`pg-bridge.ts`): PGlite behind the Postgres protocol. Every start applies pending migrations; the first also runs every step in `supabase/seed-steps.json`. Data stays in `tmp/dev-lite/` until `--reset`. `psql` and other clients can use the printed URL. `COPY … FROM STDIN` (so `\copy … from` and restoring a plain `pg_dump`) is refused; use `pg_dump --inserts`.
 - **Auth and Vault** (`supabase-api.ts`): sign-in, sign-up, sessions, password change, the admin user API, and the Vault-backed RPCs. Keys are fixed and secrets are stored in plain text, so never put a real credential in it.
 - **Email** (`mail-sink.ts`): printed to the console and saved as HTML under `tmp/dev-lite/mail/`.
 - **Ports**: the site takes the first free port from 4000, or `--port N`; the backend picks its own.
