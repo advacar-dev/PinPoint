@@ -90,6 +90,8 @@ trap 'rm -f "$started"' EXIT
 quoted_cmd="$(printf '%q ' "$@")"
 timeout_s="${PINPOINT_HOST_SLOT_TIMEOUT_S:-300}"
 
+# --ungroup shows output as it is written; sem otherwise holds it until the
+# command ends, which hides a dev server's log for its whole life.
 # --fg blocks until the command ends and propagates its exit code; a negative
 # --semaphore-timeout gives up instead of taking the slot anyway. sem runs in
 # the background (stdin kept) so a SIGTERM/SIGHUP aimed at this wrapper alone
@@ -109,7 +111,7 @@ on_signal() {
 }
 trap on_signal TERM HUP INT
 sem --id "pinpoint-$class" --jobs "$slots" --semaphore-timeout "-$timeout_s" \
-  --fg ": > $(printf '%q' "$started"); $quoted_cmd" <&0 &
+  --fg --ungroup ": > $(printf '%q' "$started"); $quoted_cmd" <&0 &
 sem_pid=$!
 set +e
 wait "$sem_pid"
