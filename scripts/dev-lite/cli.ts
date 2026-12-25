@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -128,19 +129,40 @@ async function choosePort(requested: string | undefined): Promise<number> {
   throw new UsageError(`No free port from ${String(FIRST_PORT)}.`);
 }
 
+/** Atomic: false if the file already exists, and never leaves half a file. */
+function createStateFile(): boolean {
+  const draft = `${stateFile}.${String(process.pid)}`;
+  writeFileSync(draft, JSON.stringify({ pid: process.pid }));
+  try {
+    linkSync(draft, stateFile);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "EEXIST") {
+      return false;
+    }
+    throw error;
+  } finally {
+    rmSync(draft, { force: true });
+  }
+}
+
 /** Creates the state file, which also stops a second start in this checkout. */
 async function claimCheckout(): Promise<void> {
-  const running = await findRunning();
-  if (running) {
-    throw new UsageError(
-      `dev:lite is already running in this checkout${running.siteUrl ? ` at ${running.siteUrl}` : ""}. Stop it with: pnpm run dev:lite --stop${running.apiUrl ? "" : `\n${STALE_HINT}`}`
-    );
-  }
   mkdirSync(home, { recursive: true });
-  rmSync(stateFile, { force: true });
-  writeFileSync(stateFile, JSON.stringify({ pid: process.pid }), {
-    flag: "wx",
-  });
+  if (createStateFile()) return;
+
+  const found = readFileSync(stateFile, "utf8");
+  const running = await findRunning();
+  if (!running) {
+    // Left by a crash. Another start may have replaced it during the check.
+    if (existsSync(stateFile) && readFileSync(stateFile, "utf8") === found) {
+      rmSync(stateFile);
+    }
+    if (createStateFile()) return;
+  }
+  throw new UsageError(
+    `dev:lite is already running in this checkout${running?.siteUrl ? ` at ${running.siteUrl}` : ""}. Stop it with: pnpm run dev:lite --stop${running?.apiUrl ? "" : `\n${STALE_HINT}`}`
+  );
 }
 
 let mailCount = 0;
