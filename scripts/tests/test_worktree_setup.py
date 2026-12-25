@@ -574,7 +574,7 @@ class TestGenerateLaunchJson:
         configs = data["configurations"]
         assert isinstance(configs, list)
         names = [c["name"] for c in configs]
-        assert names == ["next-dev", "brainstorm", "scotty"]
+        assert names == ["next-dev", "next-lite", "brainstorm", "scotty"]
 
         next_dev = next(c for c in configs if c["name"] == "next-dev")
         assert next_dev["runtimeExecutable"] == "mise"
@@ -586,6 +586,11 @@ class TestGenerateLaunchJson:
             "dev",
         ]
         assert next_dev["port"] == port_config.nextjs_port
+
+        next_lite = next(c for c in configs if c["name"] == "next-lite")
+        # slot 7 → 4070, and the server must be told the port the config names
+        assert next_lite["port"] == 4070
+        assert next_lite["runtimeArgs"][-2:] == ["--port", "4070"]
 
         # Attach-only and on a fixed port: the beads viewer is one host-global
         # server every worktree points at, so it is deliberately not slotted.
@@ -624,7 +629,7 @@ class TestGenerateLaunchJson:
         names = [c["name"] for c in configs]
         # Scotty is unconditional — it attaches to a host-global server rather
         # than starting one, so there is nothing for it to depend on.
-        assert names == ["next-dev", "scotty"]
+        assert names == ["next-dev", "next-lite", "scotty"]
         assert all(c["name"] != "brainstorm" for c in configs)
 
 

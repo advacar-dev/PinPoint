@@ -63,6 +63,8 @@ Husky's `post-checkout` hook runs `scripts/worktree_setup.py`, allocating an iso
 
 ### Starting the local stack (self-service)
 
+**Default to `pnpm run dev:lite`** for UI, page, Server Action, and query work: no Docker, no Supabase, no `.env.local`, seeded and signed in as admin on first run (`preview_start` name `next-lite`). Restart it to apply a new migration; `--reset` reseeds, `--stop` stops it, and email is printed to its log. Use the full stack below for E2E, Discord sign-in or linking, password reset, MCP OAuth, and RLS or pooler behavior. Inside a transaction, a query through `db` instead of `tx` times out there: fix the query. Details: `scripts/README.md`.
+
 Start what you need yourself; leave it running while work is in flight, and stop it after merge (`pinpoint-pr-workflow` Phase 5.2).
 
 - **Backend**: `.env.local`'s `PINPOINT_SUPABASE_BACKEND` (`local` or `remote`). Read [docs/runbooks/remote-supabase.md](docs/runbooks/remote-supabase.md) before touching a `remote` stack. When Bazzite is in **game mode**, its Docker is stopped — ask Tim rather than switching it off or starting Docker there yourself.
@@ -87,6 +89,7 @@ Compact output by default (`:human` variants stream); compact failure logs live 
 - `pnpm run db:migrate` — apply pending Drizzle migrations locally.
 - `node scripts/query-readonly.mjs "<sql>"` — query DB via `pinpoint_readonly` (`POSTGRES_URL_READONLY`, no writes); pass `--prod` or `--local` when both URLs are in `.env.local`.
 - `python3 scripts/workflow/pr-watch.py <PR> --phase ci|queue --expected-head <SHA>` — background PR/merge-queue watcher returning one JSON verdict (exit `0` passed/merged, `1` act, `2` undetermined). Never hand-roll a polling loop.
+- `pnpm run dev:lite` — the site with no Docker or Supabase stack (§4 "Starting the local stack"); `--port N`, `--reset`, `--stop`.
 - `pnpm run dev:status` — worktree-port-aware Next.js / Supabase / Postgres health check (use instead of ad-hoc `curl`).
 - `pnpm run dev:stop` — stop this worktree's Next.js server and children safely (use instead of `kill`).
 - `pnpm run clean:next` — delete worktree `.next` cache after stopping the dev server (use instead of `rm -rf .next`).

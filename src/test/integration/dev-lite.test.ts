@@ -1,0 +1,210 @@
+/**
+ * The backend behind `pnpm run dev:lite`, driven by the clients the app uses:
+ * postgres.js with the production pooler options, supabase-js, and nodemailer.
+ * Starting it runs every migration, and `seed()` runs every real seed script,
+ * so a migration or seed that PGlite cannot run fails here.
+ */
+import { createClient } from "@supabase/supabase-js";
+import nodemailer from "nodemailer";
+import postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { RUNTIME_POOLER_OPTIONS } from "~/server/db/pooler-options";
+import users from "~/test/data/users.json";
+import {
+  startLiteBackend,
+  type LiteBackend,
+} from "../../../scripts/dev-lite/backend";
+import type { ReceivedMail } from "../../../scripts/dev-lite/mail-sink";
+
+const mail: ReceivedMail[] = [];
+let backend: LiteBackend;
+let sql: postgres.Sql;
+
+const env = (name: string): string => {
+  const value = backend.env[name];
+  if (value === undefined) throw new Error(`${name} is not set`);
+  return value;
+};
+const supabase = (key: string) =>
+  createClient(backend.apiUrl, env(key), { auth: { persistSession: false } });
+const anon = () => supabase("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
+const admin = () => supabase("SUPABASE_SERVICE_ROLE_KEY");
+
+beforeAll(async () => {
+  backend = await startLiteBackend({ onMail: (m) => mail.push(m) });
+  await backend.seed();
+  sql = postgres(env("POSTGRES_URL"), RUNTIME_POOLER_OPTIONS);
+}, 180_000);
+
+afterAll(async () => {
+  await sql.end();
+  await backend.close();
+});
+
+describe("database bridge", () => {
+  it("serves many connections at once", async () => {
+    // Array parameters make postgres.js look up types on a second connection
+    // between Describe and Bind, which deadlocks a bridge that holds on.
+    const rows = await Promise.all(
+      Array.from(
+        { length: 40 },
+        (_, i) =>
+          sql`select ${i}::int as i, count(*)::int as n from machines where initials = any(${["AFM", "TZ"]})`
+      )
+    );
+    expect(rows.map(([row]) => row?.i)).toEqual(
+      Array.from({ length: 40 }, (_, i) => i)
+    );
+  });
+
+  it("keeps an open transaction isolated from other connections", async () => {
+    const other = postgres(env("POSTGRES_URL"), RUNTIME_POOLER_OPTIONS);
+    try {
+      let outside: Promise<postgres.RowList<postgres.Row[]>> | undefined;
+      await sql.begin(async (tx) => {
+        await tx`update machines set name = 'inside' where initials = 'AFM'`;
+        outside = other`select name from machines where initials = 'AFM'`.then(
+          (r) => r
+        );
+        await tx`select pg_sleep(0.1)`;
+        await tx`update machines set name = 'committed' where initials = 'AFM'`;
+      });
+      expect((await outside)?.[0]?.name).toBe("committed");
+    } finally {
+      await other.end();
+    }
+  });
+
+  it("recovers after a failed statement, in and out of a transaction", async () => {
+    await expect(
+      sql`select * from no_such_table where id = ${1}`
+    ).rejects.toMatchObject({ code: "42P01" });
+    await expect(sql`select 1 / ${0}::int`).rejects.toMatchObject({
+      code: "22012",
+    });
+    await expect(
+      sql.begin(async (tx) => {
+        await tx`update machines set name = 'lost' where initials = 'TZ'`;
+        await tx`select * from no_such_table where id = ${1}`;
+      })
+    ).rejects.toMatchObject({ code: "42P01" });
+    const [row] = await sql`select name from machines where initials = 'TZ'`;
+    expect(row?.name).not.toBe("lost");
+  });
+
+  it("rolls back when a client disconnects mid-transaction", async () => {
+    const doomed = postgres(env("POSTGRES_URL"), {
+      ...RUNTIME_POOLER_OPTIONS,
+      max: 1,
+    });
+    const abandoned = doomed
+      .begin(async (tx) => {
+        await tx`update machines set name = 'abandoned' where initials = 'TZ'`;
+        await doomed.end({ timeout: 0 });
+        await tx`select 1`;
+      })
+      .catch(() => "disconnected");
+    expect(await abandoned).toBe("disconnected");
+    const [row] = await sql`select name from machines where initials = 'TZ'`;
+    expect(row?.name).not.toBe("abandoned");
+  });
+});
+
+describe("auth", () => {
+  it("signs a seeded user in, refreshes, and rejects a wrong password", async () => {
+    const client = anon();
+    const { email, password } = users.member;
+    const wrong = await client.auth.signInWithPassword({
+      email,
+      password: "nope",
+    });
+    expect(wrong.error?.code).toBe("invalid_credentials");
+
+    const { data } = await client.auth.signInWithPassword({ email, password });
+    expect(data.user?.email).toBe(email);
+    const refreshed = await client.auth.refreshSession();
+    expect(refreshed.data.user?.id).toBe(data.user?.id);
+    const current = await client.auth.getUser();
+    expect(current.data.user?.id).toBe(data.user?.id);
+  });
+
+  it("signs a new user up with a profile, once per email", async () => {
+    const credentials = {
+      email: "New.Person@test.com",
+      password: "TestPassword123",
+      options: { data: { first_name: "New", last_name: "Person" } },
+    };
+    const { data } = await anon().auth.signUp(credentials);
+    expect(data.session).not.toBeNull();
+    const [profile] =
+      await sql`select first_name, role from user_profiles where id = ${data.user?.id ?? ""}`;
+    expect(profile).toMatchObject({ first_name: "New", role: "guest" });
+
+    const again = await anon().auth.signUp(credentials);
+    expect(again.error?.code).toBe("user_already_exists");
+  });
+
+  it("changes a password", async () => {
+    const client = anon();
+    const { email, password } = users.guest;
+    await client.auth.signInWithPassword({ email, password });
+    const { error } = await client.auth.updateUser({ password: "Changed123" });
+    expect(error).toBeNull();
+    const old = await anon().auth.signInWithPassword({ email, password });
+    expect(old.error?.code).toBe("invalid_credentials");
+  });
+
+  it("keeps the admin API and secrets behind the service key", async () => {
+    const denied = await anon().auth.admin.listUsers();
+    expect(denied.error?.code).toBe("no_authorization");
+    expect((await anon().rpc("get_discord_config")).error).not.toBeNull();
+
+    const listed = await admin().auth.admin.listUsers({ page: 1, perPage: 2 });
+    expect(listed.data.users).toHaveLength(2);
+    expect((await admin().rpc("get_discord_config")).error).toBeNull();
+    const config = await admin()
+      .from("discord_integration_config")
+      .select("guild_id, bot_token_vault_id")
+      .eq("id", "singleton")
+      .maybeSingle();
+    expect(config.error).toBeNull();
+  });
+
+  it("creates and deletes a user through the admin API", async () => {
+    const { data } = await admin().auth.admin.createUser({
+      email: "short-lived@test.com",
+      password: "TestPassword123",
+      email_confirm: true,
+    });
+    const id = data.user?.id ?? "";
+    expect((await admin().auth.admin.deleteUser(id)).error).toBeNull();
+    const rows = await sql`select 1 from user_profiles where id = ${id}`;
+    expect(rows).toHaveLength(0);
+  });
+
+  it("says so when an endpoint is not supported", async () => {
+    const { error } = await anon().auth.resetPasswordForEmail("a@test.com");
+    expect(error?.code).toBe("not_supported_in_dev_lite");
+  });
+});
+
+it("receives mail with its subject and body intact", async () => {
+  const html = `<p>Flipper é stuck</p>\n.\n..dots\n<a href="https://example.com/?a=1&b=2">${"long ".repeat(40)}</a>`;
+  await nodemailer
+    .createTransport({
+      host: env("MAILPIT_HOST"),
+      port: Number(env("MAILPIT_SMTP_PORT")),
+    })
+    .sendMail({
+      from: "a@test.com",
+      to: "b@test.com",
+      subject: "Müde Flipper – Attack from Mars",
+      html,
+    });
+  const received = mail.at(-1);
+  expect(received).toMatchObject({
+    to: "b@test.com",
+    subject: "Müde Flipper – Attack from Mars",
+  });
+  expect(received?.body.replaceAll("\r\n", "\n").trimEnd()).toBe(html);
+});
