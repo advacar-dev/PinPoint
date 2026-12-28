@@ -102,6 +102,9 @@ const nextConfig: NextConfig = {
     ? { allowedDevOrigins: devAllowedOrigins }
     : {}),
   experimental: {
+    // Dependabot owns Next.js upgrades. Left on, `next dev` adds an upgrade
+    // section to AGENTS.md in every checkout, so the tree is never clean.
+    agentUpgrade: false,
     serverActions: {
       // Image uploads are sent through Server Actions as multipart FormData.
       // Set above 10MB app-level validation limit (BLOB_CONFIG.MAX_FILE_SIZE_BYTES)
