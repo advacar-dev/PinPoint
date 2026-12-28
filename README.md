@@ -98,11 +98,11 @@ This is enough for most work on the site.
 
 ### Set Up the Checks
 
-Once, before your first change:
+Once, before your first change, install the rest of the tools and run the checks:
 
 ```bash
-mise install --locked                               # Python, linters, Supabase CLI
-mise use -g ripgrep aqua:sethvargo/ratchet          # two more tools the checks call
+mise install --locked
+mise use -g ripgrep aqua:sethvargo/ratchet
 python3 -m pip install -r scripts/requirements.txt
 pnpm run check
 ```
@@ -115,40 +115,39 @@ You need this only for what `dev:lite` leaves out: E2E tests, Discord sign-in, p
 - `psql`, the PostgreSQL client: `brew install libpq && brew link --force libpq` on macOS, `sudo apt install postgresql-client` on Debian or Ubuntu
 
 ```bash
-cp .env.example .env.local   # works as it is, nothing to fill in
-pnpm run supabase:start      # local database; the first run downloads images
-pnpm run db:reset            # creates the tables and sample data
+cp .env.example .env.local
+pnpm run supabase:start
+pnpm run db:reset
 pnpm run dev
 ```
 
-Open <http://localhost:3000>. You are signed in as a sample admin. Next time, you only need `pnpm run supabase:start` and `pnpm run dev`.
+`.env.example` works as it is. The first start downloads the Supabase images, and `db:reset` creates the tables and sample data. Open <http://localhost:3000>. You are signed in as a sample admin. Next time, you only need `pnpm run supabase:start` and `pnpm run dev`.
 
 ### Database Changes
 
-The schema lives in `src/server/db/schema.ts` and changes through Drizzle migrations:
+The schema lives in `src/server/db/schema.ts` and changes through Drizzle migrations. After editing it, create the migration:
 
 ```bash
-pnpm run db:generate -- --name <change-name>   # after editing schema.ts
+pnpm run db:generate -- --name <change-name>
 ```
 
 `dev:lite` applies new migrations when it starts. On the full stack, run `pnpm run db:migrate`. `pnpm run db:reset` wipes the full stack's data and builds it again, and `pnpm run db:studio` opens Drizzle Studio to browse it.
 
 ### Everyday Commands
 
-```bash
-pnpm run check                  # types, lint, formatting; no tests
-pnpm run test <path>            # unit tests; leave out <path> to run them all
-pnpm run test:integration:target -- <path>  # database tests under src/test/integration/
-pnpm run check:python           # for changes to scripts/ or .claude/hooks/
-```
+| Command                                      | What it does                                  |
+| :------------------------------------------- | :-------------------------------------------- |
+| `pnpm run check`                             | Types, lint, and formatting; no tests         |
+| `pnpm run test <path>`                       | Unit tests; without a path, all of them       |
+| `pnpm run test:integration:target -- <path>` | Database tests under `src/test/integration/`  |
+| `pnpm run check:python`                      | For changes to `scripts/` or `.claude/hooks/` |
 
-These need the full stack:
+These need the full stack, and the first E2E run needs `pnpm exec playwright install chromium`:
 
-```bash
-pnpm exec playwright install chromium       # once, before the first E2E run
-pnpm exec playwright test e2e/smoke/navigation.spec.ts --project=chromium  # one E2E spec; resets local data
-pnpm run test:integration:supabase          # tests against the real Supabase stack
-```
+| Command                                                                     | What it does                          |
+| :-------------------------------------------------------------------------- | :------------------------------------ |
+| `pnpm exec playwright test e2e/smoke/navigation.spec.ts --project=chromium` | One E2E spec; resets the local data   |
+| `pnpm run test:integration:supabase`                                        | Tests against the real Supabase stack |
 
 ### Where Things Are
 
