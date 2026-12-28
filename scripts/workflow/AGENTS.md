@@ -52,7 +52,7 @@ Terminal JSON schema for `--phase ci` (`stdout`):
 }
 ```
 
-`claude_review` is the head's Claude Review conclusion or status, `SKIPPED_DRAFT` on a draft, `SKIPPED_FORK` on a fork PR, or `UNKNOWN` before the check posts. `unresolved_threads` is counted only on a `passed` verdict, and is `null` otherwise or when GitHub cannot say.
+`claude_review` is the head's Claude Review conclusion or status, `SKIPPED_FORK` on a fork PR (draft or not), `SKIPPED_DRAFT` on any other draft, or `UNKNOWN` before the check posts. `unresolved_threads` is counted only on a `passed` verdict, and is `null` otherwise or when GitHub cannot say.
 
 `--phase queue` shares the envelope (`schema_version` through `observed_head`, then `detail_url`, `failure_artifact`, `timestamp`) and replaces the CI fields with its own:
 

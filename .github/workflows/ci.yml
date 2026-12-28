@@ -57,7 +57,10 @@ jobs:
       # author. A fork PR passes: GitHub starts its run only after the owner clicks
       # "Approve and run", it gets no secrets and a read-only token, every
       # `runs-on` below sends it to ubuntu-latest, and `pinpoint-gate` holds it for
-      # the owner's review. A missing head repo fails. merge_group passes through.
+      # the owner's review. A fork can edit its own copy of this file; the Bazzite
+      # supervisor cancels a fork run that asks for one of its runners
+      # (scripts/bazzite-runner/README.md, Security). A missing head repo fails.
+      # merge_group passes through.
       - name: Guard PR author and fork
         if: github.event_name == 'pull_request'
         env:
@@ -70,7 +73,9 @@ jobs:
             echo "::error::The pull request's head repository is missing (deleted fork?)."
             exit 1
           fi
-          if [ "$HEAD_REPO" != "$BASE_REPO" ]; then
+          head_lc=$(printf '%s' "$HEAD_REPO" | tr '[:upper:]' '[:lower:]')
+          base_lc=$(printf '%s' "$BASE_REPO" | tr '[:upper:]' '[:lower:]')
+          if [ "$head_lc" != "$base_lc" ]; then
             echo "Fork pull request from $HEAD_REPO: no secrets, GitHub-hosted runners only."
             exit 0
           fi

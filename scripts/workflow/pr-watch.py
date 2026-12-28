@@ -14,8 +14,8 @@ merge state on an open PR ends it `conflicting`.
 `ci` outcomes: passed | failed | stale | conflicting | timed_out | undetermined.
 `passed` means CI Gate passed and, on a PR that is not a draft, the `Claude
 Review` check passed too (a draft or a fork PR skips Claude Review, so only CI
-Gate is awaited). Claude Review's findings are review threads the owning agent still
-adjudicates. A failed check saves the failed-step log to
+Gate is awaited). Claude Review's findings are review threads the owning agent
+still adjudicates. A failed check saves the failed-step log to
 tmp/gh-monitor/failure-<run>.md and returns it as `failure_artifact`. `UI
 Approval` is not awaited: it can wait on Tim indefinitely.
 
@@ -241,8 +241,8 @@ class Verdict:
     outcome: str
     observed_head: str = ""
     ci_gate: str = "UNKNOWN"
-    # The head's Claude Review conclusion (or status), or SKIPPED_DRAFT on a draft
-    # and SKIPPED_FORK on a fork PR.
+    # The head's Claude Review conclusion (or status), or SKIPPED_FORK on a fork
+    # PR (draft or not) and SKIPPED_DRAFT on any other draft.
     claude_review: str = "UNKNOWN"
     # Unresolved review threads when the watch passes; None when not counted.
     unresolved_threads: int | None = None

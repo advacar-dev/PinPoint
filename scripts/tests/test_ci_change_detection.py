@@ -497,6 +497,7 @@ def test_front_door_pr_author_and_fork_guard(ci_workflow: dict) -> None:
         ("advacar-dev/PinPoint", "TimothyFroehlich", True),
         ("advacar-dev/PinPoint", "dependabot[bot]", True),
         ("advacar-dev/PinPoint", "someone-else", False),
+        ("Advacar-Dev/pinpoint", "someone-else", False),  # same repo, other case
         ("someone-else/PinPoint", "someone-else", True),
         ("", "someone-else", False),  # deleted fork: head.repo is null
         ("", "timothyfroehlich", False),
