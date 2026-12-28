@@ -16,9 +16,8 @@ merge state on an open PR ends it `conflicting`.
 Review` check passed too (a draft skips Claude Review, so only CI Gate is
 awaited). Claude Review's findings are review threads the owning agent still
 adjudicates. A failed check saves the failed-step log to
-tmp/gh-monitor/failure-<run>.md and returns it as `failure_artifact`.
-`pinpoint-gate` is not awaited: it can wait on Tim indefinitely. When to request
-his review: `pinpoint-pr-workflow` skill §3.5.
+tmp/gh-monitor/failure-<run>.md and returns it as `failure_artifact`. `UI
+Approval` is not awaited: it can wait on Tim indefinitely.
 
 `queue` outcomes: merged | removed | not_queued | stale | conflicting |
 timed_out | undetermined. Run it after `gh pr merge` put the PR in the merge
