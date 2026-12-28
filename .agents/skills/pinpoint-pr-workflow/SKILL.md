@@ -111,7 +111,7 @@ Closes #N (if applicable)
 
 ## Phase 3: Review (CI, `pinpoint-gate`, Claude Review, threads)
 
-The order: push → CI (3.1) → while still a draft, Tim's visual feedback on UI screenshots if the diff touches a UI path (3.5) → mark ready → `Claude Review` (3.4) + adjudicate every thread via `github-pinpoint` MCP (3.2–3.3) → Tim's native GitHub `Approve` review when `pinpoint-gate` holds UI or sensitive paths (3.5). Each later push repeats CI and `Claude Review` on the new commits.
+The order: push → CI (3.1) → while still a draft, Tim's visual feedback on UI screenshots if the diff touches a UI path (3.5) → mark ready → `Claude Review` (3.4) + adjudicate every thread via `github-pinpoint` MCP (3.2–3.3) → when `pinpoint-gate` holds UI or sensitive paths, request Tim's review and wait for his native GitHub `Approve` (3.5). Each later push repeats CI and `Claude Review` on the new commits.
 
 ### Waiting on CI
 
@@ -175,9 +175,26 @@ Ruleset `6326455` requires the **`pinpoint-gate`** GitHub App check (App ID `622
 - **Re-arming rule:** Pushing further edits to any UI path or sensitive path after Tim's `Approve` review re-arms `pinpoint-gate` for a fresh approval. Clean merges of `main` and pushes touching only non-UI, non-sensitive files preserve his existing approval.
 - **Destructive migrations:** `pinpoint-gate` automatically applies a red `destructive-migration` label and lists offending SQL statements on the PR.
 
+#### Request Tim's review
+
+When `pinpoint-gate` holds a PR, the owning agent requests Tim's review once all of these are true:
+
+- the PR is out of draft;
+- `CI Gate` and `Claude Review` pass on the current head (on a fork PR `Claude Review` is skipped, and your own review of the diff takes its place);
+- every review thread is resolved;
+- `pinpoint-gate` is waiting for his `Approve` (`gh pr checks <PR> --required` lists a waiting gate as `fail`).
+
+Call the `github-pinpoint` MCP:
+
+```
+update_pull_request(owner: "advacar-dev", repo: "PinPoint", pullNumber: <PR>, reviewers: ["timothyfroehlich"])
+```
+
+The request gives Tim a clear `Approve` button in the GitHub phone app, and keeps his review list to PRs he can approve now. When a later push re-arms the gate, request again once the same conditions hold. A PR that passes the gate gets no request, and neither does the screenshot look at a draft (below).
+
 #### Sensitive-path PRs (no UI changes)
 
-Provide a plain-language summary of the sensitive changes and their risk in your handoff (and PR description), link the PR URL, and ask Tim to submit a native GitHub `Approve` review.
+Provide a plain-language summary of the sensitive changes and their risk in your handoff (and PR description), link the PR URL, and request his review ("Request Tim's review" above).
 
 #### UI-touching PRs (visual review while still a draft)
 
@@ -191,7 +208,7 @@ Tim reviews rendered UI by eye, not by reading a diff. Show him screenshots whil
 2. **Show.** Present each changed page's three sizes side by side and offer the running dev server (`preview_start`) for hands-on review.
    - In Claude Code Desktop, you can copy [`assets/ui-signoff.html`](assets/ui-signoff.html) to the scratchpad as `ui-signoff-<PR>.html`, fill its JSON block (`pr`, `title`, `head`, `captured`, `status: "waiting"`, `pages`), publish it with the Artifact tool (`capabilities: {comments: {}}`, `icon: "check"`, `files` mapping each shot), and send Tim the link. Request-changes comments come back to the publishing session.
    - **Fallback**, when the Artifact tool is unavailable: `SendUserFile` (`display: "render"`) with each page's three sizes together, or give him the printed paths and dev server URL.
-3. **Native GitHub `Approve`.** Once the UI looks right (and E2E tests / Claude Review are finished, so no later UI/sensitive edits re-arm the gate), link the PR and ask Tim to submit a **native GitHub `Approve` review** directly on GitHub. That single click satisfies `pinpoint-gate` for both UI and any sensitive paths on the PR.
+3. **Native GitHub `Approve`.** Once the UI looks right (and E2E tests / Claude Review are finished, so no later UI/sensitive edits re-arm the gate), request his review ("Request Tim's review" above) and link the PR; he submits a **native GitHub `Approve` review**. That single click satisfies `pinpoint-gate` for both UI and any sensitive paths on the PR.
 
 A UI-path edit with no rendered effect still triggers `pinpoint-gate`: tell Tim it renders nothing new so he can approve directly from the PR description.
 
@@ -209,7 +226,7 @@ Use **`github-pinpoint-mq` MCP** instead of shelling out to `gh pr merge`:
 - **`get_merge_queue_status`** — inspects queue position, batch state, and current entries.
 - **Jump-queue priority:** Move a PR to the front of the merge queue **only on Tim's explicit request** (§8.32).
 
-**Reporting ready (when waiting on Tim):** include the PR URL, the output of `gh pr checks <PR> --required`, and (for sensitive-path or UI PRs) the plain-language risk/UI summary so Tim can submit his native GitHub `Approve` review. Add prose only for what the checks cannot say (why a finding was declined, what to watch on deploy).
+**Reporting ready (when waiting on Tim):** request his review first (3.5), then include the PR URL, the output of `gh pr checks <PR> --required`, and (for sensitive-path or UI PRs) the plain-language risk/UI summary so Tim can submit his native GitHub `Approve` review. Add prose only for what the checks cannot say (why a finding was declined, what to watch on deploy).
 
 **Spec PRs merge without asking.** When every changed file is under `docs/feature-specs/` or `.agents/skills/pinpoint-design-bible/`, Tim has already approved the requirement edits before the PR opened, so once the required checks pass and every thread is resolved, enqueue via `github-pinpoint-mq` (`enqueue_pull_request`), watch the queue, and report the merge in one line.
 

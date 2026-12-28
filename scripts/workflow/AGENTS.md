@@ -6,7 +6,7 @@ Bash/Node/Python scripts for the GitHub PR lifecycle: CI monitoring, UI screensh
 
 Scripts are designed for the **PinPoint orchestrator workflow** where multiple subagents work in parallel worktrees. The orchestrator (or a human) uses these from the main repo to monitor and manage PRs created by agents.
 
-Merging is native GitHub. Ruleset `6326455` enforces the gates: required checks `CI Gate`, `Claude Review`, and `pinpoint-gate` (pinned by GitHub App `integration_id`), every conversation resolved, and merging through the merge queue. Agents perform PR writes through `github-pinpoint` MCP (`pinpoint-agent[bot]`) and enqueue/auto-merge through `github-pinpoint-mq` MCP (`enqueue_pull_request`), never `--admin` (AGENTS.md §2.2 "Process rules", `pinpoint-pr-workflow` Phase 4).
+Merging is native GitHub. Ruleset `6326455` enforces the gates: required checks `CI Gate`, `Claude Review`, and `pinpoint-gate` (pinned by GitHub App `integration_id`), every conversation resolved, and merging through the merge queue. Agents perform PR writes through `github-pinpoint` MCP (`pinpoint-agent[bot]`) and enqueue/auto-merge through `github-pinpoint-mq` MCP (`enqueue_pull_request`), never `--admin` (AGENTS.md §2.2 "Process rules", `pinpoint-pr-workflow` Phase 4). When `pinpoint-gate` holds a PR for Tim, the owning agent requests his review (`pinpoint-pr-workflow` §3.5).
 
 ## Scripts
 
