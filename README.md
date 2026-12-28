@@ -72,10 +72,11 @@ PinPoint takes changes from invited contributors only. If that is you, [CONTRIBU
 
 ### See the Site
 
-This works on macOS, Linux, and Windows through [WSL](https://learn.microsoft.com/windows/wsl/install). On Windows, run every command inside WSL and keep the clone in your WSL home folder, not under `/mnt/c`.
+This works on macOS and Linux. **On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install)**: the project's scripts need a Linux shell and don't run on Windows itself. Run every command inside WSL, including your coding agent's, and keep the clone in your WSL home folder, not under `/mnt/c`.
 
-1. Install Git and [mise](https://mise.jdx.dev/getting-started.html) **2026.11.7 or newer**, [activate mise in your shell](https://mise.jdx.dev/getting-started.html#activate-mise), and open a new terminal. mise installs the right versions of Node, pnpm, and the other tools.
-2. Run:
+1. On Ubuntu or Debian, including in WSL, first run `sudo apt install git curl libatomic1`. Node does not start without the last one.
+2. Install Git and [mise](https://mise.jdx.dev/getting-started.html) **2026.11.7 or newer**, [activate mise in your shell](https://mise.jdx.dev/getting-started.html#activate-mise), and open a new terminal. mise installs the right versions of Node, pnpm, and the other tools.
+3. Run:
 
    ```bash
    git clone https://github.com/advacar-dev/PinPoint.git
@@ -86,7 +87,7 @@ This works on macOS, Linux, and Windows through [WSL](https://learn.microsoft.co
    pnpm run dev:lite
    ```
 
-3. Open the address it prints. You are signed in as a sample admin, with sample machines and issues in a database of your own. There is nothing to configure.
+4. Open the address it prints. You are signed in as a sample admin, with sample machines and issues in a database of your own. There is nothing to configure.
 
 - **Contributing?** Clone your own fork instead of the main repository; [CONTRIBUTING.md](CONTRIBUTING.md#2-fork-and-branch) has the command.
 - **Next time**, you only need `pnpm run dev:lite`.

@@ -97,4 +97,4 @@ Mark it ready for review when it is finished and the checks in section 4 pass.
 
 ## Reading AGENTS.md from a fork
 
-`AGENTS.md` mixes rules for the code with the setup Tim's own agents use. Its code, testing, and documentation rules apply to you. Where it covers worktrees, the root checkout, issue tracking, other machines, GitHub tools, review requests, or merging, follow this file instead.
+`AGENTS.md` mixes rules for the code with the setup Tim's own agents use. Its code, testing, and documentation rules apply to you. Where it covers worktrees, the root checkout, issue tracking, other machines, GitHub tools, review requests, or merging, follow this file instead. Ids like `PP-1234` in comments and docs point to Tim's private tracker; skip them.
