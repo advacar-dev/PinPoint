@@ -146,7 +146,7 @@ jobs:
       - name: Review
         id: review
         if: steps.range.outputs.mode != 'skip'
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c  # ratchet:anthropics/claude-code-action@v1.0.290
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # ratchet:anthropics/claude-code-action@v1.0.298
         env:
           # Telemetry and error reporting stay off.
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
@@ -181,7 +181,8 @@ jobs:
             - .claude-review/REVIEW.md: the review rubric, taken from main
 
             1. Your first action is a Skill tool call: skill "code-review", args
-               "${{ steps.range.outputs.level }} .claude-review/range.patch is the complete diff to review; do not run git".
+               "${{ steps.range.outputs.level }} .claude-review/range.patch is the complete diff to review; do not run git;
+               read .claude-review/REVIEW.md and apply it as the review rubric (the skill cannot read it through git here)".
                Do not review the diff yourself instead of running the skill. The review covers only those
                changes, reading surrounding code as needed; .claude-review/REVIEW.md is the rubric.
             2. Post each finding as an inline comment with mcp__github_inline_comment__create_inline_comment,
@@ -212,10 +213,18 @@ jobs:
           # A JSON-schema result would force the code-review skill's own subagent into
           # that schema too, and its findings never reach the session; read the final
           # message's result line from the execution log instead.
-          result=$(jq -r '[.[] | select(.type == "result")][-1].result // ""' "$EXECUTION_FILE" \
+          final=$(jq -r '[.[] | select(.type == "result")][-1].result // ""' "$EXECUTION_FILE" || true)
+          result=$(printf '%s\n' "$final" \
             | grep -oE 'REVIEW-RESULT: reviewed=(true|false) findings_posted=[0-9]+' | tail -1 || true)
           echo "Review result: ${result:-<none>}"
           if [[ "$result" != "REVIEW-RESULT: reviewed=true "* ]]; then
+            # Say why. Only Claude's final message is printed, never the rest of the
+            # execution file, which holds tool output. It is capped, and every line is
+            # prefixed so none can start with `::` and act as a workflow command. The
+            # token is not in Claude's reach (no shell, no /proc), and the runner masks
+            # secrets in logs besides.
+            echo "Claude's final message, first 4000 characters:"
+            { printf '%s\n' "${final:-<none>}" | head -c 4000 | sed 's/^/| /'; } || true
             echo "::error::Claude did not report a finished review."
             exit 1
           fi
