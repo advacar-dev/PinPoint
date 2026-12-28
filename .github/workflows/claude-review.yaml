@@ -202,7 +202,11 @@ jobs:
 
             4. End your final message with exactly one line of the form
                `REVIEW-RESULT: reviewed=<true|false> findings_posted=<n>`. Write reviewed=true only if the
-               code-review skill returned its findings for the whole of range.patch.
+               code-review skill returned its findings for the whole of range.patch. The skill has no shell, so
+               it may say it could not follow REVIEW.md through git. That alone does not make the review
+               unfinished: the workflow checks separately that the rubric file was read and warns when it was
+               not. Write reviewed=false only when the skill returned no result, failed, or did not cover the
+               whole of range.patch.
           claude_args: >-
             --model claude-sonnet-5-5
             --allowedTools "Skill" "Agent" "Task" "Read(./**)"
@@ -222,6 +226,16 @@ jobs:
           result=$(printf '%s\n' "$final" \
             | grep -oE 'REVIEW-RESULT: reviewed=(true|false) findings_posted=[0-9]+' | tail -1 || true)
           echo "Review result: ${result:-<none>}"
+          # The skill follows the rubric only when it reads .claude-review/REVIEW.md, and
+          # it does not always (PP-dpl5y). Take that from the tool calls, not from
+          # Claude's own account of them. A review without the rubric still counts as
+          # finished, but it is flagged here and in the run summary.
+          rubric_read=$(jq -r 'any(.[]; .type == "assistant" and any(.message.content[]?; .type == "tool_use" and .name == "Read" and ((.input.file_path // "") | endswith("/.claude-review/REVIEW.md"))))' "$EXECUTION_FILE" 2>/dev/null || echo false)
+          echo "Rubric (.claude-review/REVIEW.md) read: ${rubric_read}"
+          if [[ "$rubric_read" != "true" ]]; then
+            echo "::warning::Claude Review did not read the review rubric (.claude-review/REVIEW.md). The review covered the diff but not the PinPoint rules; re-run it with /claude-review if the PR touches code."
+            echo "- Rubric not read: the review did not apply REVIEW.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [[ "$result" != "REVIEW-RESULT: reviewed=true "* ]]; then
             # Say why. Only Claude's final message is printed, never the rest of the
             # execution file, which holds tool output. It is capped, and every line is
