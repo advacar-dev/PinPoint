@@ -163,6 +163,8 @@ The reviewer is the required `Claude Review` check (`.github/workflows/claude-re
 3. **Adjudicate every finding.** Findings arrive as inline review comments: fix each, or decline it with a one-sentence signed reply via `github-pinpoint`, then resolve the thread with `pull_request_review_write(method: "resolve_thread")` (3.3). A finding re-raised after a decline gets the same reply and is resolved again.
 4. **Every push is reviewed.** Each later push gets an incremental review of its new commits (main's changes left out), with fresh CI. A PR comment starting with `/claude-review` (posted via `github-pinpoint` as `pinpoint-agent[bot]` or by Tim) re-runs the latest run on the current head for a run that failed or never ran.
 
+**Fork PRs.** GitHub holds a fork PR's workflow runs until Tim clicks "Approve and run"; CI then runs without secrets on GitHub-hosted runners. `Claude Review` is skipped, so one of Tim's agents reviews the diff against `REVIEW.md` and gives him the findings before he approves. `pinpoint-gate` holds every fork PR for his `Approve` and re-arms on every push, whatever it touches.
+
 A local `/code-review` by the owning agent is optional, useful before marking a large change ready so findings are fixed before they become threads. Pass the level first, then the PR number (`medium 1234`; the reverse order silently runs at the last-used level, and omitting the PR number diffs against a possibly stale local `main`). It leaves no gate evidence.
 
 ### 3.5 `pinpoint-gate`: Tim's native GitHub `Approve` (UI & sensitive paths)

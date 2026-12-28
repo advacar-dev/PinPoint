@@ -13,8 +13,8 @@ merge state on an open PR ends it `conflicting`.
 
 `ci` outcomes: passed | failed | stale | conflicting | timed_out | undetermined.
 `passed` means CI Gate passed and, on a PR that is not a draft, the `Claude
-Review` check passed too (a draft skips Claude Review, so only CI Gate is
-awaited). Claude Review's findings are review threads the owning agent still
+Review` check passed too (a draft or a fork PR skips Claude Review, so only CI
+Gate is awaited). Claude Review's findings are review threads the owning agent still
 adjudicates. A failed check saves the failed-step log to
 tmp/gh-monitor/failure-<run>.md and returns it as `failure_artifact`. `UI
 Approval` is not awaited: it can wait on Tim indefinitely.
@@ -241,7 +241,8 @@ class Verdict:
     outcome: str
     observed_head: str = ""
     ci_gate: str = "UNKNOWN"
-    # The head's Claude Review conclusion (or status), or SKIPPED_DRAFT on a draft.
+    # The head's Claude Review conclusion (or status), or SKIPPED_DRAFT on a draft
+    # and SKIPPED_FORK on a fork PR.
     claude_review: str = "UNKNOWN"
     # Unresolved review threads when the watch passes; None when not counted.
     unresolved_threads: int | None = None
@@ -258,8 +259,8 @@ def _verdict(outcome: str, detail: str, *, cls: type = Verdict, **fields):
 
 def _current_phase_ci_snapshot(
     pr: int,
-) -> tuple[str, dict | None, dict | None, bool, str]:
-    """Fetch head, CI Gate, Claude Review, draft state, and merge state in one query.
+) -> tuple[str, dict | None, dict | None, str | None, str]:
+    """Fetch head, CI Gate, Claude Review, why it is skipped, and merge state at once.
 
     Keeping them in one response is the exact-head boundary: a push cannot
     interleave between separate head and check reads. GitHub reports
@@ -272,7 +273,7 @@ def _current_phase_ci_snapshot(
         "view",
         str(pr),
         "--json",
-        "headRefOid,statusCheckRollup,mergeStateStatus,isDraft",
+        "headRefOid,statusCheckRollup,mergeStateStatus,isDraft,isCrossRepository",
     )
     data = json.loads(raw)
     if not isinstance(data, dict):
@@ -287,7 +288,12 @@ def _current_phase_ci_snapshot(
         CLAUDE_REVIEW_NAME,
     )
     merge_state = str(data.get("mergeStateStatus") or "UNKNOWN")
-    return head_sha, gate, review, bool(data.get("isDraft")), merge_state
+    review_skip = None
+    if data.get("isCrossRepository"):
+        review_skip = "SKIPPED_FORK"
+    elif data.get("isDraft"):
+        review_skip = "SKIPPED_DRAFT"
+    return head_sha, gate, review, review_skip, merge_state
 
 
 def _head_problem(
@@ -395,8 +401,8 @@ def _watch_phase_ci(
 
     while time.monotonic() < deadline:
         try:
-            head_sha, gate, review, is_draft, merge_state = _current_phase_ci_snapshot(
-                pr
+            head_sha, gate, review, review_skip, merge_state = (
+                _current_phase_ci_snapshot(pr)
             )
         except (RuntimeError, json.JSONDecodeError) as exc:
             return _verdict(
@@ -417,9 +423,10 @@ def _watch_phase_ci(
         seen = {
             "observed_head": head_sha,
             "ci_gate": conclusion or status or "UNKNOWN",
-            "claude_review": "SKIPPED_DRAFT"
-            if is_draft
-            else (review_conclusion or review_status or "UNKNOWN"),
+            "claude_review": review_skip
+            or review_conclusion
+            or review_status
+            or "UNKNOWN",
             "merge_state": merge_state,
             "detail_url": details_url or None,
         }
@@ -433,7 +440,7 @@ def _watch_phase_ci(
         # Claude Review can finish before CI Gate; a red review ends the watch
         # without waiting for CI.
         if (
-            not is_draft
+            not review_skip
             and review_status == "COMPLETED"
             and _is_failing(review_conclusion)
         ):
@@ -448,11 +455,11 @@ def _watch_phase_ci(
 
         if status == "COMPLETED":
             if _is_passing(conclusion):
-                if is_draft or (
+                if review_skip or (
                     review_status == "COMPLETED"
                     and _is_passing(review_conclusion)
-                    # A job-level skip only happens on a draft; on a ready PR
-                    # it is a leftover from the draft, so wait for the review.
+                    # A same-repo PR's job is skipped only on a draft; once it is
+                    # ready, a skip is a leftover, so wait for the review.
                     and review_conclusion.upper() != "SKIPPED"
                 ):
                     threads = _unresolved_threads(pr)
@@ -461,7 +468,7 @@ def _watch_phase_ci(
                     return _verdict(
                         "passed",
                         f"CI Gate passed on {head_sha[:7]} (conclusion={conclusion})"
-                        + ("" if is_draft else "; Claude Review passed")
+                        + ("" if review_skip else "; Claude Review passed")
                         + " ✓",
                         unresolved_threads=threads,
                         **seen,

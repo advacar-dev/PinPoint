@@ -129,7 +129,7 @@ Never resolve `drizzle/meta` conflicts manually — hand edits corrupt the `prev
 
 Open every agent-created PR as a **draft** via `github-pinpoint` MCP (`create_pull_request` with `draft: true`). For UI-touching PRs, show Tim screenshots while still a draft before E2E work (`pinpoint-pr-workflow` §3.5), then mark ready via `github-pinpoint` MCP (`update_pull_request` with `draft: false`). `pinpoint-gate` holds UI and sensitive-path PRs until Tim submits a native GitHub `Approve` review.
 
-The required reviewer is **`Claude Review`** (`.github/workflows/claude-review.yaml`), which runs when marked ready and incrementally on every subsequent push (`/claude-review` re-runs on the current head). Adjudicate every finding and resolve every thread. Local `/code-review` is optional. Full flow: `pinpoint-pr-workflow` Phase 3 and `docs/feature-specs/pr-lifecycle-monitoring.md`.
+The required reviewer is **`Claude Review`** (`.github/workflows/claude-review.yaml`), which runs when marked ready and incrementally on every subsequent push (`/claude-review` re-runs on the current head). It skips fork PRs, which an agent reviews before Tim approves (`pinpoint-pr-workflow` Phase 3.4). Adjudicate every finding and resolve every thread. Local `/code-review` is optional. Full flow: `pinpoint-pr-workflow` Phase 3 and `docs/feature-specs/pr-lifecycle-monitoring.md`.
 
 ### The `ownerless` label
 
