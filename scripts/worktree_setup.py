@@ -776,7 +776,22 @@ def generate_launch_json(worktree_path: Path, port_config: PortConfig) -> None:
             "runtimeExecutable": "mise",
             "runtimeArgs": ["exec", "--", "pnpm", "run", "dev"],
             "port": port_config.nextjs_port,
-        }
+        },
+        # The site without Supabase or Docker (scripts/dev-lite/).
+        {
+            "name": "next-lite",
+            "runtimeExecutable": "mise",
+            "runtimeArgs": [
+                "exec",
+                "--",
+                "pnpm",
+                "run",
+                "dev:lite",
+                "--port",
+                str(port_config.nextjs_port + 1000),
+            ],
+            "port": port_config.nextjs_port + 1000,
+        },
     ]
 
     brainstorm_path = resolve_brainstorm_server_path()

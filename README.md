@@ -77,6 +77,8 @@ If you’re changing code, **start here**:
 
 ### Prerequisites
 
+For the full toolchain; the quick start below needs only mise.
+
 - [mise](https://mise.jdx.dev/) **2026.11.7+**
 - A Docker-compatible container runtime for the local Supabase stack
 - GNU parallel (`sem`) for the host-wide heavy-command and dev-server slots
@@ -104,7 +106,28 @@ Supabase pin in `mise.toml` owns only the CLI executable: container images,
 generated worktree configuration, database lifecycle, and deployment migrations
 remain with their existing owners.
 
-### Local Setup (Short Version)
+### Quick Start (No Docker)
+
+On macOS, Linux, or WSL, with only [mise](https://mise.jdx.dev/getting-started.html) installed:
+
+```bash
+git clone https://github.com/advacar-dev/PinPoint.git
+cd PinPoint
+mise trust
+mise install --locked node pnpm
+mise exec -- pnpm install
+mise exec -- pnpm run dev:lite
+```
+
+Open the address it prints. You are signed in as a sample admin, with sample machines and issues in a database of your own. There is nothing to configure, and an existing `.env.local` does not change which database is used.
+
+- **Start over with fresh data:** `pnpm run dev:lite --reset`
+- **Stop it:** Ctrl-C, or `pnpm run dev:lite --stop` from another terminal
+- **`pnpm: command not found`:** put `mise exec --` in front, or [activate mise](https://mise.jdx.dev/getting-started.html#activate-mise)
+
+This covers most work on the site. [scripts/README.md](scripts/README.md#devlite) lists what it leaves out, such as Discord sign-in and password reset. Those and the E2E tests need the full stack below.
+
+### Full Stack (Docker and Supabase)
 
 ```bash
 git clone https://github.com/advacar-dev/PinPoint.git
