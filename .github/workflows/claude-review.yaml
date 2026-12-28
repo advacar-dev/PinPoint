@@ -131,6 +131,11 @@ jobs:
           BASE: ${{ steps.range.outputs.base }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          # The code-review skill follows REVIEW.md only when git knows origin's default
+          # branch, and a checkout does not record it: without this the skill reports
+          # "REVIEW.md wasn't followed" and the review comes back unfinished (PP-dpl5y).
+          # origin/main is main's own tip, so the rubric still comes from main.
+          git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
           # Start from an empty directory: the PR's own tree may contain one.
           rm -rf .claude-review
           mkdir .claude-review
@@ -197,11 +202,7 @@ jobs:
 
             4. End your final message with exactly one line of the form
                `REVIEW-RESULT: reviewed=<true|false> findings_posted=<n>`. Write reviewed=true only if the
-               code-review skill returned its findings for the whole of range.patch. The skill may say that
-               REVIEW.md wasn't followed, or that it found no default branch or CLAUDE.md: it has no shell and
-               cannot read them through git, and that is expected here. By itself it does not make the review
-               unfinished, so still write reviewed=true when the skill covered the whole of range.patch.
-               Write reviewed=false only when the skill returned no result, failed, or did not cover the whole diff.
+               code-review skill returned its findings for the whole of range.patch.
           claude_args: >-
             --model claude-sonnet-5-5
             --allowedTools "Skill" "Agent" "Task" "Read(./**)"
