@@ -120,8 +120,8 @@ pnpm run test:watch
 # Coverage report
 pnpm run test:coverage
 
-# E2E tests (requires dev server running)
-pnpm run smoke
+# One E2E spec (needs the full stack; resets local data)
+pnpm exec playwright test e2e/smoke/navigation.spec.ts --project=chromium
 ```
 
 ## Writing Tests
