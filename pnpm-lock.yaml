@@ -176,7 +176,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       resend:
         specifier: ^6.10.0
-        version: 6.44.0
+        version: 6.45.0
       sanitize-html:
         specifier: ^2.18.1
         version: 2.18.2
@@ -4900,8 +4900,8 @@ packages:
   require-main-filename@2.0.0:
     resolution: {integrity: sha512-NKN5kMDylKuldxYLSUfrbo5Tuzh4hd+2E8NPPX02mZtn1VuREQToYe/ZdlJy+J3uCpfaiGF05e7B8W0iXbQHmg==}
 
-  resend@6.44.0:
-    resolution: {integrity: sha512-BktG4tggvUf2EL+A2xGJNOsuKz2+Y/NRV1ZlRGnAnK8Wjtdw9A9+pQVcEUWjWIiMhy1pu402fgC4PIO1VkfwLQ==}
+  resend@6.45.0:
+    resolution: {integrity: sha512-OI7clrKrD868/X3AySH/VTN03H01u+5WzXpKsZ0doTsSMxGfvturMqUMS/JQvaUleIten5yupwLdnw2U7HMbGw==}
     engines: {node: '>=20'}
     peerDependencies:
       '@react-email/render': '*'
@@ -10002,7 +10002,7 @@ snapshots:
 
   require-main-filename@2.0.0: {}
 
-  resend@6.44.0:
+  resend@6.45.0:
     dependencies:
       postal-mime: 2.7.6
       standardwebhooks: 1.1.1
