@@ -7,7 +7,9 @@ while real website changes, CI changes, TypeScript unit tests, TS/JS scripts, an
 package.json continue to run the required CI suites (PP-9jar).
 """
 
+import os
 import re
+import subprocess
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -453,7 +455,7 @@ def test_db_bucket_enables_premerge_supavisor_pooler(ci_workflow: dict) -> None:
 
 
 def test_front_door_pr_author_and_fork_guard(ci_workflow: dict) -> None:
-    """changes gates pull_request on same-repo + trusted author before checkout."""
+    """changes gates same-repo PRs on a trusted author before checkout."""
     steps = ci_workflow["jobs"]["changes"]["steps"]
     guard_idx = next(
         i for i, s in enumerate(steps) if s.get("name") == "Guard PR author and fork"
@@ -486,6 +488,69 @@ def test_front_door_pr_author_and_fork_guard(ci_workflow: dict) -> None:
         needs = ci_workflow["jobs"][job_name].get("needs")
         needs_list = [needs] if isinstance(needs, str) else list(needs or [])
         assert "changes" in needs_list, f"{job_name} must depend on changes guard"
+
+
+@pytest.mark.parametrize(
+    ("head_repo", "author", "passes"),
+    [
+        ("advacar-dev/PinPoint", "timothyfroehlich", True),
+        ("advacar-dev/PinPoint", "TimothyFroehlich", True),
+        ("advacar-dev/PinPoint", "dependabot[bot]", True),
+        ("advacar-dev/PinPoint", "someone-else", False),
+        ("Advacar-Dev/pinpoint", "someone-else", False),  # same repo, other case
+        ("someone-else/PinPoint", "someone-else", True),
+        ("", "someone-else", False),  # deleted fork: head.repo is null
+        ("", "timothyfroehlich", False),
+    ],
+)
+def test_front_door_guard_verdicts(
+    ci_workflow: dict, head_repo: str, author: str, passes: bool
+) -> None:
+    """The guard's shell: forks pass; bad same-repo authors and missing heads fail."""
+    guard = next(
+        s
+        for s in ci_workflow["jobs"]["changes"]["steps"]
+        if s.get("name") == "Guard PR author and fork"
+    )
+    result = subprocess.run(
+        ["bash", "-c", guard["run"]],
+        env={
+            "PATH": os.environ["PATH"],
+            "HEAD_REPO": head_repo,
+            "BASE_REPO": "advacar-dev/PinPoint",
+            "PR_AUTHOR": author,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode == 0) is passes, result.stdout + result.stderr
+
+
+def test_fork_pull_requests_reach_no_secret_write_token_or_self_hosted_runner(
+    ci_workflow: dict,
+) -> None:
+    """Fork PRs run ci.yml (§2.11), so nothing in it may need more than they get."""
+    text = (WORKFLOWS_DIR / "ci.yml").read_text("utf-8")
+    assert "secrets." not in text
+    assert set(_triggers(ci_workflow)) == {"pull_request", "merge_group"}
+    assert ci_workflow["permissions"] == "read-all"
+    same_repo = "github.event.pull_request.head.repo.full_name == github.repository"
+    for name, job in ci_workflow["jobs"].items():
+        assert "permissions" not in job, name
+        if job["runs-on"] != "ubuntu-latest":
+            assert same_repo in job["runs-on"], name
+            assert job["runs-on"].endswith("|| 'ubuntu-latest' }}"), name
+
+
+def test_claude_review_skips_fork_pull_requests_at_job_level() -> None:
+    """A skipped required check passes; a failed one would block every fork PR."""
+    workflow = yaml.safe_load((WORKFLOWS_DIR / "claude-review.yaml").read_text("utf-8"))
+    assert workflow["jobs"]["review"]["if"] == (
+        "github.event_name == 'pull_request' && "
+        "github.event.pull_request.draft == false && "
+        "github.event.pull_request.head.repo.full_name == github.repository"
+    )
 
 
 def test_mixed_bucketed_and_unbucketed_code_forces_all_e2e(ci_workflow: dict) -> None:

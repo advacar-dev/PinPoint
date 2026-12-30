@@ -24,7 +24,8 @@ const UI_REMINDER_MESSAGE =
   "UI-touching change — before updating E2E tests, capture screenshots with " +
   "`node scripts/workflow/pr-screenshots.mjs`, send the PNGs to Tim in chat " +
   "(and offer to start the dev server so he can look live), and get his UI " +
-  'approval via a GitHub PR Approve review. The PR\'s "pinpoint-gate" check waits for it.';
+  'approval via a GitHub PR Approve review. The PR\'s "pinpoint-gate" check waits for it. ' +
+  "Request his review only once the PR is ready (pinpoint-pr-workflow skill §3.5).";
 
 function loadUiGlobs(uiPathsFile = DEFAULT_UI_PATHS_FILE) {
   return fs
