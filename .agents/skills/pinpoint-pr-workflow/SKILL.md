@@ -141,13 +141,13 @@ older SHA does not qualify.
 
 ### 3.2 Check for review comments
 
-Read threads via **`github-pinpoint`** `pull_request_read(method: "get_review_comments", owner, repo, pullNumber, perPage: 100)`. Each thread carries `is_resolved` (snake_case), `is_outdated`, and a `PRRT_kwDOxxx` node ID for resolving.
+Read threads via **`github-pinpoint`** `pull_request_read(method: "get_review_comments", owner, repo, pullNumber, perPage: 100)`, or via `python3 scripts/workflow/pr-threads.py list <PR>` when working in a `gh`-only / cloud harness without the MCP server. Each thread carries `is_resolved` (snake_case), `is_outdated`, and a `PRRT_kwDOxxx` node ID for resolving.
 
 ### 3.3 Address review comments
 
 Fixing, declining with a one-sentence signed reply, and resolving the thread is AGENTS.md §5 "Review comments"; the rubric is `REVIEW.md`.
 
-Use **`github-pinpoint` MCP** for every review response and resolution:
+Use **`github-pinpoint` MCP** for every review response and resolution (or `python3 scripts/workflow/pr-threads.py reply <PR> <comment-id> --body "<reply>"` and `python3 scripts/workflow/pr-threads.py resolve <PRRT_...>` in `gh`-only / cloud harnesses):
 
 1. Reply to a thread: `add_reply_to_pull_request_comment` (sign with `—Claude` / `—Antigravity` / `—Codex`).
 2. Resolve the thread: `pull_request_review_write(method: "resolve_thread", owner, repo, pullNumber, threadId: "PRRT_...")`.

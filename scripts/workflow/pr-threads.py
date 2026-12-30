@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -18,8 +19,6 @@ if _WORKFLOW_DIR not in sys.path:
     sys.path.insert(0, _WORKFLOW_DIR)
 
 from gh_cli import run_gh  # noqa: E402
-
-DEFAULT_REPO = "advacar-dev/PinPoint"
 
 LIST_THREADS_QUERY = """
 query($owner: String!, $repo: String!, $pr: Int!, $after: String) {
@@ -37,6 +36,10 @@ query($owner: String!, $repo: String!, $pr: Int!, $after: String) {
           path
           line
           comments(first: 50) {
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
             nodes {
               databaseId
               body
@@ -45,6 +48,29 @@ query($owner: String!, $repo: String!, $pr: Int!, $after: String) {
                 login
               }
             }
+          }
+        }
+      }
+    }
+  }
+}
+""".strip()
+
+THREAD_COMMENTS_QUERY = """
+query($threadId: ID!, $after: String!) {
+  node(id: $threadId) {
+    ... on PullRequestReviewThread {
+      comments(first: 100, after: $after) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          databaseId
+          body
+          createdAt
+          author {
+            login
           }
         }
       }
@@ -80,6 +106,23 @@ class PrThreadsError(RuntimeError):
     """Raised when a GitHub CLI call or response fails."""
 
 
+def resolve_repo(repo: str | None = None) -> str:
+    """Resolve `owner/name` from `--repo`, `GH_REPO`, or `gh repo view`."""
+    candidate = (repo or os.environ.get("GH_REPO") or "").strip()
+    if not candidate:
+        candidate = run_gh(
+            "repo",
+            "view",
+            "--json",
+            "nameWithOwner",
+            "--jq",
+            ".nameWithOwner",
+            error=PrThreadsError,
+        ).strip()
+    split_repo(candidate)
+    return candidate
+
+
 def split_repo(repo: str) -> tuple[str, str]:
     parts = repo.strip().split("/")
     if len(parts) != 2 or not parts[0] or not parts[1]:
@@ -87,14 +130,57 @@ def split_repo(repo: str) -> tuple[str, str]:
     return parts[0], parts[1]
 
 
+def _format_comment(node: dict[str, object]) -> dict[str, object]:
+    author = node.get("author")
+    login = author.get("login") if isinstance(author, dict) else None
+    return {
+        "id": node.get("databaseId"),
+        "author": login,
+        "body": node.get("body", ""),
+        "created_at": node.get("createdAt"),
+    }
+
+
+def _fetch_remaining_comments(
+    thread_id: str, start_cursor: str
+) -> list[dict[str, object]]:
+    extra: list[dict[str, object]] = []
+    cursor: str | None = start_cursor
+    while cursor:
+        raw = run_gh(
+            "api",
+            "graphql",
+            "-f",
+            f"query={THREAD_COMMENTS_QUERY}",
+            "-F",
+            f"threadId={thread_id}",
+            "-F",
+            f"after={cursor}",
+            error=PrThreadsError,
+        )
+        try:
+            payload = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise PrThreadsError(f"Invalid JSON from gh api graphql: {exc}") from exc
+        conn = ((payload.get("data") or {}).get("node") or {}).get("comments") or {}
+        for c in conn.get("nodes") or []:
+            extra.append(_format_comment(c))
+        page_info = conn.get("pageInfo") or {}
+        if not page_info.get("hasNextPage"):
+            break
+        cursor = page_info.get("endCursor")
+    return extra
+
+
 def list_threads(
     pr: int,
     *,
-    repo: str = DEFAULT_REPO,
+    repo: str | None = None,
     include_resolved: bool = False,
 ) -> list[dict[str, object]]:
     """Return review threads for `pr`, filtered to unresolved unless `include_resolved`."""
-    owner, name = split_repo(repo)
+    resolved_repo = resolve_repo(repo)
+    owner, name = split_repo(resolved_repo)
     threads: list[dict[str, object]] = []
     cursor: str | None = None
 
@@ -124,22 +210,20 @@ def list_threads(
             "pullRequest"
         )
         if not pr_node:
-            raise PrThreadsError(f"Pull request #{pr} not found in {repo}")
+            raise PrThreadsError(f"Pull request #{pr} not found in {resolved_repo}")
 
         conn = pr_node.get("reviewThreads") or {}
         for node in conn.get("nodes") or []:
             is_resolved = bool(node.get("isResolved"))
             if not include_resolved and is_resolved:
                 continue
-            comments = [
-                {
-                    "id": c.get("databaseId"),
-                    "author": (c.get("author") or {}).get("login"),
-                    "body": c.get("body", ""),
-                    "created_at": c.get("createdAt"),
-                }
-                for c in (node.get("comments") or {}).get("nodes") or []
-            ]
+            comments_conn = node.get("comments") or {}
+            comments = [_format_comment(c) for c in comments_conn.get("nodes") or []]
+            c_page = comments_conn.get("pageInfo") or {}
+            if c_page.get("hasNextPage") and c_page.get("endCursor") and node.get("id"):
+                comments.extend(
+                    _fetch_remaining_comments(str(node["id"]), str(c_page["endCursor"]))
+                )
             threads.append(
                 {
                     "thread_id": node.get("id"),
@@ -166,12 +250,13 @@ def reply_to_comment(
     comment_id: int,
     body: str,
     *,
-    repo: str = DEFAULT_REPO,
+    repo: str | None = None,
 ) -> dict[str, object]:
     """Post an inline reply to review comment `comment_id` on `pr`."""
     if not body.strip():
         raise PrThreadsError("Reply body must not be empty")
-    owner, name = split_repo(repo)
+    resolved_repo = resolve_repo(repo)
+    owner, name = split_repo(resolved_repo)
     raw = run_gh(
         "api",
         "-X",
@@ -221,6 +306,28 @@ def set_thread_resolved(thread_id: str, *, resolved: bool) -> dict[str, object]:
     }
 
 
+def _read_reply_body(args: argparse.Namespace) -> str:
+    sources = [
+        args.body_flag is not None,
+        args.body_file is not None,
+        args.body is not None,
+    ]
+    if sum(sources) != 1:
+        raise PrThreadsError(
+            "Provide reply text via exactly one of positional body, --body, or --body-file"
+        )
+    if args.body_flag is not None:
+        return str(args.body_flag)
+    if args.body_file is not None:
+        if args.body_file == "-":
+            return sys.stdin.read()
+        try:
+            return Path(args.body_file).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise PrThreadsError(f"Failed to read --body-file: {exc}") from exc
+    return str(args.body)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="List, reply to, and resolve GitHub PR review threads via gh CLI."
@@ -232,13 +339,39 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_list.add_argument("pr", type=int, help="Pull request number")
     p_list.add_argument("--all", action="store_true", help="Include resolved threads")
-    p_list.add_argument("--repo", default=DEFAULT_REPO, help="owner/name repository")
+    p_list.add_argument(
+        "--repo",
+        default=None,
+        help="owner/name repository (defaults to GH_REPO or current gh repo)",
+    )
 
     p_reply = sub.add_parser("reply", help="Reply to an inline PR review comment")
     p_reply.add_argument("pr", type=int, help="Pull request number")
     p_reply.add_argument("comment_id", type=int, help="Review comment database ID")
-    p_reply.add_argument("body", help="Reply body text")
-    p_reply.add_argument("--repo", default=DEFAULT_REPO, help="owner/name repository")
+    p_reply.add_argument(
+        "body",
+        nargs="?",
+        default=None,
+        help="Reply body text (use --body or --body-file for text starting with '-')",
+    )
+    p_reply.add_argument(
+        "-b",
+        "--body",
+        dest="body_flag",
+        default=None,
+        help="Reply body text (safe for leading '-')",
+    )
+    p_reply.add_argument(
+        "-F",
+        "--body-file",
+        default=None,
+        help="Read reply body from file path, or '-' for stdin",
+    )
+    p_reply.add_argument(
+        "--repo",
+        default=None,
+        help="owner/name repository (defaults to GH_REPO or current gh repo)",
+    )
 
     p_resolve = sub.add_parser("resolve", help="Resolve a PRRT_... review thread")
     p_resolve.add_argument("thread_id", help="GraphQL thread node ID (PRRT_...)")
@@ -257,9 +390,8 @@ def main(argv: list[str] | None = None) -> int:
                 args.pr, repo=args.repo, include_resolved=args.all
             )
         elif args.command == "reply":
-            result = reply_to_comment(
-                args.pr, args.comment_id, args.body, repo=args.repo
-            )
+            body = _read_reply_body(args)
+            result = reply_to_comment(args.pr, args.comment_id, body, repo=args.repo)
         elif args.command == "resolve":
             result = set_thread_resolved(args.thread_id, resolved=True)
         elif args.command == "unresolve":
