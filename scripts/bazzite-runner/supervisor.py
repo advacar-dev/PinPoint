@@ -14,10 +14,10 @@ the machine dies, the lease simply expires and new runs go to ubuntu-latest;
 re-runs always go to ubuntu-latest (`github.run_attempt == 1` in the routing).
 
 Served: merge-queue runs first, then trusted same-repo pull_request runs
-(Tim and `pinpoint-agent[bot]`, when the workflow's BAZZITE_PRS switch routes
-them). A job reaches a VM only by naming its own run's label, since JIT runners
-carry no other label. Any other queued job that asks for a self-hosted or
-pinpoint-run label is cancelled.
+(Tim, `timothyfroehlich-agent`, and `pinpoint-agent[bot]`, when the workflow's
+BAZZITE_PRS switch routes them). A job reaches a VM only by naming its own run's
+label, since JIT runners carry no other label. Any other queued job that asks
+for a self-hosted or pinpoint-run label is cancelled.
 
 Stopping:
 - `touch /etc/ghrunner/app/drain` clears the lease, finishes the runs already
@@ -44,7 +44,7 @@ OWNER = "advacar-dev"
 REPO = "PinPoint"
 FULL = f"{OWNER}/{REPO}"
 ALLOWED_ACTOR = os.environ.get("GH_RUNNER_ALLOWED_AUTHOR", "timothyfroehlich")
-TRUSTED_AGENT_ACTORS = ("pinpoint-agent[bot]",)
+TRUSTED_AGENT_ACTORS = ("pinpoint-agent[bot]", "timothyfroehlich-agent")
 ALLOWED_ACTORS: frozenset[str] = frozenset(
     a.strip()
     for a in os.environ.get(

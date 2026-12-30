@@ -90,7 +90,9 @@ def test_off_and_busy_leases_route_nothing(idle):
 # --- Which runs the supervisor serves --------------------------------------
 
 
-@pytest.mark.parametrize("actor", ["timothyfroehlich", "pinpoint-agent[bot]"])
+@pytest.mark.parametrize(
+    "actor", ["timothyfroehlich", "timothyfroehlich-agent", "pinpoint-agent[bot]"]
+)
 @pytest.mark.parametrize("label_suffix", ["", "-l"])
 def test_serves_trusted_same_repo_pr_run_on_its_own_label(actor, label_suffix):
     run = _run(actor=actor)
@@ -98,11 +100,12 @@ def test_serves_trusted_same_repo_pr_run_on_its_own_label(actor, label_suffix):
     assert supervisor.refusal(run, _job([f"pinpoint-run-100{label_suffix}"])) is None
 
 
-def test_serves_mixed_tim_and_pinpoint_agent_actor_and_trigger():
-    run = _run(actor="timothyfroehlich", trigger="pinpoint-agent[bot]")
+@pytest.mark.parametrize("agent", ["pinpoint-agent[bot]", "timothyfroehlich-agent"])
+def test_serves_mixed_tim_and_pinpoint_agent_actor_and_trigger(agent):
+    run = _run(actor="timothyfroehlich", trigger=agent)
     assert supervisor.candidate(run)
     assert supervisor.refusal(run, _job(["pinpoint-run-100"])) is None
-    reverse = _run(actor="pinpoint-agent[bot]", trigger="timothyfroehlich")
+    reverse = _run(actor=agent, trigger="timothyfroehlich")
     assert supervisor.candidate(reverse)
     assert supervisor.refusal(reverse, _job(["pinpoint-run-100"])) is None
 

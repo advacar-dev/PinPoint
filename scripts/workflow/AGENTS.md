@@ -114,9 +114,10 @@ call site.
 
 ### Shared helpers
 
-| Script      | Purpose                                                                                                                                                                                                                                                                                |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh_cli.py` | Python's one `gh` wrapper: `run_gh(*args, error=...)` returns stdout and raises the caller's exception type on a non-zero exit. `pr-watch.py` imports it and keeps its own `gh()` seam; add any new Python workflow script's `gh` calls here rather than duplicating subprocess calls. |
+| Script          | Purpose                                                                                                                                                                                                                                                                     |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gh_cli.py`     | Python's one `gh` wrapper: `run_gh(*args, error=...)` returns stdout and raises the caller's exception type on a non-zero exit. `pr-watch.py` and `pr-threads.py` import it; add any new Python workflow script's `gh` calls here rather than duplicating subprocess calls. |
+| `pr-threads.py` | Manage PR review threads via `gh` CLI (`list <PR> [--all]`, `reply <PR> <comment-id> <body>`, `resolve <PRRT_...>`, `unresolve <PRRT_...>`), inheriting the active `GH_CONFIG_DIR`/`GH_TOKEN` identity across local and cloud harnesses without custom MCP servers.         |
 
 ## Status Token Vocabulary
 
