@@ -380,7 +380,7 @@ describe("Hand-applied tag pages & machine tag editor wiring (PGlite)", () => {
       },
     ]);
 
-    // Anonymous and member see Share + Print settings sheets only (no More / editing).
+    // Anonymous and member see Share + Print… only (no More / editing).
     for (const userId of [null, member.id]) {
       if (userId) signInAs(userId);
       else signOut();
@@ -393,9 +393,7 @@ describe("Hand-applied tag pages & machine tag editor wiring (PGlite)", () => {
         )
       );
       expect(screen.getByRole("button", { name: "Share" })).toBeInTheDocument();
-      expect(
-        screen.getByRole("link", { name: "Print settings sheets" })
-      ).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Print…" })).toBeInTheDocument();
       expect(
         screen.queryByRole("button", { name: "More" })
       ).not.toBeInTheDocument();

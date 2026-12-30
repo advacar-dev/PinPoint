@@ -75,11 +75,12 @@ Canonical page composition and the layout wrappers are in `references/key-files.
 
 Reuse these (`src/components/list-view/`, `src/lib/list-view/overflow.ts`; spec `docs/feature-specs/list-views.md` §3.7–§3.10):
 
-- `PageActions` renders a page's actions; `planPageActions` decides their faces in order: labeled, then icons, then folding into ⋯ along the page's `foldSteps`.
+- `PageActions` renders a page's actions; `planPageActions` decides their faces in order: labeled, then icons, then folding into ⋯: Print… first, the page's `foldSteps`, then the create (`primary`) action, which also always shows first.
+- `print` on `PageActions` is the only way to offer printing from a page: pass `PrintItem`s built in `src/lib/printables.ts`, which names every printable, and add a new printable there. Never put a print entry in ⋯.
 - `PageExportProvider`, `RegisterPageExport`, and `usePageExportEntry` let a list hand its Export up to the page header's ⋯.
 - `useReturnFocus` returns focus to the page action or ⋯ that opened a dialog from state: wrap its `onSelect` in `opens`, and pass `onCloseAutoFocus` to the dialog's content.
 - `FIT_TOLERANCE` is the 16px every fit check keeps spare; a new fit check uses it rather than its own margin.
-- `groupSettingsSheetsHref` (`src/lib/collections/settings-sheets-href.ts`) builds a Machine Group's Print settings sheets link with its machines On the Floor.
+- `printGroupSettingsSheets` (`src/lib/collections/print-settings-sheets.ts`) builds a Machine Group's settings sheets `PrintItem` with its machines On the Floor.
 
 ## Server Action Forms
 

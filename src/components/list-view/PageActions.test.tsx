@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Download, MapPin, Plus, Printer, Share2 } from "lucide-react";
+import { Download, FolderPlus, MapPin, Plus, Share2 } from "lucide-react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PAGE_ACTIONS_MENU_LABEL,
@@ -8,6 +8,11 @@ import {
   type PageAction,
   type PageMenuEntry,
 } from "./PageActions";
+import {
+  printApronCards,
+  printSettingsSheets,
+  printStickers,
+} from "~/lib/printables";
 
 /**
  * jsdom lays nothing out, so the actions' row and their measured faces get
@@ -56,14 +61,13 @@ const addMachine: PageAction = {
   href: "/m/new",
   primary: true,
 };
-const print: PageAction = {
-  key: "print",
-  label: "Print",
-  icon: Printer,
-  entries: [{ key: "sheets", label: "Settings sheets", href: "/sheets" }],
-  foldedEntries: [
-    { key: "sheets", label: "Print settings sheets", href: "/sheets" },
-  ],
+// An action that is itself a menu.
+const share: PageAction = {
+  key: "share-menu",
+  label: "Share",
+  icon: Share2,
+  entries: [{ key: "link", label: "Link", href: "/link" }],
+  foldedEntries: [{ key: "link", label: "Share link", href: "/link" }],
 };
 const exportEntry: PageMenuEntry = {
   key: "export",
@@ -76,7 +80,7 @@ function renderMachines(): void {
     <PageActions
       actions={[pinballMap, addMachine]}
       menu={[[exportEntry]]}
-      foldSteps={[["pinball-map"], ["add-machine"]]}
+      foldSteps={[["pinball-map"]]}
     />
   );
 }
@@ -231,8 +235,8 @@ describe("PageActions (list-views §3.7–§3.10, §8.11, §8.12)", () => {
 
     const menu = await openMenu();
     expect(menuLabels(menu)).toEqual([
-      "Pinball Map",
       "Add Machine",
+      "Pinball Map",
       "Export to CSV",
     ]);
   });
@@ -240,9 +244,11 @@ describe("PageActions (list-views §3.7–§3.10, §8.11, §8.12)", () => {
   it("brings a folded menu's entries into ⋯ (list-views §3.9)", async () => {
     mockPhone(false);
     stubLayout(40);
-    render(<PageActions actions={[print]} menu={[]} foldSteps={[["print"]]} />);
+    render(
+      <PageActions actions={[share]} menu={[]} foldSteps={[["share-menu"]]} />
+    );
     const menu = await openMenu();
-    expect(menuLabels(menu)).toEqual(["Print settings sheets"]);
+    expect(menuLabels(menu)).toEqual(["Share link"]);
   });
 
   it("shows a running action's spinner and busy label on ⋯ once it folds in, and disables ⋯ (design-bible §26.2)", () => {
@@ -343,9 +349,9 @@ describe("PageActions (list-views §3.7–§3.10, §8.11, §8.12)", () => {
     mockPhone(false);
     stubLayout(400);
     render(
-      <PageActions actions={[print]} menu={[[]]} foldSteps={[["print"]]} />
+      <PageActions actions={[share]} menu={[[]]} foldSteps={[["share-menu"]]} />
     );
-    expect(screen.getByRole("button", { name: "Print" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Share" })).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "More" })
     ).not.toBeInTheDocument();
@@ -406,11 +412,12 @@ describe("PageActions (list-views §3.7–§3.10, §8.11, §8.12)", () => {
       buttonLabel: "Export",
       onSelect: vi.fn(),
     };
-    const printEntry: PageMenuEntry = {
-      key: "settings-sheets",
-      label: "Print settings sheets",
-      icon: Printer,
-      href: "/sheets",
+    const addType: PageMenuEntry = {
+      key: "add-type",
+      label: "Add tag type…",
+      icon: FolderPlus,
+      buttonLabel: "Add tag type",
+      href: "/types",
     };
     const share: PageAction = {
       key: "share",
@@ -439,20 +446,20 @@ describe("PageActions (list-views §3.7–§3.10, §8.11, §8.12)", () => {
       expect(onSelect).toHaveBeenCalledWith(button);
     });
 
-    it("folds it after the page's own fold steps, last", () => {
+    it("stays a button while the icons fit", () => {
       mockPhone(false);
-      // Share and Print as icons need 80px, with the tolerance 96px.
+      // Both as icons need 80px, with the tolerance 96px.
       stubLayout(100);
       render(
         <PageActions
           actions={[share]}
-          menu={[[printEntry]]}
+          menu={[[addType]]}
           foldSteps={[["share"]]}
         />
       );
       expect(screen.getByRole("button", { name: "Share" })).toBeInTheDocument();
       expect(
-        screen.getByRole("link", { name: "Print settings sheets" })
+        screen.getByRole("link", { name: "Add tag type" })
       ).toBeInTheDocument();
       expect(
         screen.queryByRole("button", { name: "More" })
@@ -465,15 +472,15 @@ describe("PageActions (list-views §3.7–§3.10, §8.11, §8.12)", () => {
       render(
         <PageActions
           actions={[share]}
-          menu={[[printEntry]]}
+          menu={[[addType]]}
           foldSteps={[["share"]]}
         />
       );
       expect(
-        screen.queryByRole("link", { name: "Print settings sheets" })
+        screen.queryByRole("link", { name: "Add tag type" })
       ).not.toBeInTheDocument();
       const menu = await openMenu();
-      expect(menuLabels(menu)).toEqual(["Share", "Print settings sheets"]);
+      expect(menuLabels(menu)).toEqual(["Share", "Add tag type…"]);
       // Folded actions and ⋯'s own entries sit in separate sections.
       expect(within(menu).getAllByRole("separator")).toHaveLength(1);
     });
@@ -497,12 +504,12 @@ describe("PageActions (list-views §3.7–§3.10, §8.11, §8.12)", () => {
       render(
         <PageActions
           actions={[]}
-          menu={[[{ ...printEntry, icon: undefined }]]}
+          menu={[[{ ...addType, icon: undefined }]]}
           foldSteps={[]}
         />
       );
       const menu = await openMenu();
-      expect(menuLabels(menu)).toEqual(["Print settings sheets"]);
+      expect(menuLabels(menu)).toEqual(["Add tag type…"]);
     });
 
     it("stays in ⋯ beside another entry", async () => {
@@ -511,15 +518,12 @@ describe("PageActions (list-views §3.7–§3.10, §8.11, §8.12)", () => {
       render(
         <PageActions
           actions={[share]}
-          menu={[[exportWithIcon, printEntry]]}
+          menu={[[exportWithIcon, addType]]}
           foldSteps={[["share"]]}
         />
       );
       const menu = await openMenu();
-      expect(menuLabels(menu)).toEqual([
-        "Export to CSV",
-        "Print settings sheets",
-      ]);
+      expect(menuLabels(menu)).toEqual(["Export to CSV", "Add tag type…"]);
     });
   });
 
@@ -569,5 +573,87 @@ describe("PageActions (list-views §3.7–§3.10, §8.11, §8.12)", () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.getByLabelText("Elsewhere")).toHaveFocus();
+  });
+
+  it("shows the create action first wherever the page lists it (list-views §3.11)", () => {
+    mockPhone(false);
+    stubLayout(400);
+    renderMachines();
+    expect(
+      screen.getAllByRole("link").map((link) => link.getAttribute("aria-label"))
+    ).toEqual(["Add Machine", "Pinball Map"]);
+  });
+
+  describe("Print… (list-views §3.11, §3.12)", () => {
+    const stickers = printStickers("q=god");
+
+    it("opens the only thing to print directly", () => {
+      mockPhone(false);
+      stubLayout(400);
+      render(<PageActions actions={[]} print={[stickers]} menu={[]} />);
+      expect(screen.getByRole("link", { name: "Print…" })).toHaveAttribute(
+        "href",
+        stickers.href
+      );
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    });
+
+    it("opens a menu naming several, the print-queue count on Apron cards", async () => {
+      mockPhone(false);
+      stubLayout(500);
+      render(
+        <PageActions
+          actions={[pinballMap]}
+          print={[printApronCards(3), printSettingsSheets(), stickers]}
+          menu={[[exportEntry]]}
+          foldSteps={[["pinball-map"]]}
+        />
+      );
+      const button = screen.getByRole("button", { name: "Print…" });
+      expect(button).not.toHaveTextContent("3");
+      await userEvent.click(button);
+      const items = within(await screen.findByRole("menu")).getAllByRole(
+        "menuitem"
+      );
+      expect(
+        items.map((item) => item.getAttribute("aria-label") ?? item.textContent)
+      ).toEqual([
+        "Stickers",
+        "Settings sheets",
+        "Apron cards, 3 in your print queue",
+      ]);
+    });
+
+    it("folds first, each thing named in full in ⋯", async () => {
+      mockPhone(false);
+      // Three icons need 140px with the tolerance, four need 184px.
+      stubLayout(150);
+      render(
+        <PageActions
+          actions={[pinballMap, addMachine]}
+          print={[stickers, printSettingsSheets(), printApronCards(3)]}
+          menu={[[exportEntry]]}
+          foldSteps={[["pinball-map"]]}
+        />
+      );
+      expect(
+        screen.queryByRole("button", { name: "Print…" })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Pinball Map" })
+      ).toBeInTheDocument();
+      const menu = await openMenu();
+      expect(menuLabels(menu)).toEqual([
+        "Print stickers",
+        "Print settings sheets",
+        "Print apron cards3",
+        "Export to CSV",
+      ]);
+      expect(
+        within(menu).getByRole("menuitem", {
+          name: "Print apron cards, 3 in your print queue",
+        })
+      ).toHaveAttribute("href", "/m/apron-cards");
+    });
   });
 });

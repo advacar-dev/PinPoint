@@ -37,7 +37,7 @@ describe("TagsPageActions", () => {
 
   it("gives technicians Add tag, filled, and Add tag type as ⋯'s lone entry shown as a button", () => {
     render(<TagsPageActions manage={{ types: [] }} />);
-    expect(controls()).toEqual(["Settings tags", "Add tag", "Add tag type"]);
+    expect(controls()).toEqual(["Add tag", "Settings tags", "Add tag type"]);
     expect(screen.getByRole("button", { name: "Add tag" })).toHaveClass(
       "bg-primary"
     );

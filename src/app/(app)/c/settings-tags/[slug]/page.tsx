@@ -15,7 +15,7 @@ import {
   type SettingsTagPageSet,
   setsOnMachinesPhrase,
   settingsTagPageCounts,
-  settingsTagPrintHref,
+  printTaggedSettingsSheets,
   undecidedSetCount,
 } from "~/lib/machines/settings-tags";
 import { canManageSettingsTags } from "~/lib/permissions";
@@ -95,7 +95,7 @@ export default async function SettingsTagPage({
             subtitle={setsOnMachinesPhrase(setCount, machineCount)}
             pageActions={
               <SettingsTagPageActions
-                printHref={settingsTagPrintHref(tag.slug, tag.machines)}
+                print={printTaggedSettingsSheets(tag.slug, tag.machines)}
                 manage={
                   canManage
                     ? { tagId: tag.id, name: tag.name, setCount, machineCount }

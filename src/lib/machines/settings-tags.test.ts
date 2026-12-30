@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   compareSettingsTags,
   setsOnMachinesPhrase,
-  settingsTagPrintHref,
+  printTaggedSettingsSheets,
   undecidedSetCount,
 } from "~/lib/machines/settings-tags";
 import { parsePrintRunQuery } from "~/lib/machines/settings-sheet-run";
@@ -61,7 +61,7 @@ describe("undecidedSetCount (settings-sheets §6.3)", () => {
   });
 });
 
-describe("settingsTagPrintHref (settings-sheets §2.6)", () => {
+describe("printTaggedSettingsSheets (settings-sheets §2.6)", () => {
   const machines = [
     { initials: "MM", onTheFloor: true },
     { initials: "SM", onTheFloor: false },
@@ -75,7 +75,9 @@ describe("settingsTagPrintHref (settings-sheets §2.6)", () => {
   }
 
   it("adds the machines On the Floor and makes the tag the To starting set", () => {
-    const query = parsed(settingsTagPrintHref("bat-city-2025", machines));
+    const query = parsed(
+      printTaggedSettingsSheets("bat-city-2025", machines).href
+    );
     expect(query.initials).toEqual(["MM", "HD"]);
     expect(query.options.to).toEqual({ kind: "tag", slug: "bat-city-2025" });
     expect(query.options.from).toEqual({ kind: "house" });
@@ -83,7 +85,7 @@ describe("settingsTagPrintHref (settings-sheets §2.6)", () => {
 
   it("starts a built-in tag from its default set", () => {
     expect(
-      parsed(settingsTagPrintHref("tournament", machines)).options.to
+      parsed(printTaggedSettingsSheets("tournament", machines).href).options.to
     ).toEqual({ kind: "tournament" });
   });
 });

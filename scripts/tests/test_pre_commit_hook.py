@@ -1,4 +1,4 @@
-"""Regression tests for the Husky pre-commit conflict-marker guard."""
+"""Regression tests for the Husky pre-commit hook guards."""
 
 import os
 import shutil
@@ -34,6 +34,9 @@ def _init_repo(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
         executable.chmod(0o755)
 
     env = os.environ.copy()
+    fake_home = tmp_path / "home"
+    fake_home.mkdir(parents=True, exist_ok=True)
+    env["HOME"] = str(fake_home)
     env["PATH"] = f"{bin_dir}:{env['PATH']}"
     env["HUSKY"] = "0"
 
@@ -55,7 +58,12 @@ def _init_repo(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     )
 
     (repo / "README.md").write_text("# Initial\n")
-    subprocess.run(["git", "add", "README.md"], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "add", "README.md", "scripts/hooks/prototype-clean-guard.sh"],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
     subprocess.run(
         ["git", "commit", "-m", "initial"],
         cwd=repo,
@@ -182,3 +190,47 @@ def test_git_diff_failure_fails_closed_before_lint_staged(tmp_path: Path) -> Non
     assert result.returncode == 2
     assert "simulated diff failure" in result.stderr
     assert not pnpm_log.exists()
+
+
+def test_blocks_root_checkout_detached_head_when_worktree_manifest_exists(
+    tmp_path: Path,
+) -> None:
+    repo, pnpm_log, env = _init_repo(tmp_path)
+    slot_manifest = Path(env["HOME"]) / ".config" / "pinpoint" / "worktree-slots.json"
+    slot_manifest.parent.mkdir(parents=True, exist_ok=True)
+    slot_manifest.write_text("{}\n")
+
+    # Detach HEAD in the root checkout (.git is a directory) — branch is "HEAD", not "main".
+    subprocess.run(
+        ["git", "checkout", "--detach", "HEAD"],
+        cwd=repo,
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+    (repo / "detached.txt").write_text("change\n")
+    subprocess.run(["git", "add", "detached.txt"], cwd=repo, env=env, check=True)
+
+    root_result = _run_hook(repo, env)
+
+    assert root_result.returncode == 1
+    assert "root checkout" in root_result.stderr
+    assert not pnpm_log.exists()
+
+    # A linked worktree (.git is a file) on a feature branch still passes.
+    linked_wt = tmp_path / "linked-wt"
+    subprocess.run(
+        ["git", "worktree", "add", "-b", "feat/linked-ok", str(linked_wt), "HEAD"],
+        cwd=repo,
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+    assert (linked_wt / ".git").is_file()
+    (linked_wt / "ok.txt").write_text("change\n")
+    subprocess.run(["git", "add", "ok.txt"], cwd=linked_wt, env=env, check=True)
+
+    wt_result = _run_hook(linked_wt, env)
+
+    assert wt_result.returncode == 0, wt_result.stderr
+    assert "exec lint-staged" in pnpm_log.read_text()

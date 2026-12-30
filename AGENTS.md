@@ -44,7 +44,7 @@ Before working in an area covered by a skill, read `.agents/skills/<name>/SKILL.
 
 - **Domain docs:** read `docs/agents/domain.md` before exploring or changing non-mechanical product behavior (routes `CONTEXT.md`, feature specs, and ADRs). Skip for mechanical changes.
 - **Issue tracker:** PinPoint tracks durable project work in Beads (not GitHub Issues or markdown TODOs). Read `docs/agents/issue-tracker.md` for core `bd` operations and conventions.
-- **Huddle is global** (`timothyfroehlich/huddle`, checked out at `~/Code/huddle`, installed as a plugin in each harness; trusted-repo registry and Mac leader live in dotfiles). PinPoint keeps only its Beads actor hook, which queries `huddle-whoami.sh`.
+- **Beads actor hooks:** PinPoint's Beads actor hooks (`beads-actor-env.cjs`, `antigravity-beads-actor.cjs`) default to `BEADS_ACTOR=Claude` / `Antigravity` (no Huddle required).
 
 ## 4. Environment
 

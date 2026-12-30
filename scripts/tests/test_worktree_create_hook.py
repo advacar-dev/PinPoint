@@ -43,7 +43,14 @@ for arg in "$@"; do
 done
 case "$sub" in
   fetch) exit ${{MOCK_GIT_FETCH_EXIT:-0}} ;;
-  rev-parse) echo "${{MOCK_GIT_FETCH_SHA:-{MOCK_FETCH_SHA}}}"; exit 0 ;;
+  merge-base) exit ${{MOCK_GIT_MERGE_BASE_EXIT:-1}} ;;
+  rev-parse)
+    case "$*" in
+      *refs/remotes/origin/main*) echo "${{MOCK_GIT_ORIGIN_MAIN_SHA:-${{MOCK_GIT_FETCH_SHA:-{MOCK_FETCH_SHA}}}}}" ;;
+      *) echo "${{MOCK_GIT_FETCH_SHA:-{MOCK_FETCH_SHA}}}" ;;
+    esac
+    exit 0
+    ;;
   *) if [ -n "${{MOCK_GIT_OUTPUT:-}}" ]; then echo "$MOCK_GIT_OUTPUT" >&2; fi; exit 0 ;;
 esac
 """)
@@ -204,6 +211,100 @@ def test_hook_falls_back_to_head_when_fetch_fails(
     # HEAD's SHA, not the name HEAD: `-b <new> HEAD` can write tracking config.
     add_call = _worktree_add_call(calls)
     assert add_call.endswith(f"-b worktree-agent-offline {head_sha}"), add_call
+
+
+def test_hook_uses_origin_main_when_fetch_fails_and_origin_main_ahead(
+    tmp_path: Path,
+) -> None:
+    """Offline (fetch fails) with origin/main ahead of stale HEAD branches off origin/main."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git_env = os.environ.copy()
+    git_env["HUSKY"] = "0"
+
+    subprocess.run(
+        ["git", "init", "-b", "main"],
+        cwd=repo,
+        env=git_env,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.invalid"],
+        cwd=repo,
+        env=git_env,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "Test User"], cwd=repo, env=git_env, check=True
+    )
+    # Point origin at a nonexistent local path so `git fetch origin main` fails offline.
+    subprocess.run(
+        ["git", "remote", "add", "origin", str(tmp_path / "missing-remote.git")],
+        cwd=repo,
+        env=git_env,
+        check=True,
+    )
+
+    (repo / "file.txt").write_text("base\n")
+    subprocess.run(["git", "add", "file.txt"], cwd=repo, env=git_env, check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "base"],
+        cwd=repo,
+        env=git_env,
+        check=True,
+        capture_output=True,
+    )
+    stale_head_sha = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=repo, env=git_env, text=True
+    ).strip()
+
+    # Advance main by one commit, point refs/remotes/origin/main at it, then reset HEAD back.
+    (repo / "file.txt").write_text("newer\n")
+    subprocess.run(["git", "add", "file.txt"], cwd=repo, env=git_env, check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "ahead"],
+        cwd=repo,
+        env=git_env,
+        check=True,
+        capture_output=True,
+    )
+    origin_main_sha = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=repo, env=git_env, text=True
+    ).strip()
+    subprocess.run(
+        ["git", "update-ref", "refs/remotes/origin/main", origin_main_sha],
+        cwd=repo,
+        env=git_env,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "reset", "--hard", stale_head_sha],
+        cwd=repo,
+        env=git_env,
+        check=True,
+        capture_output=True,
+    )
+    assert origin_main_sha != stale_head_sha
+
+    stdin_data = {
+        "session_id": "test-session",
+        "transcript_path": "test-path",
+        "cwd": str(repo),
+        "hook_event_name": "WorktreeCreate",
+        "name": "agent-offline-origin",
+    }
+
+    return_code, stdout, stderr = run_hook(stdin_data, tmp_path, {"HUSKY": "0"})
+
+    assert return_code == 0, f"Hook failed with stderr: {stderr}"
+    wt_path = Path(stdout.strip())
+    assert wt_path == repo / ".claude" / "worktrees" / "agent-offline-origin"
+    wt_head_sha = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=wt_path, env=git_env, text=True
+    ).strip()
+    assert wt_head_sha == origin_main_sha
+    assert wt_head_sha != stale_head_sha
 
 
 def test_hook_keeps_setup_output_visible_and_stdout_to_the_path(

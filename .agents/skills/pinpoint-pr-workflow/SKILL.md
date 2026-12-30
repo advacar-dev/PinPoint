@@ -61,15 +61,15 @@ and any UI screenshot review (3.5); marking it ready (3.4) starts `Claude Review
 ### Agent origin
 
 Every PR opened by an agent carries exactly one origin label and a visible signature in
-its description. This is a lightweight way to find the implementing session; it is not
+its description. This is a lightweight way to find the implementing harness; it is not
 a review, readiness, CI, or merge signal.
 
-1. Use the full registered huddle name as the final line of the PR description:
-   `—<huddle-name>`.
+1. Sign the final line of the PR description with the implementing harness name:
+   `—Claude`, `—Antigravity`, or `—Codex` (matching `REVIEW.md` and `AGENTS.md` §5).
 2. Add one label for the implementing harness via `github-pinpoint` `issue_write(method: "update", labels: [...])` (read current labels first — `labels` is full-replacement):
-   - `Claude-*` → `Claude`
-   - `Codex-*` → `Codex`
-   - `Antigravity-*` or `AGY-*` → `Agy`
+   - Claude Code → `Claude`
+   - Codex → `Codex`
+   - Antigravity → `Agy`
 
 Preserve the PR's other labels and description content. Do not replace the origin label
 or signature on a PR another agent opened; its attribution remains with the original
@@ -104,7 +104,7 @@ definition.
 
 Closes #N (if applicable)
 
-—<YourFullRegisteredHuddleName>
+—<Claude|Antigravity|Codex>
 ```
 
 ---
@@ -279,7 +279,7 @@ Work isn't done at "git push" — it's done when the change is **merged, deploye
 
 ### 5.2 Cleanup — non-destructive now, destructive on confirmation
 
-Close the bead (or verify the Mac Huddle leader auto-closed it when `(PP-xxxx)` is in the PR title), file genuine follow-up beads, and hand off freely. For destructive cleanup beyond the merged branch's own worktree (deleting other branches or volumes), wait for explicit confirmation.
+Close the bead, file genuine follow-up beads, and hand off freely. For destructive cleanup beyond the merged branch's own worktree (deleting other branches or volumes), wait for explicit confirmation.
 
 **Stop the merged branch's services.** Once the PR merges, stop the dev server you started (`pnpm run dev:stop` from inside the worktree, or `preview_stop` for one `preview_start` launched) and the worktree's Supabase stack (`pnpm supabase:stop` from inside the worktree — data is kept, `pnpm supabase:start` brings it back). A merged branch's stack is idle memory on a host running several of them. Skip it when you have a concrete reason the stack is still in use: follow-up work in this same worktree is next, Tim is still looking at the preview, or another session shares the stack. Say which you did in the hand-off.
 
@@ -293,7 +293,7 @@ It removes the merged branch's worktree, its Supabase stack and volumes, and its
 
 ### 5.3 Hand off
 
-Hand off for the next session, and post to the huddle daily bead if other sessions need to know what landed.
+Hand off for the next session.
 
 ---
 

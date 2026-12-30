@@ -4,13 +4,9 @@ import type React from "react";
 import { useState } from "react";
 import { Share2 } from "lucide-react";
 import {
-  GROUP_FOLD_STEPS,
-  groupPrintEntry,
-} from "~/components/collections/group-page-actions";
-import {
   PageActions,
   usePageExportEntry,
-  usePagePrintEntry,
+  usePagePrint,
   useReturnFocus,
   type PageActionSelect,
   type PageMenuEntry,
@@ -28,6 +24,7 @@ import { MoveTagDialog } from "~/components/tags/MoveTagDialog";
 import { shareLinkWithFeedback } from "~/lib/share/share-link";
 import { deleteTagAction, renameTagAction } from "~/app/(app)/c/tags/actions";
 import type { TagMerge, TagMove } from "~/app/(app)/c/tags/[type]/[slug]/_data";
+import type { PrintItem } from "~/lib/printables";
 
 interface TagPageActionsProps {
   /** The tag page's path, which Share hands out as a full address (4.15). */
@@ -35,7 +32,7 @@ interface TagPageActionsProps {
   /** The tag's name, which the phone share sheet shows with the link. */
   tagName: string;
   /** Print settings sheets with the tag's machines On the Floor added. */
-  settingsSheetsHref: string;
+  settingsSheets: PrintItem;
   /**
    * A hand-applied tag's editing, for technicians and admins (4.17); null
    * for an automatic tag and for everyone else.
@@ -64,12 +61,12 @@ type TagDialog = "machines" | "rename" | "move" | "merge" | "delete";
 export function TagPageActions({
   tagHref,
   tagName,
-  settingsSheetsHref,
+  settingsSheets,
   editing,
 }: TagPageActionsProps): React.JSX.Element {
   const [dialog, setDialog] = useState<TagDialog | null>(null);
   const exportEntry = usePageExportEntry();
-  const printEntry = usePagePrintEntry();
+  const pagePrint = usePagePrint();
   const returnFocus = useReturnFocus();
   const openDialog = (name: TagDialog): PageActionSelect =>
     returnFocus.opens(() => setDialog(name));
@@ -140,16 +137,9 @@ export function TagPageActions({
             testId: "tag-share-button",
           },
         ]}
-        menu={[
-          editingEntries,
-          [
-            ...(exportEntry ? [exportEntry] : []),
-            ...(printEntry ? [printEntry] : []),
-            groupPrintEntry(settingsSheetsHref),
-          ],
-          deleteEntries,
-        ]}
-        foldSteps={GROUP_FOLD_STEPS}
+        print={[...pagePrint, settingsSheets]}
+        menu={[editingEntries, exportEntry ? [exportEntry] : [], deleteEntries]}
+        foldSteps={[["share"]]}
       />
       {editing ? (
         <>
