@@ -93,9 +93,9 @@
 - **6.3** Standard Collections preserve their header, tabs, edit and add-machine flows, share-token authorization, and exact membership scoping.
 - **6.4** _Retired 2026-10-07._ Owner Collections were replaced by the Owner filter (collections-and-tags §6.4). Number kept so older citations don't dangle.
 - **6.5** Issues and Timeline Collection tabs continue to use the resolved Collection machine identities and may not widen their scope through URL parameters.
-- **6.6** `/m`'s page actions are, in order, Pinball Map, Add Machine, and ⋯ (list-views §3.7). Pinball Map appears only to people who can open the Pinball Map lineup page (pinballmap-lineup §2.2), and Add Machine only to people 6.1 allows.
-- **6.7** `/m`'s ⋯ holds Export (§3.15), Print stickers (coin-door-stickers §4.1), Print settings sheets (settings-sheets §2.1) and, for people who can print apron cards, Print apron cards (apron-cards §12.1), at every width; the print-queue count shows only on that entry (apron-cards §13.4).
-- **6.8** On `/m`, Pinball Map folds into ⋯ first and Add Machine last (list-views §3.9).
+- **6.6** `/m`'s page actions are, in order, Add Machine, Pinball Map, Print…, and ⋯ (list-views §3.7). Pinball Map appears only to people who can open the Pinball Map lineup page (pinballmap-lineup §2.2), and Add Machine only to people 6.1 allows.
+- **6.7** `/m`'s Print… offers Stickers (coin-door-stickers §4.1), Settings sheets (settings-sheets §2.1) and, for people who can print apron cards, Apron cards (apron-cards §12.1); the print-queue count shows only on that entry (apron-cards §13.4). `/m`'s ⋯ holds Export (§3.15).
+- **6.8** On `/m`, Print… folds into ⋯ first, then Pinball Map, and Add Machine last (list-views §3.9).
 
 ---
 
@@ -129,9 +129,9 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence                                | Resolution |
-| :---------- | :---------------------------------------- | :--------- |
-| §6.7        | `/m`'s ⋯ has no Print stickers entry yet. | PP-e0ra    |
+| Requirement | Divergence | Resolution |
+| :-- | :-- | :-- |
+| §6.6–§6.8 | The print entries sit in `/m`'s ⋯, and Add Machine follows Pinball Map. | PP-zfr7z.2 |
 
 ---
 
@@ -139,6 +139,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-30 | 6.6–6.8: `/m`'s page actions are Add Machine, Pinball Map, Print… and ⋯. Print… holds the print entries that were in ⋯, and folds first. |
 | 2026-12-08 | `/m`'s ⋯ holds Print stickers (§6.7). |
 | 2026-12-06 | Export is offered to everyone, signed in or not (§3.17). |
 | 2026-11-15 | While sorted by Date Added, a machine row shows its added age in place of the Last Serviced age (§5.15). |

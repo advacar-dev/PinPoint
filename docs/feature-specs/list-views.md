@@ -46,10 +46,12 @@
 - **3.4** At 1440×900 the first rows of the list are visible without scrolling, below the Summary Widgets.
 - **3.5** While a new result is loading the rows dim and the list is marked busy; the controls stay usable.
 - **3.6** A View Configuration that matches nothing shows an empty state. When the List View is Edited, its action returns to the Applied View; when it has no Applied View, its action opens the Page Preset.
-- **3.7** A page shows at most three page actions, in the order its own spec names them. ⋯ is always last, and holds every action the page offers that is not shown as its own button. A page with nothing for ⋯ to hold shows no ⋯. While there is room, an action that would be ⋯'s only entry shows as its own button instead.
+- **3.7** A page shows at most four page actions, in the order its own spec names them. ⋯ is always last, and holds every action the page offers that is not shown as its own button. A page with nothing for ⋯ to hold shows no ⋯. While there is room, an action that would be ⋯'s only entry shows as its own button instead.
 - **3.8** While every shown page action fits the row the actions sit in with its label, each shows its label as an outlined button; otherwise each is a borderless icon button that keeps its accessible name. The one exception is a page's create action, such as Machines' Add Machine, which keeps its filled primary style at both sizes. There is no size between labeled and icon-only.
-- **3.9** When the shown actions do not fit even as icons, the next step of the fold order its page's spec names moves that step's actions into ⋯, and the actions still shown try labels, then icons, again (§3.8). ⋯ never folds. An action that is itself a menu brings its items into ⋯ when it folds.
+- **3.9** When the shown actions do not fit even as icons, the next step of the fold order moves that step's actions into ⋯, and the actions still shown try labels, then icons, again (§3.8). Print… (§3.11) is always the first step; the page's spec names the steps after it. ⋯ never folds. An action that is itself a menu brings its items into ⋯ when it folds.
 - **3.10** When the page actions show labels, ⋯ reads "More". On desktop ⋯ opens a menu; on phones it opens a sheet.
+- **3.11** A page's create action comes first. A page that can print shows Print… as its own page action, after its other actions and before ⋯. ⋯ holds a print action only when Print… has folded into it (§3.9).
+- **3.12** With one thing to print, Print… opens it directly. With several, Print… opens a menu that names each one the person can print. Inside ⋯, each is named in full, beginning with "Print".
 
 ---
 
@@ -122,7 +124,7 @@
 - **8.9** _Retired 2026-11-23._ The breadcrumb no longer moves; it always sits above the title (collections-and-tags 4.9). Number kept so older citations don't dangle.
 - **8.10** When a Collection's description would be narrower than 280px beside the title, it moves under the title.
 - **8.11** Page actions that do not fit beside the title, or at the end of a Collection or Tag page's tab row, lose their labels and become icon buttons with accessible names (§3.8); when those still do not fit, they fold into the More menu, which is always the last page action.
-- **8.12** Page actions fold into the More menu from the first: on a Collection or Tag page Share folds, and on Machines Pinball Map folds before Add Machine. After each fold the buttons that remain show their labels again when they fit, and a lone More menu shows its label when it fits.
+- **8.12** Page actions fold into the More menu from the first: Print… on every page that has it, then Share on a Collection or Tag page, and on Machines Pinball Map before Add Machine. After each fold the buttons that remain show their labels again when they fit, and a lone More menu shows its label when it fits.
 - **8.13** When a Collection or Tag page's tabs and a lone More menu still do not fit the tab row, page tabs move into a menu from the right; the current tab always stays.
 - **8.14** Summary Widgets that do not fit side by side drop whole from the right (widgets §2.7).
 - **8.15** When the Primary Filters do not fit beside search, they move into More filters from the right, one at a time, in the host's order.
@@ -197,7 +199,9 @@
 
 ## Known divergences (code vs spec)
 
-_None — the current implementation matches this spec._
+| Requirement | Divergence | Resolution |
+| :-- | :-- | :-- |
+| §3.7, §3.9, §3.11, §3.12, §8.12 | Print entries sit in ⋯, and Machines and Tags show the create action after other actions. | PP-zfr7z.2 |
 
 ---
 
@@ -205,6 +209,7 @@ _None — the current implementation matches this spec._
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-30 | 3.11, 3.12: a page that can print shows Print… as its own page action, and a page's create action comes first. 3.9, 8.12: Print… is the first action to fold into ⋯. 3.7: a page shows at most four page actions. |
 | 2026-12-05 | A List Host names its Row Layout: Two-Line Rows or a Table (§1, 2.4). Tables add column headers, an Actions column with a per-record ⋯ menu, and sortable column headers that share the sort control's state and URL (6.5–6.7, 9.9); they show as Two-Line Rows on phones (7.13), drop columns in the host's order when narrow (8.25), and are exposed as tables (12.7). The admin Users list joins as User View (users-list). |
 | 2026-11-23 | View options is renamed Display, an icon button with the sliders icon at every width (§1, 5.5, 5.6, 12.1); when the List Header is crowded and the compact pager is gone, Sort moves into Display (8.17). |
 | 2026-11-23 | 8.9 retired: the breadcrumb always sits above the title (collections-and-tags 4.9), so it no longer moves; 8.8's example names the description step instead. |
