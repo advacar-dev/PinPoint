@@ -1,19 +1,23 @@
-# Claude Review: a Claude Code review of every ready pull request, run in CI on
-# Tim's Claude subscription (PP-zxlq.1). The first run reviews the whole PR; later
-# runs review only the commits added since the last successful run, with main's
-# changes left out, and pass without a review when those commits add nothing
-# beyond main (scripts/workflow/claude-review-range.sh). Findings arrive as inline
-# review comments.
+# Claude Review: a Claude Code review of every ready same-repository pull request,
+# run in CI on Tim's Claude subscription (PP-zxlq.1). The first run reviews the
+# whole PR; later runs review only the commits added since the last successful run,
+# with main's changes left out, and pass without a review when those commits add
+# nothing beyond main (scripts/workflow/claude-review-range.sh). Findings arrive as
+# inline review comments.
 #
 # Required check (ruleset 6326455, PP-zxlq.2), alongside conversation resolution:
 # every finding is fixed or declined and its thread resolved before merge. A draft
 # is skipped; marking it ready runs the review on the same head.
 #
 # Security boundary: `pull_request` from this repository's own branches only. Fork
-# PRs get no secrets, so the job fails for them rather than skipping (a skipped
-# required check counts as passing). Claude may read the checkout, including the
-# review inputs the job prepares, and post inline comments on this PR; it has no
-# shell and cannot edit, commit, or push (tool boundary on the Review step).
+# PRs get no secrets, so the job is skipped for them, and a skipped required check
+# counts as passing. That cannot merge an unreviewed fork PR: `pinpoint-gate`, a
+# separate required check posted by its own GitHub App, holds every fork PR until
+# Tim approves its exact head commit, and one of his agents reviews the change
+# before he does (pr-lifecycle-monitoring.md §8.5, §8.35).
+# Claude may read the checkout, including the review inputs the job prepares, and
+# post inline comments on this PR; it has no shell and cannot edit, commit, or push
+# (tool boundary on the Review step).
 # Harden Runner audits outbound traffic, as in most PinPoint workflows. Block mode
 # was tried (PP-zxlq.6) and dropped: its firewall intermittently refused checkout's
 # first connection to github.com although github.com was allowlisted, failing the
@@ -56,8 +60,11 @@ jobs:
   review:
     name: Claude Review
     # Explicit event check: on merge_group the PR fields are null, and
-    # `null == false` is true in an expression.
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+    # `null == false` is true in an expression. The head-repo check skips forks.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -69,12 +76,6 @@ jobs:
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # ratchet:step-security/harden-runner@v2.23.0
         with:
           egress-policy: audit
-
-      - name: Refuse fork pull requests
-        if: github.event.pull_request.head.repo.full_name != github.repository
-        run: |
-          echo "::error::Fork pull requests get no secrets, so Claude Review cannot run. A maintainer reviews the PR locally."
-          exit 1
 
       - name: Require the Claude token
         env:

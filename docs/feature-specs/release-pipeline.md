@@ -123,7 +123,6 @@
 | § | Requirement | Code today | Resolution |
 | :-- | :-- | :-- | :-- |
 | 1, 2.1–2.10 | Docs-only fast path, fail-closed `pnpm audit`, merged single E2E suite, coarse E2E buckets, `:6543` pooler pre-merge, batched merge queue, no `push: main` E2E | Separate smoke and full suites run on every code PR and on `push: main`; `pnpm audit` fails open on registry blips; no pooler lane; unbatched merge queue | PR 1D (`PP-7whay.2`), PR 4A, Setup B |
-| 2.11 | A fork pull request runs CI once the owner approves the run | The `ci.yml` front-door guard fails every fork pull request, even after the owner approves the run | `PP-jb6gf.1` |
 | 3.1–3.10 | Staged Vercel builds, Skew Protection, waking-hours `deploy-gate.yml` + `DEPLOY_FREEZE`, isolated `:6543` pooler E2E | Vercel auto-promotes every `main` build; no deploy gate workflow or pooler test lane exists | PR 1D, PR 3A, Setup B |
 | 3.11–3.21 | Migrations outside `vercel-build`, Squawk + destructive classifier, hardened runner (timeouts, non-transactional carve-out, scrubbed SQLSTATE logs), keyless OIDC KMS backup, `/api/health/db` SHA + multi-query probe | `vercel-build` runs `migrate:production`; runner lacks timeouts, non-transactional carve-out, and error scrubbing; `/api/health/db` returns verdict-only `{ status: "ok" }`; no pre-migration GCP backup job | PR 1C, Wave 2C, PR 3A, PR 3B |
 | 3.23–3.26 | Automatic Vercel Instant Rollback + pause on safe-deploy health failure; manual rollback pause via SHA mismatch | No automatic rollback or rollback-pause detection | PR 3A |

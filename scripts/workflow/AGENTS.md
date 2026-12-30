@@ -27,7 +27,7 @@ python3 scripts/workflow/pr-watch.py <PR> --phase queue --expected-head <FULL_SH
 
 Run it as a background command. `--phase` and `--expected-head` (full lowercase 40-character SHA) are required together. Usage errors exit 2 with nothing on stdout.
 
-- `--phase ci`: polls CI Gate for the expected head and, on a PR that is not a draft, `Claude Review` too (a draft skips Claude Review). `passed` needs both; a red Claude Review ends the watch `failed` without waiting for CI. A passed verdict carries `unresolved_threads`, Claude Review's findings and any other open threads still to adjudicate. Terminal outcomes: `passed` (exit 0), `failed` / `stale` / `conflicting` (exit 1), `timed_out` / `undetermined` (exit 2). It does not watch `pinpoint-gate`, which can wait on Tim's native GitHub approval indefinitely.
+- `--phase ci`: polls CI Gate for the expected head and, on a PR that is not a draft, `Claude Review` too (a draft or a fork PR skips Claude Review). `passed` needs both; a red Claude Review ends the watch `failed` without waiting for CI. A passed verdict carries `unresolved_threads`, Claude Review's findings and any other open threads still to adjudicate. Terminal outcomes: `passed` (exit 0), `failed` / `stale` / `conflicting` (exit 1), `timed_out` / `undetermined` (exit 2). It does not watch `pinpoint-gate`, which can wait on Tim's native GitHub approval indefinitely.
 - `--phase queue`: run after `gh pr merge`. One GraphQL query per interval reads the PR's state and `mergeQueueEntry`; it keeps waiting while the PR is queued or auto-merge is armed. A merge drops the entry before the state turns `MERGED`, so a read with neither is settled first: a failing `merge_group` run for this attempt ends it `removed` at once; otherwise it re-reads every 10s for up to 60s until the PR shows `MERGED`, re-enters the queue, or the window ends. Every sleep is clamped to the remaining budget, and a budget spent mid-settle gets one final read that decides. Terminal outcomes: `merged` (exit 0); `removed` (the PR left the queue still open, or was closed), `not_queued` (neither queued nor armed when the watch began), `stale`, `conflicting` (exit 1); `timed_out` / `undetermined` (exit 2). It lists `merge_group` runs only when the PR leaves the queue: on the first read with no entry, and once more just before a `removed` that found no failing run, since the run can go red in between. Each lookup goes by the entry's merge-group commit (`headCommit`) last seen in this enqueue attempt, falling back, when no poll caught one or that commit has no red run (the group was rebuilt after the last poll), to scanning recent runs for the PR's `gh-readonly-queue/<base>/pr-<n>-<sha>` branch created since this attempt was enqueued.
 - `--expected-head <SHA>`: if the PR head moves, the watch ends `stale` rather than following the new head. GitHub's transient `UNKNOWN` merge state is not treated as a conflict.
 
@@ -52,7 +52,7 @@ Terminal JSON schema for `--phase ci` (`stdout`):
 }
 ```
 
-`claude_review` is the head's Claude Review conclusion or status, `SKIPPED_DRAFT` on a draft, or `UNKNOWN` before the check posts. `unresolved_threads` is counted only on a `passed` verdict, and is `null` otherwise or when GitHub cannot say.
+`claude_review` is the head's Claude Review conclusion or status, `SKIPPED_FORK` on a fork PR (draft or not), `SKIPPED_DRAFT` on any other draft, or `UNKNOWN` before the check posts. `unresolved_threads` is counted only on a `passed` verdict, and is `null` otherwise or when GitHub cannot say.
 
 `--phase queue` shares the envelope (`schema_version` through `observed_head`, then `detail_url`, `failure_artifact`, `timestamp`) and replaces the CI fields with its own:
 
@@ -76,7 +76,7 @@ Terminal JSON schema for `--phase ci` (`stdout`):
 
 `pr-watch.py` exit codes:
 
-- **0**: `passed` (CI Gate passed on the expected head, and Claude Review too unless the PR is a draft) or `merged`.
+- **0**: `passed` (CI Gate passed on the expected head, and Claude Review too unless the PR is a draft or from a fork) or `merged`.
 - **1**: Failure or action required (`failed`, `removed`, `not_queued`, `stale`, `conflicting`).
 - **2**: Undetermined / unavailable evidence (`undetermined`, `timed_out`). Exit 2 is not a red CI: re-run the watch once evidence is available rather than hunting for a broken test. (PP-qkl8)
 

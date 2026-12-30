@@ -65,7 +65,7 @@ Reviewers read agent skills. Consult the relevant one for the area a PR touches 
 
 ## How review runs
 
-**The reviewer is `Claude Review`**, a required CI check (`.github/workflows/claude-review.yaml`) that reads this rubric from `main`. It reviews the whole PR when it is marked ready, then each later push's new commits, and posts findings as inline comments. A comment starting with `/claude-review` re-runs it on the current head. A local `/code-review` by the owning agent is optional, useful before marking a large change ready. **If you're reviewing, assume the commit you were handed is the one the author intends to be final.** Full author-side rules: `.agents/skills/pinpoint-pr-workflow/SKILL.md` Phase 3.4.
+**The reviewer is `Claude Review`**, a required CI check (`.github/workflows/claude-review.yaml`) that reads this rubric from `main`. It reviews the whole PR when it is marked ready, then each later push's new commits, and posts findings as inline comments. It skips fork PRs, which get no secrets; one of Tim's agents reviews those before he approves. A comment starting with `/claude-review` re-runs it on the current head. A local `/code-review` by the owning agent is optional, useful before marking a large change ready. **If you're reviewing, assume the commit you were handed is the one the author intends to be final.** Full author-side rules: `.agents/skills/pinpoint-pr-workflow/SKILL.md` Phase 3.4.
 
 ## Review mechanics
 

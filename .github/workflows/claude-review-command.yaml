@@ -10,7 +10,7 @@
 # PR branch, and nothing here executes PR content. The comment body is used only
 # by the job's `if` expression. A head with no Claude Review run (pushed before
 # the workflow existed) gets a reply instead, since there is no run to re-run; so
-# does a draft, which Claude Review skips.
+# do a fork PR and a draft, which Claude Review skips.
 
 name: Claude Review Command
 
@@ -62,8 +62,14 @@ jobs:
             echo "Not a /claude-review command: ignoring."
             exit 0
           fi
-          pr=$(gh pr view "$PR_NUMBER" --json headRefOid,isDraft)
+          pr=$(gh pr view "$PR_NUMBER" --json headRefOid,isDraft,isCrossRepository)
           head=$(jq -r .headRefOid <<< "$pr")
+          if [ "$(jq -r .isCrossRepository <<< "$pr")" = "true" ]; then
+            msg="Claude Review does not run on fork pull requests, which get no secrets."
+            msg="$msg One of the owner's agents reviews the change before the owner approves it."
+            gh pr comment "$PR_NUMBER" --body "$msg"
+            exit 0
+          fi
           if [ "$(jq -r .isDraft <<< "$pr")" = "true" ]; then
             gh pr comment "$PR_NUMBER" --body "Claude Review skips drafts; mark the pull request ready to review ${head:0:7}."
             exit 0

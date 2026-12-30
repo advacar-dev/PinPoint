@@ -99,7 +99,9 @@ def snapshot_gh(snapshots, merge_state="CLEAN", resolved=()):
             )
         fake_gh.calls.append(args)
         assert args[:2] == ("pr", "view"), args
-        assert args[4] == "headRefOid,statusCheckRollup,mergeStateStatus,isDraft", args
+        assert args[4] == (
+            "headRefOid,statusCheckRollup,mergeStateStatus,isDraft,isCrossRepository"
+        ), args
         snapshot = remaining.pop(0) if len(remaining) > 1 else remaining[0]
         return json.dumps({**snapshot, "mergeStateStatus": merge_state})
 
@@ -123,10 +125,13 @@ def _review(conclusion: str, status: str = "COMPLETED", **kwargs) -> dict:
 REVIEW_PASSED = _review("SUCCESS")
 
 
-def ci_snapshot(head=HEAD_SHA, gate=None, review=REVIEW_PASSED, draft=False):
+def ci_snapshot(
+    head=HEAD_SHA, gate=None, review=REVIEW_PASSED, draft=False, fork=False
+):
     return {
         "headRefOid": head,
         "isDraft": draft,
+        "isCrossRepository": fork,
         "statusCheckRollup": [c for c in (gate, review) if c is not None],
     }
 
@@ -420,6 +425,19 @@ def test_watch_phase_ci_draft_needs_only_ci_gate(monkeypatch):
     verdict = pr_watch._watch_phase_ci(PR, HEAD_SHA, timeout_sec=60, poll_sec=0)
     assert verdict.outcome == "passed"
     assert verdict.claude_review == "SKIPPED_DRAFT"
+
+
+@pytest.mark.unit
+def test_watch_phase_ci_fork_pr_does_not_wait_for_claude_review(monkeypatch):
+    # Claude Review is skipped on a ready fork PR and no review ever follows.
+    fake = snapshot_gh(
+        [ci_snapshot(gate=_gate("SUCCESS"), review=_review("SKIPPED"), fork=True)]
+    )
+    monkeypatch.setattr(pr_watch, "gh", fake)
+
+    verdict = pr_watch._watch_phase_ci(PR, HEAD_SHA, timeout_sec=60, poll_sec=0)
+    assert verdict.outcome == "passed"
+    assert verdict.claude_review == "SKIPPED_FORK"
 
 
 @pytest.mark.unit
