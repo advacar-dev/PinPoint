@@ -139,9 +139,7 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement      | Divergence              | Resolution |
-| :--------------- | :---------------------- | :--------- |
-| §2.3, §2.4, §9.1 | Print issues sits in ⋯. | PP-zfr7z.2 |
+_None — the current implementation matches this spec._
 
 ---
 

@@ -199,9 +199,7 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence | Resolution |
-| :-- | :-- | :-- |
-| §3.7, §3.9, §3.11, §3.12, §8.12 | Print entries sit in ⋯, and Machines and Tags show the create action after other actions. | PP-zfr7z.2 |
+_None — the current implementation matches this spec._
 
 ---
 
