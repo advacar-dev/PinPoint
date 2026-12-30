@@ -131,6 +131,11 @@ jobs:
           BASE: ${{ steps.range.outputs.base }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          # The code-review skill follows REVIEW.md only when git knows origin's default
+          # branch, and a checkout does not record it: without this the skill reports
+          # "REVIEW.md wasn't followed" and the review comes back unfinished (PP-dpl5y).
+          # origin/main is main's own tip, so the rubric still comes from main.
+          git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
           # Start from an empty directory: the PR's own tree may contain one.
           rm -rf .claude-review
           mkdir .claude-review
@@ -146,7 +151,7 @@ jobs:
       - name: Review
         id: review
         if: steps.range.outputs.mode != 'skip'
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c  # ratchet:anthropics/claude-code-action@v1.0.290
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # ratchet:anthropics/claude-code-action@v1.0.298
         env:
           # Telemetry and error reporting stay off.
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
@@ -181,7 +186,8 @@ jobs:
             - .claude-review/REVIEW.md: the review rubric, taken from main
 
             1. Your first action is a Skill tool call: skill "code-review", args
-               "${{ steps.range.outputs.level }} .claude-review/range.patch is the complete diff to review; do not run git".
+               "${{ steps.range.outputs.level }} .claude-review/range.patch is the complete diff to review; do not run git;
+               read .claude-review/REVIEW.md and apply it as the review rubric (the skill cannot read it through git here)".
                Do not review the diff yourself instead of running the skill. The review covers only those
                changes, reading surrounding code as needed; .claude-review/REVIEW.md is the rubric.
             2. Post each finding as an inline comment with mcp__github_inline_comment__create_inline_comment,
@@ -196,7 +202,11 @@ jobs:
 
             4. End your final message with exactly one line of the form
                `REVIEW-RESULT: reviewed=<true|false> findings_posted=<n>`. Write reviewed=true only if the
-               code-review skill returned its findings for the whole of range.patch.
+               code-review skill returned its findings for the whole of range.patch. The skill has no shell, so
+               it may say it could not follow REVIEW.md through git. That alone does not make the review
+               unfinished: the workflow checks separately that the rubric file was read and warns when it was
+               not. Write reviewed=false only when the skill returned no result, failed, or did not cover the
+               whole of range.patch.
           claude_args: >-
             --model claude-sonnet-5-5
             --allowedTools "Skill" "Agent" "Task" "Read(./**)"
@@ -212,10 +222,28 @@ jobs:
           # A JSON-schema result would force the code-review skill's own subagent into
           # that schema too, and its findings never reach the session; read the final
           # message's result line from the execution log instead.
-          result=$(jq -r '[.[] | select(.type == "result")][-1].result // ""' "$EXECUTION_FILE" \
+          final=$(jq -r '[.[] | select(.type == "result")][-1].result // ""' "$EXECUTION_FILE" || true)
+          result=$(printf '%s\n' "$final" \
             | grep -oE 'REVIEW-RESULT: reviewed=(true|false) findings_posted=[0-9]+' | tail -1 || true)
           echo "Review result: ${result:-<none>}"
+          # The skill follows the rubric only when it reads .claude-review/REVIEW.md, and
+          # it does not always (PP-dpl5y). Take that from the tool calls, not from
+          # Claude's own account of them. A review without the rubric still counts as
+          # finished, but it is flagged here and in the run summary.
+          rubric_read=$(jq -r 'any(.[]; .type == "assistant" and any(.message.content[]?; .type == "tool_use" and .name == "Read" and ((.input.file_path // "") | endswith("/.claude-review/REVIEW.md"))))' "$EXECUTION_FILE" 2>/dev/null || echo false)
+          echo "Rubric (.claude-review/REVIEW.md) read: ${rubric_read}"
+          if [[ "$rubric_read" != "true" ]]; then
+            echo "::warning::Claude Review did not read the review rubric (.claude-review/REVIEW.md). The review covered the diff but not the PinPoint rules; re-run it with /claude-review if the PR touches code."
+            echo "- Rubric not read: the review did not apply REVIEW.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [[ "$result" != "REVIEW-RESULT: reviewed=true "* ]]; then
+            # Say why. Only Claude's final message is printed, never the rest of the
+            # execution file, which holds tool output. It is capped, and every line is
+            # prefixed so none can start with `::` and act as a workflow command. The
+            # token is not in Claude's reach (no shell, no /proc), and the runner masks
+            # secrets in logs besides.
+            echo "Claude's final message, first 4000 characters:"
+            { printf '%s\n' "${final:-<none>}" | head -c 4000 | sed 's/^/| /'; } || true
             echo "::error::Claude did not report a finished review."
             exit 1
           fi

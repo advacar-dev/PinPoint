@@ -75,8 +75,22 @@ updates:
     # don't touch pnpm-lock.yaml, so there are no lockfile-rebase collisions to
     # avoid. PP-d2mr
     groups:
+      # The Claude Review action gets its own PR. It bundles Claude Code, so a bump
+      # can break the required Claude Review check (v1.0.293 did, PP-dpl5y); that
+      # failure then shows on its own PR and holds no other action update. Groups
+      # are matched in order, so this one must stay above minor-patch-updates,
+      # which also excludes it.
+      claude-code-action:
+        applies-to: version-updates
+        patterns:
+          - "anthropics/claude-code-action"
+        update-types:
+          - "minor"
+          - "patch"
       minor-patch-updates:
         applies-to: version-updates
+        exclude-patterns:
+          - "anthropics/claude-code-action"
         update-types:
           - "minor"
           - "patch"

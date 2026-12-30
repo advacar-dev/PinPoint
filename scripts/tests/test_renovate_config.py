@@ -73,3 +73,18 @@ def test_dependabot_keeps_exclusive_npm_and_actions_ownership() -> None:
     assert dependabot.count('package-ecosystem: "github-actions"') == 1
     assert 'package-ecosystem: "docker"' not in dependabot
     assert 'package-ecosystem: "mise"' not in dependabot
+
+
+def test_dependabot_gives_claude_code_action_its_own_group() -> None:
+    # A bump of this action can break the required Claude Review check, so it must
+    # not ride in the general group and hold up unrelated action updates (PP-dpl5y).
+    dependabot = DEPENDABOT_CONFIG_PATH.read_text(encoding="utf-8")
+    actions_block = dependabot.split('package-ecosystem: "github-actions"')[1]
+    own_group = actions_block.index("      claude-code-action:\n")
+    general_group = actions_block.index("      minor-patch-updates:\n")
+
+    assert own_group < general_group
+    own = actions_block[own_group:general_group]
+    assert '- "anthropics/claude-code-action"' in own
+    general = actions_block[general_group:]
+    assert 'exclude-patterns:\n          - "anthropics/claude-code-action"' in general
