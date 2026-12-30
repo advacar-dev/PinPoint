@@ -89,7 +89,7 @@ This works on macOS and Linux. **On Windows, use [WSL](https://learn.microsoft.c
 
 4. Open the address it prints. You are signed in as a sample admin, with sample machines and issues in a database of your own. There is nothing to configure.
 
-- **Contributing?** Clone your own fork instead of the main repository; [CONTRIBUTING.md](CONTRIBUTING.md#2-fork-and-branch) has the command.
+- **Contributing?** Clone your own fork instead of the main repository.
 - **Next time**, you only need `pnpm run dev:lite`.
 - **Start over with fresh data:** `pnpm run dev:lite --reset`
 - **Stop it:** Ctrl-C, or `pnpm run dev:lite --stop` from another terminal
