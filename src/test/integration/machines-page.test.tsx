@@ -6,8 +6,8 @@
  * `MachinesPage` -> `MachineView` + `MachinesPageActions` tree to verify:
  * - Anonymous viewer filtering by `?owner=<userId>` renders only that owner's
  *   machines (replaces E2E `owner-machines.spec.ts` landing assertion).
- * - Anonymous viewer gets `Export to CSV` alongside `Print settings sheets` in
- *   `⋯` (machine-views §3.17).
+ * - Anonymous viewer gets Print… (stickers and settings sheets, no apron
+ *   cards) and Export (machine-views §3.17).
  * - `technician` (and `admin`) sees `Add Machine` linking to `/m/new`, while
  *   `member` and `guest` do not (replaces E2E `technician-role.spec.ts`
  *   Add Machine button check).
@@ -100,7 +100,7 @@ describe("MachinesPage RSC — PGlite integration", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers Export to CSV and Print settings sheets in More for anonymous visitors", async () => {
+  it("offers anonymous visitors Print… and Export", async () => {
     const user = userEvent.setup();
     await seedMachine({ initials: "MM", name: "Medieval Madness" });
 
@@ -110,14 +110,14 @@ describe("MachinesPage RSC — PGlite integration", () => {
       </TooltipProvider>
     );
 
-    await user.click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Print…" }));
     const menu = await screen.findByRole("menu");
     expect(
-      within(menu).getByRole("menuitem", { name: "Print settings sheets" })
-    ).toBeInTheDocument();
-    expect(
-      within(menu).getByRole("menuitem", { name: "Export to CSV" })
-    ).toBeInTheDocument();
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent)
+    ).toEqual(["Stickers", "Settings sheets"]);
   });
 
   it("shows Add Machine linking to /m/new for technician and hides it for member and guest", async () => {

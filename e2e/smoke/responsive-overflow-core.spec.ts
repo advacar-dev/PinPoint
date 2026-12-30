@@ -85,11 +85,11 @@ test.describe("Responsive: no horizontal overflow (core & public)", () => {
     });
   });
 
-  // An admin has every `/m` page action: Pinball Map, Add Machine, and ⋯
-  // holding Export and the Print entries (machine-views §6.6). Down to the
-  // 320px floor, whatever the title row shows stays inside the viewport, and
-  // what it cannot show is in ⋯: Pinball Map folds first, Add Machine last
-  // (list-views §3.9, §7.2; machine-views §6.8).
+  // An admin has every `/m` page action: Add Machine, Pinball Map, Print…,
+  // and Export (machine-views §6.6). Down to the 320px floor, whatever the
+  // title row shows stays inside the viewport, and what it cannot show is in
+  // ⋯: Print… folds first, Add Machine last (list-views §3.9, §7.2;
+  // machine-views §6.8).
   test.describe("machines list header as admin", () => {
     test.use({ storageState: STORAGE_STATE.admin });
 
@@ -98,10 +98,12 @@ test.describe("Responsive: no horizontal overflow (core & public)", () => {
         await page.setViewportSize({ width, height: 800 });
         await page.goto("/m");
 
-        // ⋯ never folds, and every action still on the row fits.
-        await expect(pageActionsTrigger(page)).toBeInViewport({ ratio: 1 });
+        // Add Machine folds last, so it shows at both widths.
+        await expect(pageActionButton(page, "Add Machine")).toBeInViewport({
+          ratio: 1,
+        });
         const folded: string[] = [];
-        for (const name of ["Pinball Map", "Add Machine"]) {
+        for (const name of ["Pinball Map", "Print…", "Export"]) {
           const button = pageActionButton(page, name);
           if (await button.isVisible()) {
             await expect(button).toBeInViewport({ ratio: 1 });
@@ -109,28 +111,30 @@ test.describe("Responsive: no horizontal overflow (core & public)", () => {
             folded.push(name);
           }
         }
-        if (folded.includes("Add Machine")) {
-          expect(folded, "Pinball Map folds before Add Machine").toContain(
-            "Pinball Map"
-          );
+        if (folded.length > 0) {
+          expect(folded, "Print… folds first").toContain("Print…");
         }
         await assertNoHorizontalOverflow(page);
 
-        // ⋯ holds the folded actions, Export, and the Print entries.
+        if (folded.length === 0) {
+          await expect(pageActionsTrigger(page)).toHaveCount(0);
+          return;
+        }
+        // ⋯ holds what folded, each thing to print named in full.
+        await expect(pageActionsTrigger(page)).toBeInViewport({ ratio: 1 });
         const actions = await openPageActions(page);
         for (const name of [
-          ...folded,
-          "Export to CSV",
+          "Print stickers",
           "Print settings sheets",
           // Its name gains the queue count when the admin has cards queued.
           /^Print apron cards(,|$)/,
+          "Export to CSV",
         ]) {
           await expect(pageActionsEntry(actions, name)).toBeVisible();
         }
-        for (const name of ["Pinball Map", "Add Machine"]) {
-          if (folded.includes(name)) continue;
-          await expect(pageActionsEntry(actions, name)).toHaveCount(0);
-        }
+        await expect(pageActionsEntry(actions, "Pinball Map")).toHaveCount(
+          folded.includes("Pinball Map") ? 1 : 0
+        );
         await closePageActions(page, actions);
       });
     }

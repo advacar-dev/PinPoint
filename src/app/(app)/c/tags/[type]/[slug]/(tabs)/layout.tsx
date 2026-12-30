@@ -5,7 +5,7 @@ import { MachineGroupShell } from "~/components/collections/MachineGroupShell";
 import { PageExportProvider } from "~/components/list-view";
 import type { Crumb } from "~/components/layout/Breadcrumb";
 import { TagPageActions } from "~/components/tags/TagPageActions";
-import { groupSettingsSheetsHref } from "~/lib/collections/settings-sheets-href";
+import { printGroupSettingsSheets } from "~/lib/collections/print-settings-sheets";
 import type { ResolvedTag } from "~/lib/tags/tags";
 import {
   getTagEditor,
@@ -73,7 +73,7 @@ export default async function TagLayout({
           <TagPageActions
             tagHref={tag.href}
             tagName={tag.name}
-            settingsSheetsHref={groupSettingsSheetsHref(tag.machines)}
+            settingsSheets={printGroupSettingsSheets(tag.machines)}
             editing={
               editor && move && merge
                 ? {

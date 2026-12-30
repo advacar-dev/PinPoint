@@ -1285,27 +1285,19 @@ describe("MachineView", () => {
         canCreateMachine={false}
         canPrintApronCards={false}
         apronQueueCount={0}
-        printStickersHref="/m/stickers/print"
+        stickerQuery=""
       />
     );
 
-    async function openActions(): Promise<HTMLElement> {
-      await userEvent.click(screen.getByRole("button", { name: "More" }));
-      return screen.findByRole("menu");
-    }
-
-    it("offers signed-in viewers Export in ⋯, never in the List Header", async () => {
+    it("offers signed-in viewers Export beside the title, never in the List Header", () => {
       renderView({
         title: "Machines",
         actions: machinesActions,
         exportScope: { kind: "all" },
       });
-      expect(screen.queryByTestId("export-csv-button")).not.toBeInTheDocument();
-
-      const menu = await openActions();
-      expect(
-        within(menu).getByRole("menuitem", { name: "Export to CSV" })
-      ).toBeInTheDocument();
+      // ⋯ would hold only Export, so it is its own button (list-views §3.7).
+      const exportButton = screen.getByRole("button", { name: "Export" });
+      expect(exportButton.closest("[data-page-actions]")).not.toBeNull();
     });
 
     it("sends the list's query and the Surface scope", async () => {
@@ -1316,10 +1308,7 @@ describe("MachineView", () => {
         exportScope: { kind: "tag", type: "manufacturer", slug: "stern" },
       });
 
-      const menu = await openActions();
-      await userEvent.click(
-        within(menu).getByRole("menuitem", { name: "Export to CSV" })
-      );
+      await userEvent.click(screen.getByRole("button", { name: "Export" }));
 
       expect(exportMachinesAction).toHaveBeenCalledWith({
         query: "",
@@ -1327,27 +1316,28 @@ describe("MachineView", () => {
       });
     });
 
-    it("offers Export to anonymous visitors too (machine-views §3.17)", async () => {
+    it("offers Print… and Export to anonymous visitors too (machine-views §3.17)", () => {
       renderView({
         result: result({ offersMe: false, signedIn: false }),
         title: "Machines",
         actions: machinesActions,
         exportScope: { kind: "all" },
       });
-      const menu = await openActions();
       expect(
-        within(menu).getByRole("menuitem", { name: "Print settings sheets" })
+        screen.getByRole("button", { name: "Print…" })
       ).toBeInTheDocument();
       expect(
-        within(menu).getByRole("menuitem", { name: "Export to CSV" })
+        screen.getByRole("button", { name: "Export" })
       ).toBeInTheDocument();
     });
 
-    it("offers no Export on a Surface without an export scope", async () => {
+    it("offers no Export on a Surface without an export scope", () => {
       renderView({ title: "Machines", actions: machinesActions });
-      const menu = await openActions();
       expect(
-        within(menu).queryByRole("menuitem", { name: "Export to CSV" })
+        screen.getByRole("button", { name: "Print…" })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Export" })
       ).not.toBeInTheDocument();
     });
 

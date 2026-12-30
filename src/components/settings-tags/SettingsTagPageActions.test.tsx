@@ -5,6 +5,7 @@ import {
   deleteSettingsTagAction,
   renameSettingsTagAction,
 } from "~/app/(app)/c/settings-tags/actions";
+import { printSettingsSheets } from "~/lib/printables";
 import { SettingsTagPageActions } from "./SettingsTagPageActions";
 
 const mockRefresh = vi.fn();
@@ -18,31 +19,33 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mockRefresh, push: mockPush }),
 }));
 
-const PRINT = "/m/settings-sheets?m=AFM&to=league";
+const PRINT = printSettingsSheets("m=AFM&to=league");
 const manage = { tagId: "t1", name: "League", setCount: 2, machineCount: 1 };
 
 /** A settings tag page's actions (machine-settings §3.3, §3.6; design-bible §26). */
 describe("SettingsTagPageActions", () => {
-  it("shows everyone else Print settings sheets as its own button (list-views §3.7)", () => {
-    render(<SettingsTagPageActions printHref={PRINT} manage={null} />);
-    expect(
-      screen.getByRole("link", { name: "Print settings sheets" })
-    ).toHaveAttribute("href", PRINT);
+  it("shows everyone else Print… alone", () => {
+    render(<SettingsTagPageActions print={PRINT} manage={null} />);
+    expect(screen.getByRole("link", { name: "Print…" })).toHaveAttribute(
+      "href",
+      PRINT.href
+    );
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("holds Rename, Print settings sheets, and Delete last in ⋯ for managers", async () => {
-    render(<SettingsTagPageActions printHref={PRINT} manage={manage} />);
+  it("shows managers Print…, then ⋯ holding Rename, and Delete last", async () => {
+    render(<SettingsTagPageActions print={PRINT} manage={manage} />);
+    expect(screen.getByRole("link", { name: "Print…" })).toHaveAttribute(
+      "href",
+      PRINT.href
+    );
     await userEvent.click(screen.getByRole("button", { name: "More" }));
     const menu = await screen.findByRole("menu");
     expect(
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent)
-    ).toEqual(["Rename…", "Print settings sheets", "Delete tag"]);
-    expect(
-      within(menu).getByRole("menuitem", { name: "Print settings sheets" })
-    ).toHaveAttribute("href", PRINT);
+    ).toEqual(["Rename…", "Delete tag"]);
     expect(
       within(menu).getByRole("menuitem", { name: "Delete tag" })
     ).toHaveAttribute("data-variant", "destructive");
@@ -50,7 +53,7 @@ describe("SettingsTagPageActions", () => {
 
   it("confirms Delete tag and returns focus to ⋯ when kept", async () => {
     const user = userEvent.setup();
-    render(<SettingsTagPageActions printHref={PRINT} manage={manage} />);
+    render(<SettingsTagPageActions print={PRINT} manage={manage} />);
     const more = screen.getByRole("button", { name: "More" });
     await user.click(more);
     await user.click(
@@ -74,7 +77,7 @@ describe("SettingsTagPageActions", () => {
 
     render(
       <SettingsTagPageActions
-        printHref="/m/settings-sheets?to=tag%3Aleague"
+        print={PRINT}
         manage={{ tagId: "t1", name: "League", setCount: 0, machineCount: 0 }}
       />
     );
@@ -105,7 +108,7 @@ describe("SettingsTagPageActions", () => {
 
     render(
       <SettingsTagPageActions
-        printHref="/m/settings-sheets?to=tag%3Aleague"
+        print={PRINT}
         manage={{ tagId: "t1", name: "League", setCount: 0, machineCount: 0 }}
       />
     );

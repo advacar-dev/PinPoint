@@ -355,8 +355,13 @@ export interface PageActionWidths {
 export interface PageActionsFitInput {
   /** The width the row gives the page actions. */
   available: number;
-  /** The page's actions before ⋯, in display order. */
+  /** The page's actions before Print… and ⋯, in display order. */
   actions: readonly PageActionWidths[];
+  /**
+   * Print…, on a page that can print: shown after `actions` and always the
+   * first to fold (list-views §3.9, §3.11).
+   */
+  print?: PageActionWidths | undefined;
   /** ⋯ with its "More" label and as an icon button. */
   more: { labeled: number; icon: number };
   /**
@@ -366,14 +371,15 @@ export interface PageActionsFitInput {
   moreHasItems: boolean;
   /**
    * ⋯'s only entry, when it can show as a button: planned as a trailing
-   * action that folds after every fold step, so while there is room it
-   * shows as its own button instead (list-views §3.7).
+   * action, so while there is room it shows as its own button instead. Once
+   * anything folds it is no longer ⋯'s only entry, so it folds in that same
+   * step (list-views §3.7).
    */
   loneEntry?: PageActionWidths | undefined;
   /**
-   * The page's fold order (list-views §3.9): each step names the actions
-   * that fold into ⋯ together, the first step first. An action named in no
-   * step never folds.
+   * The fold order after Print… (list-views §3.9): each step names the
+   * actions that fold into ⋯ together, the first step first. An action named
+   * in no step never folds.
    */
   foldSteps: readonly (readonly string[])[];
   gap: number;
@@ -397,35 +403,43 @@ export interface PageActionsPlan {
  * between. When even the icons do not fit, the next fold step moves its
  * actions into ⋯ and the rest try labels, then icons, again. ⋯ never folds
  * and shows only while it holds something. A lone entry (§3.7) shows as the
- * last button and folds after every step, so ⋯ holds it alone only when
- * space forces it. When nothing fits even after the last step, that step's
+ * last button until the first fold, and ⋯ holds it alone only when space
+ * forces it. Print… is always the first step. When nothing fits even after the last step, that step's
  * icons remain.
  */
 export function planPageActions({
   available,
   actions: pageActions,
+  print,
   more,
   moreHasItems,
   loneEntry,
-  foldSteps: pageFoldSteps,
+  foldSteps,
   gap,
 }: PageActionsFitInput): PageActionsPlan {
   const room = available - FIT_TOLERANCE;
-  const actions = loneEntry ? [...pageActions, loneEntry] : pageActions;
-  const foldSteps = loneEntry
-    ? [...pageFoldSteps, [loneEntry.key]]
-    : pageFoldSteps;
+  const foldable = print ? [...pageActions, print] : pageActions;
+  const actions = loneEntry ? [...foldable, loneEntry] : foldable;
+  const loneKeys = loneEntry ? [loneEntry.key] : [];
   const keys = actions.map((action) => action.key);
   // Each level folds one more step; a step naming no present action adds
-  // no level.
+  // no level. A lone entry joins the first step that folds anything, or
+  // folds by itself when the page has no step.
   const levels: string[][] = [[]];
-  for (const step of foldSteps) {
+  for (const step of [...(print ? [[print.key]] : []), ...foldSteps]) {
     const previous = levels[levels.length - 1] ?? [];
     const adds = step.filter(
-      (key) => keys.includes(key) && !previous.includes(key)
+      (key) =>
+        foldable.some((action) => action.key === key) && !previous.includes(key)
     );
-    if (adds.length > 0) levels.push([...previous, ...adds]);
+    if (adds.length === 0) continue;
+    levels.push([
+      ...previous,
+      ...adds,
+      ...(previous.length === 0 ? loneKeys : []),
+    ]);
   }
+  if (levels.length === 1 && loneEntry) levels.push(loneKeys);
   let plan: PageActionsPlan = {
     shown: keys,
     folded: [],

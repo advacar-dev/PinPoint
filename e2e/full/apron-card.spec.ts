@@ -6,14 +6,14 @@
  *   (a layout measurement jsdom cannot make), names, sizes, and picks a
  *   template for two cards, saves them with one Save, and they persist across
  *   a reload; deleting one sticks;
- * - a member who cannot edit the machine gets Preview and Export only, and
- *   Export prints the chosen card;
+ * - a member who cannot edit the machine gets Preview, Print…, and Export
+ *   only, and Print… prints the chosen card;
  * - Export marks a saved card that does not fit and needs the override;
  * - a signed-out visitor gets no tab and cannot print;
- * - a member opens Print apron cards from the Machines list's ⋯, picks a card,
+ * - a member opens Print apron cards from the Machines list's Print…, picks a card,
  *   and downloads its size's print file; a card that does not fit needs the
  *   page's override (§12);
- * - a member queues a card from Export, the Machines list's ⋯ shows the count,
+ * - a member queues a card from Print…, the Machines list's Print… shows the count,
  *   the print page opens with it selected, and Mark as printed clears it
  *   (§13).
  *
@@ -27,11 +27,7 @@
 import { test, expect } from "../support/fixtures.js";
 import { STORAGE_STATE } from "../support/auth-state.js";
 import { TEST_USERS } from "../support/constants.js";
-import {
-  clickPageAction,
-  openPageActions,
-  pageActionsEntry,
-} from "../support/page-actions.js";
+import { clickPrintAction, openPrintEntry } from "../support/page-actions.js";
 import {
   createTestMachine,
   deleteTestMachine,
@@ -80,7 +76,7 @@ test.describe("Apron card tab as an editor", () => {
     await description.fill(LONG_TEXT);
 
     // The preview measures the combined text region (§3.5); the card can
-    // still be saved, and Export gates download/print behind the override
+    // still be saved, and Export gates download behind the override
     // after measuring real fonts in the browser (§9.4–§9.5).
     await expect(page.getByText("Doesn't fit on the card")).toBeVisible();
     await expect(save).toBeEnabled();
@@ -208,12 +204,25 @@ test.describe("Apron card export", () => {
       await expect(page.getByText("Preview")).toBeVisible();
 
       await page.getByRole("button", { name: "Export" }).click();
-      const menu = page.getByRole("dialog", { name: "Export apron card" });
-      await expect(menu.getByRole("radio", { name: /Card 1/ })).toBeChecked();
+      const exportDialog = page.getByRole("dialog", {
+        name: "Export apron card",
+      });
       await expect(
-        menu.getByRole("button", { name: "Download PDF" })
+        exportDialog.getByRole("button", { name: "Download PDF" })
       ).toBeEnabled();
-      await expect(menu.getByRole("link", { name: "Print…" })).toHaveAttribute(
+      await page.keyboard.press("Escape");
+      await expect(exportDialog).toBeHidden();
+
+      await page.getByRole("button", { name: "Print…" }).click();
+      const printDialog = page.getByRole("dialog", {
+        name: "Print apron card",
+      });
+      await expect(
+        printDialog.getByRole("radio", { name: /Card 1/ })
+      ).toBeChecked();
+      await expect(
+        printDialog.getByRole("link", { name: "Print", exact: true })
+      ).toHaveAttribute(
         "href",
         `/m/${machine.initials}/apron/print?card=${cardId}`
       );
@@ -257,7 +266,10 @@ test.describe("Print apron cards", () => {
     await page.goto("/m");
     // The entry's name gains the queue count while the member has cards
     // queued (apron-cards §13.4), which a parallel test may do.
-    await clickPageAction(page, /^Print apron cards(,|$)/);
+    await clickPrintAction(page, {
+      item: /^Apron cards(,|$)/,
+      folded: /^Print apron cards(,|$)/,
+    });
     await expect(page).toHaveURL("/m/apron-cards");
 
     const search = page.getByRole("searchbox", { name: "Search machines" });
@@ -283,10 +295,10 @@ test.describe("Print apron cards", () => {
     await expect(tooLong).toBeEnabled();
   });
 
-  test("queues a card from Export and marks it printed", async ({ page }) => {
+  test("queues a card from Print… and marks it printed", async ({ page }) => {
     await page.goto(`/m/${fits.initials}/apron`);
-    await page.getByRole("button", { name: "Export" }).click();
-    const dialog = page.getByRole("dialog", { name: "Export apron card" });
+    await page.getByRole("button", { name: "Print…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Print apron card" });
     await dialog
       .getByRole("button", { name: "Add Card 1 to print queue" })
       .click();
@@ -296,14 +308,13 @@ test.describe("Print apron cards", () => {
     await expect(dialog.getByText("Queued")).toBeVisible();
     await page.keyboard.press("Escape");
 
-    // ⋯'s Print apron cards entry shows the queue count and reads it out
+    // Print…'s Apron cards entry shows the queue count and reads it out
     // (apron-cards §13.4, machine-views §6.6).
     await page.goto("/m");
-    const actions = await openPageActions(page);
-    const printApronCards = pageActionsEntry(
-      actions,
-      /^Print apron cards, \d+ in your print queue$/
-    );
+    const printApronCards = await openPrintEntry(page, {
+      item: /^Apron cards, \d+ in your print queue$/,
+      folded: /^Print apron cards, \d+ in your print queue$/,
+    });
     await expect(printApronCards.getByTestId("page-menu-count")).toHaveText(
       /^\d+$/
     );

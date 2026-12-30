@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TagMerge, TagMove } from "~/app/(app)/c/tags/[type]/[slug]/_data";
+import { printSettingsSheets } from "~/lib/printables";
 import { TagPageActions } from "./TagPageActions";
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -68,7 +69,7 @@ describe("TagPageActions", () => {
       <TagPageActions
         tagHref="/c/tags/location/storage"
         tagName="Storage"
-        settingsSheetsHref="/m/settings-sheets?m=AFM"
+        settingsSheets={printSettingsSheets("m=AFM")}
         editing={null}
       />
     );
@@ -90,7 +91,7 @@ describe("TagPageActions", () => {
       <TagPageActions
         tagHref="/c/tags/location/storage"
         tagName="Storage"
-        settingsSheetsHref="/m/settings-sheets?m=AFM"
+        settingsSheets={printSettingsSheets("m=AFM")}
         editing={null}
       />
     );
@@ -103,33 +104,31 @@ describe("TagPageActions", () => {
     expect(toast.success).toHaveBeenCalledWith("Link copied");
   });
 
-  it("shows a viewer Share and Print settings sheets as buttons, with no ⋯ (list-views §3.7)", () => {
+  it("shows a viewer Share and Print…, with no ⋯", () => {
     render(
       <TagPageActions
         tagHref="/c/tags/location/storage"
         tagName="Storage"
-        settingsSheetsHref="/m/settings-sheets?m=AFM"
+        settingsSheets={printSettingsSheets("m=AFM")}
         editing={null}
       />
     );
     expect(screen.getByRole("button", { name: "Share" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Print settings sheets" })
-    ).toHaveAttribute("href", "/m/settings-sheets?m=AFM");
+    expect(screen.getByRole("link", { name: "Print…" })).toHaveAttribute(
+      "href",
+      "/m/settings-sheets?m=AFM"
+    );
     expect(
       screen.queryByRole("button", { name: "More" })
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Print" })
-    ).not.toBeInTheDocument();
   });
 
-  it("holds a hand-applied tag's editing, Print settings sheets, and Delete last in ⋯", async () => {
+  it("holds a hand-applied tag's editing, and Delete last, in ⋯", async () => {
     render(
       <TagPageActions
         tagHref="/c/tags/location/storage"
         tagName="Storage"
-        settingsSheetsHref="/m/settings-sheets?m=AFM"
+        settingsSheets={printSettingsSheets("m=AFM")}
         editing={editing}
       />
     );
@@ -144,10 +143,9 @@ describe("TagPageActions", () => {
       "Rename…",
       "Move to another tag type…",
       "Merge into another tag…",
-      "Print settings sheets",
       "Delete tag",
     ]);
-    expect(within(menu).getAllByRole("separator")).toHaveLength(2);
+    expect(within(menu).getAllByRole("separator")).toHaveLength(1);
     expect(
       within(menu).getByRole("menuitem", { name: "Delete tag" })
     ).toHaveAttribute("data-variant", "destructive");
@@ -159,7 +157,7 @@ describe("TagPageActions", () => {
       <TagPageActions
         tagHref="/c/tags/location/storage"
         tagName="Storage"
-        settingsSheetsHref="/m/settings-sheets?m=AFM"
+        settingsSheets={printSettingsSheets("m=AFM")}
         editing={editing}
       />
     );

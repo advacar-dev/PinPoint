@@ -92,9 +92,8 @@ test.describe("Issue List Features", () => {
     await assertNoHorizontalOverflow(page);
   });
 
-  // Export, the page's only action, is its own button rather than ⋯'s
-  // only entry, or "Export to CSV" in ⋯ if the row ever folds it
-  // (issues-list §2.3, list-views §3.7, §5.5).
+  // Export is its own button rather than ⋯'s only entry, or "Export to CSV"
+  // in ⋯ if the row ever folds it (issues-list §2.3, list-views §3.7, §5.5).
   test("should export issues to CSV", async ({ page }) => {
     await page.goto("/issues");
 

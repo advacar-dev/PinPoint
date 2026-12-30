@@ -2,7 +2,6 @@
 
 import type React from "react";
 import { useState } from "react";
-import { Printer } from "lucide-react";
 
 import {
   PageActions,
@@ -21,10 +20,11 @@ import {
   deleteSettingsTagAction,
   renameSettingsTagAction,
 } from "~/app/(app)/c/settings-tags/actions";
+import type { PrintItem } from "~/lib/printables";
 
 interface SettingsTagPageActionsProps {
   /** Print settings sheets with the tag's machines and starting set (settings-sheets §2.6). */
-  printHref: string;
+  print: PrintItem;
   /**
    * Rename and Delete, for people who manage settings tags (machine-settings
    * §3.3); null for House and Tournament (§3.2) and for everyone else.
@@ -40,12 +40,12 @@ interface SettingsTagPageActionsProps {
 type SettingsTagDialog = "rename" | "delete";
 
 /**
- * A settings tag page's actions (design-bible §26): ⋯ holding Rename for
- * managers, Print settings sheets for everyone, and Delete for managers.
- * Print settings sheets alone shows as its own button (list-views §3.7).
+ * A settings tag page's actions (design-bible §26): Print… for everyone,
+ * which opens Print settings sheets, then ⋯ holding Rename and Delete for
+ * managers.
  */
 export function SettingsTagPageActions({
-  printHref,
+  print,
   manage,
 }: SettingsTagPageActionsProps): React.JSX.Element {
   const [dialog, setDialog] = useState<SettingsTagDialog | null>(null);
@@ -62,12 +62,6 @@ export function SettingsTagPageActions({
     onCloseAutoFocus: returnFocus.onCloseAutoFocus,
   });
 
-  const print: PageMenuEntry = {
-    key: "settings-sheets",
-    label: "Print settings sheets",
-    icon: Printer,
-    href: printHref,
-  };
   const menu: PageMenuEntry[][] = manage
     ? [
         [
@@ -77,7 +71,6 @@ export function SettingsTagPageActions({
             onSelect: returnFocus.opens(() => setDialog("rename")),
           },
         ],
-        [print],
         [
           {
             key: "delete",
@@ -87,7 +80,7 @@ export function SettingsTagPageActions({
           },
         ],
       ]
-    : [[print]];
+    : [];
 
   const removes =
     manage === null
@@ -98,7 +91,7 @@ export function SettingsTagPageActions({
 
   return (
     <>
-      <PageActions actions={[]} menu={menu} foldSteps={[]} />
+      <PageActions actions={[]} print={[print]} menu={menu} />
       {manage ? (
         <>
           <TagRenameDialog

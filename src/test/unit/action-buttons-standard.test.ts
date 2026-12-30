@@ -1,7 +1,7 @@
 /**
  * Guard for the action-button standard (design-bible §26): every page
  * header's actions go through PageActions and every item's ⋯ menu through
- * ItemActionsMenu, with one overflow icon. A static scan of `src/`, kept out
+ * ItemActionsMenu, with one overflow icon, and printing goes through Print…. A static scan of `src/`, kept out
  * of oxlint because `.oxlintrc.json`'s `no-restricted-imports` belongs to the
  * Radix import rule.
  */
@@ -32,6 +32,38 @@ const MORE_HORIZONTAL_ALLOWED = new Set([
   // keyboard.
   "app/(app)/m/[initials]/i/[issueNumber]/editable-issue-title.tsx",
 ]);
+
+const PRINT_INSTEAD =
+  "Offer it through PageActions' `print`, building the item in `~/lib/printables`, so it sits in Print… (design-bible §26.1).";
+
+/** The only files that may draw the Printer icon. */
+const PRINTER_ALLOWED = new Set([
+  // Print…, on every page and on a machine's Apron card tab.
+  "components/list-view/PageActions.tsx",
+  "components/machines/apron/ApronCardPrintDialog.tsx",
+  // The print pages' own Print buttons.
+  "app/(print)/m/[initials]/apron/print/ApronCardPrintSheet.tsx",
+  "app/(print)/m/settings-sheets/print/SettingsSheetPrint.tsx",
+  "components/issues/print/IssuePrintOptions.tsx",
+  "components/machines/settings/SettingsSheetsBuilder.tsx",
+  "components/machines/stickers/StickerPrintOptions.tsx",
+]);
+const PRINTER = /^(Lucide)?Printer(Icon)?$/;
+
+/** Files that may spell a print page's address, each for its own reason. */
+const PRINT_ADDRESS_ALLOWED = new Set([
+  "lib/printables.ts",
+  // Prints the run it builds, and goes back to it.
+  "components/machines/settings/SettingsSheetsBuilder.tsx",
+  "app/(print)/m/settings-sheets/print/page.tsx",
+  // Names itself, to redirect an old tag address to the current one.
+  "app/(print)/c/tags/[type]/[slug]/issues/print/page.tsx",
+  // Signs in and comes back to itself.
+  "app/(app)/m/apron-cards/page.tsx",
+]);
+/** A print page's address as a whole string or template literal. */
+const PRINT_ADDRESS =
+  /["'`](?:\/m\/(?:settings-sheets|apron-cards|stickers\/print)|[^"'`\s]*\/print)(?=["'`?$/])[^"'`]*/g;
 
 /** Vertical dots and every Ellipsis icon: ⋯ is the one overflow icon. */
 const BANNED_ICON =
@@ -122,5 +154,60 @@ describe("action-button standard (design-bible §26)", () => {
       offenders,
       `"…" marks an entry that asks for more input; Delete only confirms, so it reads "Delete tag", not "Delete tag…". ${USE_INSTEAD}`
     ).toEqual([]);
+  });
+
+  /** Tests name pages and addresses freely. */
+  const shipped = files.filter((file) => !/\.test\.tsx?$/.test(file.path));
+
+  it("draws the Printer icon only in Print… and on the print pages (§26.1)", () => {
+    const paths = new Set(files.map((file) => file.path));
+    for (const allowed of [...PRINTER_ALLOWED, ...PRINT_ADDRESS_ALLOWED]) {
+      expect(paths, allowed).toContain(allowed);
+    }
+    const offenders = shipped
+      .filter((file) => !PRINTER_ALLOWED.has(file.path))
+      .filter((file) =>
+        lucideImports(file.text).some((name) => PRINTER.test(name))
+      )
+      .map((file) => file.path);
+    expect(offenders, `A hand-rolled print button. ${PRINT_INSTEAD}`).toEqual(
+      []
+    );
+  });
+
+  it("labels no action or menu entry Print outside the shared list (§26.1)", () => {
+    const offenders = shipped.flatMap((file) =>
+      [...file.text.matchAll(/\blabel:\s*["'`](Print\b[^"'`\n]*)["'`]/g)].map(
+        (match) => `${file.path}: ${match[1] ?? ""}`
+      )
+    );
+    expect(offenders, PRINT_INSTEAD).toEqual([]);
+  });
+
+  it("builds every print page's address in the shared list (§26.1)", () => {
+    const found = (text: string): string[] =>
+      text
+        .split("\n")
+        // Imports, cache revalidation, and comments name routes without
+        // linking to them.
+        .filter(
+          (line) =>
+            !/\bfrom\s+["']|revalidatePath\(|^\s*(?:\/?\*|\/\/)/.test(line)
+        )
+        .flatMap((line) =>
+          [...line.matchAll(PRINT_ADDRESS)].map((match) => match[0])
+        );
+    // The scan reads each form a link takes.
+    expect(found('href: "/m/apron-cards",')).toHaveLength(1);
+    expect(found("return `/m/settings-sheets?${params}`;")).toHaveLength(1);
+    expect(found("`${pathname}/print${query}`")).toHaveLength(1);
+    expect(found('from "~/app/(app)/m/apron-cards/actions";')).toEqual([]);
+
+    const offenders = shipped
+      .filter((file) => !PRINT_ADDRESS_ALLOWED.has(file.path))
+      .flatMap((file) =>
+        found(file.text).map((address) => `${file.path}: ${address}`)
+      );
+    expect(offenders, PRINT_INSTEAD).toEqual([]);
   });
 });
