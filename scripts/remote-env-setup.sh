@@ -21,7 +21,8 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-# Pinned mise release (>= mise.toml min_version) with SHA-256 digests from
+# Pinned mise release (>= mise.toml min_version; bump here when raising
+# min_version in mise.toml) with SHA-256 digests from
 # https://github.com/jdx/mise/releases/download/v2026.12.21/SHASUMS256.txt
 MISE_PIN_VERSION="v2026.12.21"
 MISE_SHA256_LINUX_X64="2faaf2ca717f18a97600f3801a168ac8d8de44f0190e529937e0b917b874f132"
@@ -41,22 +42,25 @@ append_line_once() {
 
 # Prepend ahead of Ubuntu's default `case $- in *i*) ;; *) return;; esac` guard
 # so non-interactive BASH_ENV=~/.bashrc shells pick up PATH/mise without editing
-# or removing the interactive guard below it. Writing back via redirection
-# preserves the file's original owner and permissions.
+# or removing the interactive guard below it. Uses a same-directory temp file
+# with preserved mode/owner and atomic mv so an interrupted write never
+# truncates the rc file.
 prepend_line_once() {
   local rc_file="$1"
   local line="$2"
   [ -f "$rc_file" ] || return 0
   grep -qxF "$line" "$rc_file" && return 0
   local tmp
-  tmp="$(mktemp)"
+  tmp="$(mktemp "$(dirname "$rc_file")/.remote-env-setup.XXXXXX")"
   if {
     printf '%s\n' "$line"
     cat "$rc_file"
-  } >"$tmp"; then
-    cat "$tmp" >"$rc_file"
+  } >"$tmp" && chmod --reference="$rc_file" "$tmp" && { [ "$IS_ROOT" -eq 0 ] || chown --reference="$rc_file" "$tmp"; }; then
+    mv -f "$tmp" "$rc_file"
+  else
+    rm -f "$tmp"
+    return 1
   fi
-  rm -f "$tmp"
 }
 
 install_pinned_mise() {
@@ -126,7 +130,8 @@ else
 fi
 
 # System packages required by PinPoint on Debian/Ubuntu (psql for db:reset/seeds,
-# GNU parallel for scripts/tests/test_heavy_run.py, libatomic1 for Node on Linux).
+# GNU parallel for scripts/tests/test_heavy_run.py, libatomic1 for Node on Linux,
+# iproute2/ss for scripts/dev-stop.sh and scripts/tests/test_dev_stop.py).
 # Best-effort so restricted-egress environments (e.g. Claude Code Limited network)
 # still complete bootstrap for dev:lite, check, unit, and PGlite tests.
 if command -v apt-get >/dev/null 2>&1; then
@@ -138,6 +143,8 @@ if command -v apt-get >/dev/null 2>&1; then
   if command -v dpkg >/dev/null 2>&1 && ! dpkg -s libatomic1 >/dev/null 2>&1; then
     apt_pkgs+=(libatomic1)
   fi
+  # ss: dev-stop.sh needs it on Linux, where lsof can miss the Next.js listener.
+  command -v ss >/dev/null 2>&1 || apt_pkgs+=(iproute2)
   if [ "${#apt_pkgs[@]}" -gt 0 ]; then
     apt_cmd=()
     if [ "$IS_ROOT" -eq 1 ]; then
