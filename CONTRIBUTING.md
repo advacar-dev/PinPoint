@@ -2,8 +2,6 @@
 
 PinPoint takes changes from invited contributors only. Agree on a change with Tim ([@timothyfroehlich](https://github.com/timothyfroehlich)) before writing code.
 
-> **Not live yet:** until [advacar-dev/PinPoint#2804](https://github.com/advacar-dev/PinPoint/pull/2804) merges, CI and Claude Review fail on every pull request from a fork, whatever it changes. Remove this note when it merges.
-
 ## Setup
 
 Fork the repo, then follow the [README](README.md) with your fork's URL.
