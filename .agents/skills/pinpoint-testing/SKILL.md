@@ -63,6 +63,8 @@ If the canonical location doesn't exist yet, that's a signal you may need to cre
 General integration tests live in `src/test/integration/` (PGlite-based); tests
 requiring a real Supabase live in `src/test/integration/supabase/`.
 
+- **PGlite vs. `postgres.js` parameter binding:** PGlite cannot catch `postgres.js` driver-encoding bugs — such as JS `Date`s, intervals, or arrays interpolated into raw Drizzle `sql` templates, or `${JSON.stringify(obj)}::jsonb` silently double-encoding a value as a JSON string instead of an object. Prefer typed Drizzle column operators (or `sql.json(obj)` in `.mjs` and `${JSON.stringify(obj)}::text::jsonb` in `.ts`/raw SQL), and put parameter-encoding regression tests in `src/test/integration/supabase/`.
+
 ## Test What We Own
 
 > See [docs/NON_NEGOTIABLES.md](../../../docs/NON_NEGOTIABLES.md#testing) (CORE-TEST-006) for the binding form.
