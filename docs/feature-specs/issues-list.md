@@ -23,8 +23,8 @@
 
 - **2.1** Issue View appears on `/issues` and on the Issues tab of every Collection and Tag.
 - **2.2** On an Issues tab the scope is the issues on that Collection's or Tag's machines; a Machine filter can narrow it but never widen it.
-- **2.3** The page title is "Issues". Its page actions are Export (5.4) and Print issues (9.1), both in ⋯; when only one is offered, it shows as its own button (list-views §3.7). Reporting an issue stays in the app header and tab bar.
-- **2.4** On an Issues tab, Export and Print issues sit in the Collection's or Tag's ⋯ (collections-and-tags 4.17), at every width.
+- **2.3** The page title is "Issues". Its page actions are, in order, Print… (list-views §3.11), which opens Print options (9.1), and Export (5.4). Reporting an issue stays in the app header and tab bar.
+- **2.4** On an Issues tab, Export is in the Collection's or Tag's ⋯ (collections-and-tags 4.17), and the issue list is one of Print…'s choices (collections-and-tags 4.16).
 
 ---
 
@@ -98,7 +98,7 @@
 
 ## 9. Printing
 
-- **9.1** Print issues opens Print options for every issue matching the current View Configuration across all pages, within the Surface's scope. It is offered to everyone, signed in or not.
+- **9.1** Printing issues from Print… opens Print options for every issue matching the current View Configuration across all pages, within the Surface's scope. It is offered to everyone, signed in or not.
 - **9.2** Print options is a page of its own. Cancel returns to the list as it was.
 - **9.3** Print options opens with the list's own search and filters as its print filters.
 - **9.4** A person can add any Primary or Secondary Filter (4.2, 4.3) as a print filter.
@@ -139,7 +139,9 @@
 
 ## Known divergences (code vs spec)
 
-_None — the current implementation matches this spec._
+| Requirement      | Divergence              | Resolution |
+| :--------------- | :---------------------- | :--------- |
+| §2.3, §2.4, §9.1 | Print issues sits in ⋯. | PP-zfr7z.2 |
 
 ---
 
@@ -147,6 +149,7 @@ _None — the current implementation matches this spec._
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-30 | 2.3, 2.4, 9.1: printing the issue list moves from ⋯ to Print… (list-views 3.11). |
 | 2026-12-10 | Print options opens with the list's search and filters as editable print filters; print defaults and the reset cover only ordering and Include (9.3, 9.4, 9.16, 9.22, 9.32). |
 | 2026-12-06 | Export is offered to everyone, signed in or not (5.4). |
 | 2026-12-06 | §9 Printing: Print options and printed sheets for any issue list (9.1–9.32). |

@@ -40,7 +40,7 @@
 
 ## 4. Print stickers page
 
-- **4.1** Anyone, signed in or not, can open Print stickers from the Machines list's ⋯ (machine-views §6.7).
+- **4.1** Anyone, signed in or not, can open Print stickers from the Machines list's Print… (machine-views §6.7).
 - **4.2** Print stickers is a page of its own with an options panel and a sheet preview, laid out like Print issues (issues-list §9.2, §9.19, §9.33). Cancel returns to the list as it was.
 - **4.3** The options panel's Machines section holds two lists, From filters and then Added by hand.
 - **4.4** From filters opens with the Machines list's search and filters as its own. Each can be changed in place, with the same control the list uses, or removed, and a person can add any Machines list filter (machine-views §3.12).
@@ -63,7 +63,9 @@
 
 ## Known divergences (code vs spec)
 
-_None — the current implementation matches this spec._
+| Requirement | Divergence                                       | Resolution |
+| :---------- | :----------------------------------------------- | :--------- |
+| §4.1        | Print stickers opens from the Machines list's ⋯. | PP-zfr7z.2 |
 
 ---
 
@@ -71,6 +73,7 @@ _None — the current implementation matches this spec._
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-30 | 4.1: Print stickers opens from the Machines list's Print…. |
 | 2026-12-10 | A machine owned by the Organization account reads "Part of the … collection"; the no-owner line names the Organization account instead of a fixed "APC" and is left off when there is none (§2.7). |
 | 2026-12-10 | A machine with no owner credits a member of the APC on its owner line (§2.7, §4.10). |
 | 2026-12-09 | Approved. Added per-machine owner line checkboxes and owner lines in the machine lists (§2.7, §4.10, §4.18). |
