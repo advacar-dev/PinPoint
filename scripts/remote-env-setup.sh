@@ -21,6 +21,12 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
+# Pinned mise release (>= mise.toml min_version) with SHA-256 digests from
+# https://github.com/jdx/mise/releases/download/v2026.12.21/SHASUMS256.txt
+MISE_PIN_VERSION="v2026.12.21"
+MISE_SHA256_LINUX_X64="2faaf2ca717f18a97600f3801a168ac8d8de44f0190e529937e0b917b874f132"
+MISE_SHA256_LINUX_ARM64="ecc1d979f75d7d055c3416231582c9322f8327f3597f66a352ce5b240dcfc44d"
+
 IS_ROOT=0
 if [ "$(id -u)" -eq 0 ]; then
   IS_ROOT=1
@@ -33,16 +39,67 @@ append_line_once() {
   grep -qxF "$line" "$rc_file" || printf '\n%s\n' "$line" >>"$rc_file"
 }
 
-wire_bashrc_line() {
+# Prepend ahead of Ubuntu's default `case $- in *i*) ;; *) return;; esac` guard
+# so non-interactive BASH_ENV=~/.bashrc shells pick up PATH/mise without editing
+# or removing the interactive guard below it. Writing back via redirection
+# preserves the file's original owner and permissions.
+prepend_line_once() {
   local rc_file="$1"
   local line="$2"
   [ -f "$rc_file" ] || return 0
-  # Strip Ubuntu's default non-interactive early-return guard so non-interactive
-  # subshells (e.g. BASH_ENV=~/.bashrc) pick up PATH and mise exports.
-  if [ "$(uname -s)" = "Linux" ]; then
-    sed -i '/case \$- in/,/esac/d' "$rc_file"
+  grep -qxF "$line" "$rc_file" && return 0
+  local tmp
+  tmp="$(mktemp)"
+  if {
+    printf '%s\n' "$line"
+    cat "$rc_file"
+  } >"$tmp"; then
+    cat "$tmp" >"$rc_file"
   fi
-  append_line_once "$rc_file" "$line"
+  rm -f "$tmp"
+}
+
+install_pinned_mise() {
+  local dest="$1"
+  local arch target expected_sha url work_dir archive actual_sha
+  if [ "$(uname -s)" != "Linux" ]; then
+    echo "remote-env-setup: automatic mise install is supported on Linux only; install mise manually" >&2
+    exit 1
+  fi
+  arch="$(uname -m)"
+  case "$arch" in
+    x86_64 | amd64)
+      target="linux-x64"
+      expected_sha="$MISE_SHA256_LINUX_X64"
+      ;;
+    aarch64 | arm64)
+      target="linux-arm64"
+      expected_sha="$MISE_SHA256_LINUX_ARM64"
+      ;;
+    *)
+      echo "remote-env-setup: unsupported Linux architecture '$arch' for pinned mise install" >&2
+      exit 1
+      ;;
+  esac
+
+  url="https://github.com/jdx/mise/releases/download/${MISE_PIN_VERSION}/mise-${MISE_PIN_VERSION}-${target}.tar.gz"
+  work_dir="$(mktemp -d)"
+  archive="$work_dir/mise.tar.gz"
+  if ! curl -fsSL --connect-timeout 20 --max-time 180 -o "$archive" "$url"; then
+    rm -rf "$work_dir"
+    echo "remote-env-setup: failed to download mise ${MISE_PIN_VERSION} from $url" >&2
+    exit 1
+  fi
+  actual_sha="$(sha256sum "$archive" | awk '{print $1}')"
+  if [ "$actual_sha" != "$expected_sha" ]; then
+    rm -rf "$work_dir"
+    echo "remote-env-setup: SHA-256 mismatch for mise ${MISE_PIN_VERSION} (expected $expected_sha, got $actual_sha)" >&2
+    exit 1
+  fi
+  tar -xzf "$archive" -C "$work_dir"
+  mkdir -p "$(dirname "$dest")"
+  install -m 755 "$work_dir/mise/bin/mise" "$dest"
+  rm -rf "$work_dir"
 }
 
 if [ "$IS_ROOT" -eq 1 ]; then
@@ -59,11 +116,12 @@ if [ "$IS_ROOT" -eq 1 ]; then
   mkdir -p "$MISE_DATA_DIR" "$MISE_CACHE_DIR" "$MISE_STATE_DIR" "$MISE_CONFIG_DIR" "$pnpm_config_store_dir"
   MISE_GLOBAL_DIR="$MISE_CONFIG_DIR"
 else
+  MISE_INSTALL_PATH="$HOME/.local/bin/mise"
   export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
   MISE_GLOBAL_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/mise"
   if [ "$(uname -s)" = "Linux" ]; then
     # shellcheck disable=SC2016 # write literal $HOME/$PATH into ~/.bashrc
-    wire_bashrc_line "$HOME/.bashrc" 'export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"'
+    prepend_line_once "$HOME/.bashrc" 'export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"'
   fi
 fi
 
@@ -85,7 +143,7 @@ if command -v apt-get >/dev/null 2>&1; then
     if [ "$IS_ROOT" -eq 1 ]; then
       apt_cmd=(env DEBIAN_FRONTEND=noninteractive apt-get)
     elif command -v sudo >/dev/null 2>&1; then
-      apt_cmd=(sudo DEBIAN_FRONTEND=noninteractive apt-get)
+      apt_cmd=(sudo -n env DEBIAN_FRONTEND=noninteractive apt-get)
     fi
     if [ "${#apt_cmd[@]}" -gt 0 ]; then
       if ! ("${apt_cmd[@]}" update -qq && "${apt_cmd[@]}" install -y --no-install-recommends -qq "${apt_pkgs[@]}"); then
@@ -97,11 +155,11 @@ if command -v apt-get >/dev/null 2>&1; then
   fi
 fi
 
-# Install mise if absent, then install PinPoint's locked toolchain (ignoring
-# global mise config so unlocked global tools like ratchet do not break
-# `--locked` on repeat runs).
+# Install pinned, SHA-256-verified mise if absent, then install PinPoint's
+# locked toolchain (ignoring global mise config so unlocked global tools like
+# ratchet do not break `--locked` on repeat runs).
 if ! command -v mise >/dev/null 2>&1; then
-  curl -fsSL https://mise.run | sh
+  install_pinned_mise "$MISE_INSTALL_PATH"
 fi
 mise trust "$REPO_ROOT/mise.toml"
 MISE_IGNORED_CONFIG_PATHS="$MISE_GLOBAL_DIR" mise install --locked
@@ -122,7 +180,8 @@ mise reshim
 
 # Node dependencies. When running as root inside a non-root checkout (Claude Code
 # cloud), allow husky's git calls via temporary safe.directory without editing
-# global gitconfig, then restore ownership for the checkout owner.
+# global gitconfig, then restore ownership for the checkout owner (including
+# .git/config and .husky/_ that husky's `prepare` writes).
 repo_uid=""
 repo_gid=""
 if [ "$IS_ROOT" -eq 1 ] && [ "$(uname -s)" = "Linux" ]; then
@@ -156,6 +215,7 @@ if [ "$IS_ROOT" -eq 1 ]; then
     printf '%s\n' 'export MISE_DATA_DIR="/usr/local/share/mise"'
     printf '%s\n' 'export MISE_STATE_DIR="/usr/local/share/mise/state"'
     printf '%s\n' 'export MISE_CONFIG_DIR="/etc/mise"'
+    printf '%s\n' 'export pnpm_config_store_dir="/usr/local/share/pnpm/store"'
     printf 'export MISE_TRUSTED_CONFIG_PATHS=%q\n' "$REPO_ROOT"
     # shellcheck disable=SC2016 # write literal $PATH into /etc/profile.d/pinpoint-mise.sh
     printf '%s\n' 'export PATH="/usr/local/share/mise/shims:/usr/local/bin:$PATH"'
@@ -164,15 +224,22 @@ if [ "$IS_ROOT" -eq 1 ]; then
 
   source_line='[ -r /etc/profile.d/pinpoint-mise.sh ] && . /etc/profile.d/pinpoint-mise.sh'
   append_line_once "/etc/bash.bashrc" "$source_line"
-  wire_bashrc_line "/root/.bashrc" "$source_line"
+  prepend_line_once "/root/.bashrc" "$source_line"
 
   if [ -n "$repo_uid" ] && [ "$repo_uid" != "0" ]; then
     owner_home="$(awk -F: -v uid="$repo_uid" '$3 == uid {print $6; exit}' /etc/passwd || true)"
     if [ -n "$owner_home" ] && [ -f "$owner_home/.bashrc" ]; then
-      wire_bashrc_line "$owner_home/.bashrc" "$source_line"
+      prepend_line_once "$owner_home/.bashrc" "$source_line"
     fi
+    chown -R "${repo_uid}:${repo_gid}" "$pnpm_config_store_dir"
     if [ -d "$REPO_ROOT/node_modules" ]; then
       chown -R "${repo_uid}:${repo_gid}" "$REPO_ROOT/node_modules"
+    fi
+    if [ -d "$REPO_ROOT/.husky/_" ]; then
+      chown -R "${repo_uid}:${repo_gid}" "$REPO_ROOT/.husky/_"
+    fi
+    if [ -f "$REPO_ROOT/.git/config" ]; then
+      chown "${repo_uid}:${repo_gid}" "$REPO_ROOT/.git/config"
     fi
     if [ "$created_env_local" -eq 1 ]; then
       chown "${repo_uid}:${repo_gid}" "$REPO_ROOT/.env.local"
