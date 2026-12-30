@@ -5,7 +5,7 @@
  * `src/test/integration/machine-export-action.test.ts`,
  * `src/test/integration/machines-page.test.tsx`, and
  * `src/components/machines/view/MachineView.test.tsx`; this spec proves
- * Export to CSV in ⋯ downloads a real CSV file in the browser.
+ * Export downloads a real CSV file in the browser.
  */
 
 import { readFile } from "node:fs/promises";
@@ -30,7 +30,7 @@ test.describe("Machine export", () => {
     ).toBeVisible();
 
     const downloadPromise = page.waitForEvent("download");
-    await clickPageAction(page, "Export to CSV");
+    await clickPageAction(page, { button: "Export", entry: "Export to CSV" });
     const download = await downloadPromise;
 
     expect(download.suggestedFilename()).toMatch(

@@ -22,7 +22,7 @@ import {
   machineViewRow,
   openListSearch,
 } from "../support/actions.js";
-import { clickPageAction } from "../support/page-actions.js";
+import { clickPrintAction } from "../support/page-actions.js";
 
 // The print page opens the print dialog on load; a test has no use for it.
 test.beforeEach(async ({ page }) => {
@@ -63,8 +63,11 @@ test.describe("Print settings sheets", () => {
     page,
   }) => {
     await page.goto("/m");
-    // An entry in /m's ⋯ for everyone (machine-views §6.6).
-    await clickPageAction(page, "Print settings sheets");
+    // Offered to everyone in /m's Print… (machine-views §6.6).
+    await clickPrintAction(page, {
+      item: "Settings sheets",
+      folded: "Print settings sheets",
+    });
     await expect(page).toHaveURL(/\/m\/settings-sheets/);
     await expect(
       page.getByRole("heading", { name: "Print settings sheets" })

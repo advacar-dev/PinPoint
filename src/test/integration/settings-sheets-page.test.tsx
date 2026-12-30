@@ -3,7 +3,7 @@
  * Integration Test: Settings sheets RSC + print route boundaries (PP-nffph.13)
  *
  * Worker-scoped PGlite (CORE-TEST-001). Verifies:
- *   1. TagLayout renders the real TagPageActions with Print settings sheets href
+ *   1. TagLayout renders the real TagPageActions with Print…'s settings sheets href
  *      excluding off-floor machines
  *   2. PrintSettingsSheetsPage seeds ?m= initialRun with only on-the-floor machines
  *   3. SettingsSheetPrintPage resolves ?m=&to=tag:...&set= into SettingsSheetDocument
@@ -252,16 +252,17 @@ describe("Settings sheets pages (PGlite)", () => {
     ]);
   });
 
-  it("renders real TagPageActions with Print settings sheets href excluding off-floor machines and seeds ?m=", async () => {
+  it("renders real TagPageActions with Print…'s settings sheets href excluding off-floor machines and seeds ?m=", async () => {
     const tagView = render(
       await TagLayout({
         params: Promise.resolve({ type: "location", slug: "front-room" }),
         children: <div />,
       })
     );
-    expect(
-      screen.getByRole("link", { name: "Print settings sheets" })
-    ).toHaveAttribute("href", "/m/settings-sheets?m=AFM");
+    expect(screen.getByRole("link", { name: "Print…" })).toHaveAttribute(
+      "href",
+      "/m/settings-sheets?m=AFM"
+    );
     tagView.unmount();
 
     render(
