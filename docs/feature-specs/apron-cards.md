@@ -127,7 +127,6 @@
 | Requirement | Current implementation gap |
 | :-- | :-- |
 | §4.2 | Automatic apron-size fill from a Pinball Map match is intentionally deferred. Editors choose a size manually for now; unmatched machines still have no default. |
-| §3.8, §9.6, §12.1, §13.2, §13.4 | Printing a saved card and its print queue are inside Export, and Print apron cards opens from the Machines list's ⋯. Tracked by PP-zfr7z.2. |
 
 ## Changelog
 

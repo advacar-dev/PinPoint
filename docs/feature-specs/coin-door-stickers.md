@@ -63,9 +63,7 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence                                       | Resolution |
-| :---------- | :----------------------------------------------- | :--------- |
-| §4.1        | Print stickers opens from the Machines list's ⋯. | PP-zfr7z.2 |
+_None — the current implementation matches this spec._
 
 ---
 

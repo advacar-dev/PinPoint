@@ -65,9 +65,7 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence | Resolution |
-| :-- | :-- | :-- |
-| §2.1, §2.6 | Print settings sheets opens from ⋯, and from its own button on a settings tag's page. | PP-zfr7z.2 |
+_None — the current implementation matches this spec._
 
 ## Changelog
 

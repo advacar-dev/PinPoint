@@ -181,7 +181,6 @@
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
 | §1, 7.10, 11.1, 11.7 | The app marks single-choice tag types "One per machine" and marks multiple-choice tag types nowhere. | PP-jb9v.22 |
-| 4.14, 4.16–4.18 | The print entries sit in ⋯. | PP-zfr7z.2 |
 
 ---
 

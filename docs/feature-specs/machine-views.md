@@ -129,9 +129,7 @@
 
 ## Known divergences (code vs spec)
 
-| Requirement | Divergence | Resolution |
-| :-- | :-- | :-- |
-| §6.6–§6.8 | The print entries sit in `/m`'s ⋯, and Add Machine follows Pinball Map. | PP-zfr7z.2 |
+_None — the current implementation matches this spec._
 
 ---
 
