@@ -93,7 +93,6 @@ export function TagTypePageActions({
             },
           ],
         ]}
-        foldSteps={[["add-tag"]]}
       />
       <AddTagDialog {...dialogProps("add")} type={{ id: tagTypeId, name }} />
       <TagRenameDialog

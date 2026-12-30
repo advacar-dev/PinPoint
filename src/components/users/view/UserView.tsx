@@ -80,7 +80,6 @@ function UsersPageActions(): React.JSX.Element {
           },
         ]}
         menu={[]}
-        foldSteps={[["invite-user"]]}
       />
       <InviteUserDialog
         open={open}

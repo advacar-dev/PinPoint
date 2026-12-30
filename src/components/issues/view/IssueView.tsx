@@ -20,7 +20,7 @@ import {
   RegisterPageExport,
   RegisterPagePrint,
   usePageExportEntry,
-  usePagePrintEntry,
+  usePagePrint,
   type PageExport,
   type ListDisplayModel,
   type ListPaginationModel,
@@ -50,6 +50,7 @@ import {
   type IssueViewSavedViews,
   type IssueViewState,
 } from "~/lib/types";
+import { printIssues } from "~/lib/printables";
 import { buildIssueFilters, presetFilters } from "./issue-filters";
 import { IssueSummaryWidgets } from "./IssueSummaryWidgets";
 import { IssueViewRows } from "./IssueViewRows";
@@ -72,21 +73,17 @@ function serialize(
 }
 
 /**
- * The Issues page's actions (issues-list 2.3): Export and Print issues in
- * ⋯, for everyone signed in or not.
+ * The Issues page's actions (issues-list 2.3): Print…, then Export, for
+ * everyone signed in or not.
  */
 function IssuesPageActions(): React.JSX.Element {
   const exportEntry = usePageExportEntry();
-  const printEntry = usePagePrintEntry();
-  const entries = [
-    ...(exportEntry ? [exportEntry] : []),
-    ...(printEntry ? [printEntry] : []),
-  ];
+  const print = usePagePrint();
   return (
     <PageActions
       actions={[]}
-      menu={entries.length > 0 ? [entries] : []}
-      foldSteps={[]}
+      print={print}
+      menu={exportEntry ? [[exportEntry]] : []}
     />
   );
 }
@@ -228,6 +225,10 @@ export function IssueView({
     }),
     [exportQuery, exportScope]
   );
+  const pagePrint = React.useMemo(
+    () => printIssues(pathname, listQuery),
+    [pathname, listQuery]
+  );
 
   const summary = (
     <IssueSummaryWidgets
@@ -240,9 +241,7 @@ export function IssueView({
   const page = (
     <div ref={rootRef} className="scroll-mt-14">
       <RegisterPageExport value={pageExport} />
-      <RegisterPagePrint
-        href={`${pathname}/print${listQuery ? `?${listQuery}` : ""}`}
-      />
+      <RegisterPagePrint item={pagePrint} />
       <ListView
         label="Issues list"
         noun={NOUN}

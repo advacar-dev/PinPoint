@@ -7,7 +7,7 @@ import { PageExportProvider } from "~/components/list-view";
 import { ClampedDescription } from "~/components/collections/ClampedDescription";
 import { RichTextDisplay } from "~/components/editor/RichTextDisplay";
 import { docIsEmpty, docToPlainText } from "~/lib/tiptap/types";
-import { groupSettingsSheetsHref } from "~/lib/collections/settings-sheets-href";
+import { printGroupSettingsSheets } from "~/lib/collections/print-settings-sheets";
 import {
   getEditorCollaborators,
   getGrantableMembers,
@@ -96,7 +96,7 @@ export default async function CollectionLayout({
   const actions = (
     <CollectionPageActions
       collectionId={data.collection.id}
-      settingsSheetsHref={groupSettingsSheetsHref(data.collection.machines)}
+      settingsSheets={printGroupSettingsSheets(data.collection.machines)}
       share={share}
       edit={edit}
     />

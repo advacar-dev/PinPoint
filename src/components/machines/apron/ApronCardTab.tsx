@@ -41,14 +41,14 @@ import {
 } from "~/lib/machines/apron-card-drafts";
 import { docIsEmpty, type ProseMirrorDoc } from "~/lib/tiptap/types";
 import { formatCreditNames } from "~/lib/opdb/credits";
+import { cn } from "~/lib/utils";
 import { saveApronCardsAction } from "~/app/(app)/m/[initials]/(tabs)/apron/actions";
 import { APRON_CARDS_MAX } from "~/app/(app)/m/[initials]/(tabs)/apron/schemas";
 import { DeleteCardDialog, RenameCardDialog } from "./ApronCardDialogs";
-import {
-  ApronCardExportDialog,
-  type ExportableApronCard,
-} from "./ApronCardExportDialog";
+import { ApronCardExportDialog } from "./ApronCardExportDialog";
 import { ApronCardPreview } from "./ApronCardPreview";
+import { ApronCardPrintDialog } from "./ApronCardPrintDialog";
+import type { SavedCardChoice, SavedCardFace } from "./SavedCardDialog";
 
 // The card prints list markers (spec §3.7), so its editors show them too.
 const CARD_EDITOR_CLASSES =
@@ -243,7 +243,7 @@ export function ApronCardTab({
     });
   };
 
-  const exportable = useMemo<ExportableApronCard[]>(
+  const exportable = useMemo<SavedCardFace[]>(
     () =>
       saved.map((card) => ({
         id: card.id,
@@ -254,27 +254,36 @@ export function ApronCardTab({
       })),
     [saved, identity, savedMain]
   );
-  const exportMenu = (className?: string): React.JSX.Element => (
-    <ApronCardExportDialog
-      machineName={identity.name}
-      machineInitials={machineInitials}
-      scanUrl={scanUrl}
-      cards={exportable}
-      initialCardId={selected?.id ?? null}
-      queued={queued}
-      queueCount={queueCount}
-      onQueuedChange={(cardId, isQueued, count) => {
-        setQueued((current) => {
-          const next = new Set(current);
-          if (isQueued) next.add(cardId);
-          else next.delete(cardId);
-          return next;
-        });
-        setQueueCount(count);
-      }}
-      {...(className ? { className } : {})}
-    />
-  );
+  // Print… and Export, shown beside the card picker from lg up and beside
+  // the Preview heading below it (spec §3.8, §9.6).
+  const outputActions = (className: string): React.JSX.Element => {
+    const choice: SavedCardChoice & { machineInitials: string } = {
+      machineName: identity.name,
+      machineInitials,
+      scanUrl,
+      cards: exportable,
+      initialCardId: selected?.id ?? null,
+    };
+    return (
+      <div className={cn("items-center gap-2", className)}>
+        <ApronCardPrintDialog
+          {...choice}
+          queued={queued}
+          queueCount={queueCount}
+          onQueuedChange={(cardId, isQueued, count) => {
+            setQueued((current) => {
+              const next = new Set(current);
+              if (isQueued) next.add(cardId);
+              else next.delete(cardId);
+              return next;
+            });
+            setQueueCount(count);
+          }}
+        />
+        <ApronCardExportDialog {...choice} />
+      </div>
+    );
+  };
 
   if (drafts.length === 0) {
     return (
@@ -337,7 +346,7 @@ export function ApronCardTab({
     <div className="flex flex-col gap-2.5 lg:sticky lg:top-4">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium">Preview</span>
-        {exportMenu("lg:hidden")}
+        {outputActions("flex lg:hidden")}
       </div>
       <div className="flex justify-center rounded-lg bg-card p-3 sm:p-5">
         {selected?.size && content ? (
@@ -445,7 +454,7 @@ export function ApronCardTab({
             />
           </>
         ) : null}
-        <div className="ml-auto hidden lg:block">{exportMenu()}</div>
+        {outputActions("ml-auto hidden lg:flex")}
       </div>
 
       {selected && canEdit ? (

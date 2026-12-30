@@ -26,7 +26,6 @@ export function ProfileActions({
         },
       ]}
       menu={[]}
-      foldSteps={[]}
       className={className}
     />
   );

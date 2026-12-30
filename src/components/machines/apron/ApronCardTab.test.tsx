@@ -218,7 +218,7 @@ describe("ApronCardTab", () => {
     restoreDescriptor(document, "fonts", originalFonts);
   });
 
-  it("renders Preview and Export only when canEdit is false", () => {
+  it("renders Preview, Print… and Export only when canEdit is false", () => {
     render(
       <ApronCardTab
         machineId="m1"
@@ -236,6 +236,9 @@ describe("ApronCardTab", () => {
     expect(screen.getByText("Preview")).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", { name: "Export" }).length
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole("button", { name: "Print…" }).length
     ).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Add card" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Card actions" })).toBeNull();
