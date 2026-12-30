@@ -33,8 +33,8 @@ renders:
    serialized exception before sanitization, stamping the same indexed tags onto
    uncaught RSC, Route Handler, and Server Action throws.
 3. **Non-exception messages (`Sentry.captureMessage` without `contexts.pinpoint.bestEffort`):**
-   Intentionally left untagged; Rule 2's negated tag filters catch them as
-   primary-path events.
+   Intentionally left untagged; Rule 2a (server, first event) and Rule 2b
+   (browser, `>= 3` events in `15m`) catch them via their negated tag filters.
 
 Classification precedence (highest wins — a `p0` or `p1` error is **never**
 downgraded to `best_effort`, even if `bestEffort: true` was passed):
@@ -153,19 +153,24 @@ The Sentry org is on the free Developer plan, which has no Slack, Discord, or Pa
 
 > Requiring `>= 3` events in 15 minutes (`event_frequency_count > 2` in `15m`)
 > keeps one-off mobile network drops and browser flakes out of phone alerts
-> while still capturing every event in Sentry and paging on real client bugs.
+> while still recording every event in Sentry. **Trade-off:** disabling the
+> default high-priority rule removes first-event paging for browser-only bugs,
+> so a new client crash hitting only 1–2 users in 15 minutes stays in Sentry
+> for triage without paging unless it crosses Rule 2b or the project-wide
+> monitor below.
 
 ### Metric Monitor — Elevated production error volume (project-wide spike)
 
-| Field        | Value                                                                                              |
-| ------------ | -------------------------------------------------------------------------------------------------- |
-| Monitor Name | `Elevated production error volume`                                                                 |
-| Alert Name   | `Elevated production error volume alert`                                                           |
-| Environment  | `vercel-production`                                                                                |
-| Query        | `count()` of `error` events matching `!best_effort:true` in a `15m` rolling window                 |
-| Thresholds   | Critical: `> 5` errors in `15m`; Resolved: `<= 2` errors in `15m`                                  |
-| Action       | Home Assistant alerts (phone push) + email to Tim (triggers on first seen, regression, reappeared) |
-| Frequency    | 30 min                                                                                             |
+| Field        | Value                                                                                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monitor Name | `Elevated production error volume`                                                                                                                    |
+| Alert Name   | `Elevated production error volume alert`                                                                                                              |
+| Environment  | `vercel-production`                                                                                                                                   |
+| Query        | `count()` of `error` events matching `!best_effort:true` in a `15m` rolling window                                                                    |
+| Thresholds   | Critical: `> 5` errors in `15m`; Resolved: `<= 2` errors in `15m`                                                                                     |
+| Trigger      | Fires when the Critical threshold (`> 5` in `15m`) is crossed (workflow listens to the monitor's metric issue: first seen, regression, or reappeared) |
+| Action       | Home Assistant alerts (phone push) + email to Tim                                                                                                     |
+| Frequency    | 30 min                                                                                                                                                |
 
 > Catches multi-issue error bursts (for example, several different pages failing
 > once or twice each) that would not cross a per-issue threshold.
