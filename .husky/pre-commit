@@ -11,11 +11,14 @@ bash scripts/hooks/prototype-clean-guard.sh
 
 # Block leftover Git merge conflict markers before lint-staged/Prettier can
 # reformat them into valid markdown (e.g. table rows or blockquotes).
+staged_diff="$(
+  git -c core.quotepath=off diff --cached --unified=0 --no-color --no-ext-diff --no-textconv --diff-filter=ACMR
+)"
 conflict_markers="$(
-  git diff --cached --unified=0 --no-color --no-ext-diff --no-textconv --diff-filter=ACMR |
+  printf '%s\n' "$staged_diff" |
     awk '
       /^diff --git / { in_hunk = 0; next }
-      /^\+\+\+ / { file = $0; sub(/^\+\+\+ (b\/)?/, "", file); next }
+      !in_hunk && /^\+\+\+ / { file = $0; sub(/^\+\+\+ (b\/)?/, "", file); next }
       /^@@ / { in_hunk = 1; next }
       in_hunk {
         line = $0

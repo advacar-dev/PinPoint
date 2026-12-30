@@ -140,3 +140,45 @@ def test_allows_removing_preexisting_conflict_markers(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     assert "exec lint-staged" in pnpm_log.read_text()
+
+
+def test_added_plus_plus_line_does_not_clobber_reported_filename(
+    tmp_path: Path,
+) -> None:
+    repo, pnpm_log, env = _init_repo(tmp_path)
+    doc = repo / "docs" / "notes.md"
+    doc.parent.mkdir(parents=True)
+    doc.write_text(f"++ not a header\n{LEFT_MARKER} HEAD\n{RIGHT_MARKER} origin/main\n")
+    subprocess.run(["git", "add", "docs/notes.md"], cwd=repo, env=env, check=True)
+
+    result = _run_hook(repo, env)
+
+    assert result.returncode == 1
+    assert "docs/notes.md: " in result.stderr
+    assert "not a header:" not in result.stderr
+    assert not pnpm_log.exists()
+
+
+def test_git_diff_failure_fails_closed_before_lint_staged(tmp_path: Path) -> None:
+    repo, pnpm_log, env = _init_repo(tmp_path)
+    real_git = shutil.which("git")
+    assert real_git is not None
+
+    fail_bin = tmp_path / "fail-bin"
+    fail_bin.mkdir()
+    git_wrapper = fail_bin / "git"
+    git_wrapper.write_text(
+        f'#!/bin/sh\nfor arg in "$@"; do\n'
+        '  if [ "$arg" = "diff" ]; then echo "simulated diff failure" >&2; exit 2; fi\n'
+        f'done\nexec "{real_git}" "$@"\n'
+    )
+    git_wrapper.chmod(0o755)
+
+    fail_env = dict(env)
+    fail_env["PATH"] = f"{fail_bin}:{env['PATH']}"
+
+    result = _run_hook(repo, fail_env)
+
+    assert result.returncode == 2
+    assert "simulated diff failure" in result.stderr
+    assert not pnpm_log.exists()
