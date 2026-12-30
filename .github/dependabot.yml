@@ -17,6 +17,9 @@ updates:
       include: "scope"
     # Cooldown: 2 weeks for minor/patch, 1 month for major
     cooldown:
+      # Also caps the wait Dependabot passes to pnpm for indirect packages. Unset,
+      # GitHub sends 0 and they get no wait (PP-gj2jx).
+      default-days: 14
       semver-major-days: 30
       semver-minor-days: 14
       semver-patch-days: 14
