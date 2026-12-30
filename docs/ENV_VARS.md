@@ -327,5 +327,6 @@ remaining fallbacks are benign same-value aliases.
    - **No** → leave it out and document the degradation in §4.2. Example: the
      MCP vars — unset means `/api/mcp/mcp` 401s and nothing else changes, so
      gating the build on them only ever costs you a deploy (PP-ogzs).
-6. **Document it here** (the right §4 table) and add it to `.env.example` (and
-   `.env.ci` if the CI build reads it).
+6. **Document it here** (the right §4 table). Add it to `.env.example` only if
+   local development needs it, with a value that works as-is (and to `.env.ci` if
+   the CI build reads it).

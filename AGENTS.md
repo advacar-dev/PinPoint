@@ -1,5 +1,7 @@
 # PinPoint Agent Context
 
+**In a contributor's fork** (`git remote get-url origin` is not `advacar-dev/PinPoint`), read `CONTRIBUTING.md` first: it replaces this file's rules on worktrees, issue tracking, pull requests, and merging.
+
 ## 1. User & Mission
 
 **User**: Tim (timothyfroehlich). **Project**: PinPoint, a pinball issue tracker for Austin Pinball Collective. **Phase**: Active production use by 20+ members; MVP+ polish and hardening.

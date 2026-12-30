@@ -68,123 +68,95 @@ It is in active production use by the collective’s members.
 
 ## For Developers
 
-If you’re changing code, **start here**:
+PinPoint takes changes from invited contributors only. If that is you, [CONTRIBUTING.md](CONTRIBUTING.md) covers how a change goes from start to merged.
 
-- `AGENTS.md` – project rules, constraints, and expectations
-- `docs/NON_NEGOTIABLES.md` – things you must not break
-- `.agents/skills/` – how we structure code (and why); `pinpoint-ui`, `pinpoint-typescript`, `pinpoint-security`, `pinpoint-testing` are the ones you'll reach for most
-- `docs/feature-specs/` – approved requirements for individual features
+### See the Site
 
-### Prerequisites
+This works on macOS and Linux. **On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install)**: the project's scripts need a Linux shell and don't run on Windows itself. Run every command inside WSL, including your coding agent's, and keep the clone in your WSL home folder, not under `/mnt/c`.
 
-For the full toolchain; the quick start below needs only mise.
+1. On Ubuntu or Debian, including in WSL, first run `sudo apt install git curl libatomic1`. Node does not start without the last one.
+2. Install Git and [mise](https://mise.jdx.dev/getting-started.html) **2026.11.7 or newer**, [activate mise in your shell](https://mise.jdx.dev/getting-started.html#activate-mise), and open a new terminal. mise installs the right versions of Node, pnpm, and the other tools.
+3. Run:
 
-- [mise](https://mise.jdx.dev/) **2026.11.7+**
-- A Docker-compatible container runtime for the local Supabase stack
-- GNU parallel (`sem`) for the host-wide heavy-command and dev-server slots
-- A Supabase account only for preview or production administration
+   ```bash
+   git clone https://github.com/advacar-dev/PinPoint.git
+   cd PinPoint
+   mise trust
+   mise install --locked node pnpm
+   pnpm install
+   pnpm run dev:lite
+   ```
 
-`mise install --locked` supplies the project Node, Python, Ruff, Supabase CLI,
-and pnpm executables. Do not install separate project copies with Corepack, npm,
-Homebrew, or another version manager.
+4. Open the address it prints. You are signed in as a sample admin, with sample machines and issues in a database of your own. There is nothing to configure.
 
-### Tool Ownership
-
-| Surface                                      | Authority                                                                                                                            |
-| :------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------- |
-| Project Node, Python, Ruff, and Supabase CLI | Exact pins in `mise.toml`; resolved artifacts in `mise.lock`                                                                         |
-| pnpm executable                              | Exact version and sha512 integrity in `package.json#packageManager`, installed by mise                                               |
-| Project commands                             | `package.json#scripts`; mise resolves tools but does not duplicate the task namespace                                                |
-| Local `bd` and Dolt                          | User-global mise declarations in dotfiles, checked against `scripts/beads-compatibility.json` by a dotfiles test                     |
-| Cloud-routine `bd` and Dolt                  | `scripts/beads-cloud-setup.sh` plus `scripts/beads-cloud-init.sh`, installing exactly the pins in `scripts/beads-compatibility.json` |
-
-Vercel does not install or invoke mise. `package.json#engines` is its Node
-compatibility contract, and `vercel-build` runs `next build` only to produce
-staged deployments while `.github/workflows/deploy-gate.yml` owns production
-backups, migrations (`migrate:production`), promotion, and rollback. The
-Supabase pin in `mise.toml` owns only the CLI executable: container images,
-generated worktree configuration, database lifecycle, and deployment migrations
-remain with their existing owners.
-
-### Quick Start (No Docker)
-
-On macOS, Linux, or WSL, with only [mise](https://mise.jdx.dev/getting-started.html) installed:
-
-```bash
-git clone https://github.com/advacar-dev/PinPoint.git
-cd PinPoint
-mise trust
-mise install --locked node pnpm
-mise exec -- pnpm install
-mise exec -- pnpm run dev:lite
-```
-
-Open the address it prints. You are signed in as a sample admin, with sample machines and issues in a database of your own. There is nothing to configure, and an existing `.env.local` does not change which database is used.
-
+- **Contributing?** Clone your own fork instead of the main repository.
+- **Next time**, you only need `pnpm run dev:lite`.
 - **Start over with fresh data:** `pnpm run dev:lite --reset`
 - **Stop it:** Ctrl-C, or `pnpm run dev:lite --stop` from another terminal
-- **`pnpm: command not found`:** put `mise exec --` in front, or [activate mise](https://mise.jdx.dev/getting-started.html#activate-mise)
+- **`pnpm: command not found`** means mise is not active in that shell. Activate it, or put `mise exec --` in front of the command.
 
-This covers most work on the site. [scripts/README.md](scripts/README.md#devlite) lists what it leaves out, such as Discord sign-in and password reset. Those and the E2E tests need the full stack below.
+This is enough for most work on the site.
+
+### Set Up the Checks
+
+Once, before your first change, install the rest of the tools and run the checks:
+
+```bash
+mise install --locked
+mise use -g ripgrep aqua:sethvargo/ratchet
+python3 -m pip install -r scripts/requirements.txt
+pnpm run check
+```
 
 ### Full Stack (Docker and Supabase)
 
-```bash
-git clone https://github.com/advacar-dev/PinPoint.git
-cd PinPoint
+You need this only for what `dev:lite` leaves out: E2E tests, Discord sign-in, password reset, and [a few others](scripts/README.md#devlite). It takes the setup above, plus:
 
-mise install --locked           # installs pinned Node, Python, Ruff, Supabase CLI, and pnpm
-mise exec -- python3 -m pip install -r scripts/requirements.txt
-mise exec -- pnpm install       # plain `pnpm` also works after mise shell activation
-cp .env.example .env.local      # then fill in Supabase + DB vars
-
-mise exec -- pnpm run dev       # automatically ensures Supabase is running
-```
-
-Open `http://localhost:<PORT>` (see `.env.local`) to use the app.
-
-### Database Workflow (Migrations)
-
-Schema lives in `src/server/db/schema.ts` and is managed through **Drizzle migrations**:
+- Docker Desktop, OrbStack, or another Docker-compatible runtime, running
+- `psql`, the PostgreSQL client: `brew install libpq && brew link --force libpq` on macOS, `sudo apt install postgresql-client` on Debian or Ubuntu
 
 ```bash
-# After editing schema.ts
-pnpm run db:generate -- --name <change-name>   # create migration
-pnpm run db:migrate                            # apply migrations locally
-pnpm run test:_generate-schema                 # refresh PGlite schema
-```
-
-For a full local reset (destructive – wipes app data):
-
-```bash
+cp .env.example .env.local
+pnpm run supabase:start
 pnpm run db:reset
+pnpm run dev
 ```
 
-This restarts Supabase, drops app tables, reapplies all migrations, regenerates the test schema, and seeds users/data.
+`.env.example` works as it is. The first start downloads the Supabase images, and `db:reset` creates the tables and sample data. Open <http://localhost:3000>. You are signed in as a sample admin. Next time, you only need `pnpm run supabase:start` and `pnpm run dev`.
 
-To browse or edit the data directly, `pnpm run db:studio` opens Drizzle Studio.
+### Database Changes
+
+The schema lives in `src/server/db/schema.ts` and changes through Drizzle migrations. After editing it, create the migration:
+
+```bash
+pnpm run db:generate -- --name <change-name>
+```
+
+`dev:lite` applies new migrations when it starts. On the full stack, run `pnpm run db:migrate`. `pnpm run db:reset` wipes the full stack's data and builds it again, and `pnpm run db:studio` opens Drizzle Studio to browse it.
 
 ### Everyday Commands
 
-```bash
-pnpm run dev          # start dev server
-pnpm run check        # static gate: typecheck + lint + format (no tests, no Python)
-pnpm run test         # unit tests (PGlite)
-pnpm run test:integration           # PGlite integration tests
-pnpm run test:integration:supabase  # Supabase-backed integration tests (needs pnpm supabase:start)
-pnpm run check:python # ruff + pytest over scripts/ and the hooks
-pnpm run smoke        # Playwright smoke E2E tests
-pnpm run preflight    # full local CI gate before pushing
-```
+| Command                                      | What it does                                  |
+| :------------------------------------------- | :-------------------------------------------- |
+| `pnpm run check`                             | Types, lint, and formatting; no tests         |
+| `pnpm run test <path>`                       | Unit tests; without a path, all of them       |
+| `pnpm run test:integration:target -- <path>` | Database tests under `src/test/integration/`  |
+| `pnpm run check:python`                      | For changes to `scripts/` or `.claude/hooks/` |
 
-For the command reference and the rules behind it, see `AGENTS.md` §5; for which
-tests to write where, the `pinpoint-testing` skill at
-`.agents/skills/pinpoint-testing/SKILL.md`.
+These need the full stack, and the first E2E run needs `pnpm exec playwright install chromium`:
 
-Dependency updates are intentionally split: Dependabot owns npm and GitHub Actions,
-while hosted Renovate may propose mise tool updates only. See
-`docs/runbooks/renovate-mise.md` for cooldowns, compatibility checks, hosted-app
-permissions, installation, and rollback.
+| Command                                                                     | What it does                          |
+| :-------------------------------------------------------------------------- | :------------------------------------ |
+| `pnpm exec playwright test e2e/smoke/navigation.spec.ts --project=chromium` | One E2E spec; resets the local data   |
+| `pnpm run test:integration:supabase`                                        | Tests against the real Supabase stack |
+
+### Where Things Are
+
+- `AGENTS.md` – project rules for coding agents
+- `docs/NON_NEGOTIABLES.md` – things you must not break
+- `docs/feature-specs/` – approved requirements for individual features
+- `.agents/skills/` – how we write code, by topic; `pinpoint-ui`, `pinpoint-typescript`, `pinpoint-security`, and `pinpoint-testing` are the ones you'll reach for most
+- [scripts/README.md](scripts/README.md) – `dev:lite` in detail, tool versions, and the optional setup for several branches at once
 
 ---
 
@@ -194,7 +166,7 @@ PinPoint is designed to run on **Vercel + Supabase**:
 
 1. Push your code to GitHub.
 2. Import the repo into Vercel.
-3. Configure environment variables in Vercel to match your `.env.local`.
+3. Set the environment variables in Vercel that `docs/ENV_VARS.md` lists.
 4. Point the app at the production Supabase project. Automatic Vercel
    deployments are limited to `main` via `vercel.json`.
 

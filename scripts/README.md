@@ -30,6 +30,29 @@ Main worktree uses default ports (slot 0). All others get dynamically allocated 
 - **`supabase-stack.sh`** — Starts, stops, and reports this worktree's Supabase stack on its local or remote backend (`pnpm supabase:start|stop|status|use`); see `docs/runbooks/remote-supabase.md`.
 - **`worktree_cleanup.py`** — The complete teardown entry point for Claude, Codex, reap, and manual callers: `python3 scripts/worktree_cleanup.py <worktree-path>`. Claude uses `--claude-hook`; configure Codex cleanup as `python3 scripts/worktree_cleanup.py .`. It stops Supabase, removes volumes, removes/prunes the Git worktree, then releases the slot. Exit `0` means complete; `1` means anything else — a refusal (the main worktree, or a remote backend without `PINPOINT_REMOTE_DOCKER_HOST`), a failed removal, a missing target with residue, or unknown Docker state — and stderr says which. Never treat `1` as done.
 
+## Tool Ownership
+
+| Surface                                      | Authority                                                                                                                            |
+| :------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------- |
+| Project Node, Python, Ruff, and Supabase CLI | Exact pins in `mise.toml`; resolved artifacts in `mise.lock`                                                                         |
+| pnpm executable                              | Exact version and sha512 integrity in `package.json#packageManager`, installed by mise                                               |
+| Project commands                             | `package.json#scripts`; mise resolves tools but does not duplicate the task namespace                                                |
+| Local `bd` and Dolt                          | User-global mise declarations in dotfiles, checked against `scripts/beads-compatibility.json` by a dotfiles test                     |
+| Cloud-routine `bd` and Dolt                  | `scripts/beads-cloud-setup.sh` plus `scripts/beads-cloud-init.sh`, installing exactly the pins in `scripts/beads-compatibility.json` |
+
+Vercel does not install or invoke mise. `package.json#engines` is its Node
+compatibility contract, and `vercel-build` runs `next build` only to produce
+staged deployments while `.github/workflows/deploy-gate.yml` owns production
+backups, migrations (`migrate:production`), promotion, and rollback. The
+Supabase pin in `mise.toml` owns only the CLI executable: container images,
+generated worktree configuration, database lifecycle, and deployment migrations
+remain with their existing owners.
+
+Dependency updates are intentionally split: Dependabot owns npm and GitHub Actions,
+while hosted Renovate may propose mise tool updates only. See
+`docs/runbooks/renovate-mise.md` for cooldowns, compatibility checks, hosted-app
+permissions, installation, and rollback.
+
 ## Python Toolchain & Testing
 
 - **Runtime:** Python and Ruff use the exact pins in `mise.toml`, with artifacts locked in `mise.lock`.
