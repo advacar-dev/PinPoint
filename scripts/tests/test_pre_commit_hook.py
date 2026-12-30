@@ -1,0 +1,142 @@
+"""Regression tests for the Husky pre-commit conflict-marker guard."""
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).parent.parent.parent
+HOOK_PATH = REPO_ROOT / ".husky" / "pre-commit"
+PROTOTYPE_GUARD_PATH = REPO_ROOT / "scripts" / "hooks" / "prototype-clean-guard.sh"
+
+LEFT_MARKER = "<" * 7
+MID_MARKER = "=" * 7
+RIGHT_MARKER = ">" * 7
+
+
+def _init_repo(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
+    """Create an isolated git repo on a feature branch with stubbed pnpm and bd."""
+    repo = tmp_path / "repo"
+    bin_dir = tmp_path / "bin"
+    pnpm_log = tmp_path / "pnpm.log"
+    (repo / "scripts" / "hooks").mkdir(parents=True)
+    bin_dir.mkdir(parents=True)
+
+    shutil.copy2(
+        PROTOTYPE_GUARD_PATH, repo / "scripts" / "hooks" / "prototype-clean-guard.sh"
+    )
+
+    pnpm_stub = bin_dir / "pnpm"
+    pnpm_stub.write_text(f'#!/bin/sh\nprintf \'%s\\n\' "$*" >> "{pnpm_log}"\nexit 0\n')
+    bd_stub = bin_dir / "bd"
+    bd_stub.write_text("#!/bin/sh\nexit 0\n")
+    for executable in (pnpm_stub, bd_stub):
+        executable.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{bin_dir}:{env['PATH']}"
+    env["HUSKY"] = "0"
+
+    subprocess.run(
+        ["git", "init", "-b", "feat/test-hook"],
+        cwd=repo,
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.invalid"],
+        cwd=repo,
+        env=env,
+        check=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "Test User"], cwd=repo, env=env, check=True
+    )
+
+    (repo / "README.md").write_text("# Initial\n")
+    subprocess.run(["git", "add", "README.md"], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "initial"],
+        cwd=repo,
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+
+    return repo, pnpm_log, env
+
+
+def _run_hook(repo: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["sh", str(HOOK_PATH)],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_rejects_staged_markdown_table_conflict_before_lint_staged(
+    tmp_path: Path,
+) -> None:
+    repo, pnpm_log, env = _init_repo(tmp_path)
+    spec = repo / "docs" / "spec.md"
+    spec.parent.mkdir(parents=True)
+    spec.write_text(
+        "| Change | Date |\n"
+        "| ------ | ---- |\n"
+        f"{LEFT_MARKER} HEAD\n"
+        "| Row A  | 2026 |\n"
+        f"{MID_MARKER}\n"
+        "| Row B  | 2026 |\n"
+        f"{RIGHT_MARKER} origin/main\n"
+    )
+    subprocess.run(["git", "add", "docs/spec.md"], cwd=repo, env=env, check=True)
+
+    result = _run_hook(repo, env)
+
+    assert result.returncode == 1
+    assert "docs/spec.md" in result.stderr
+    assert LEFT_MARKER in result.stderr
+    assert RIGHT_MARKER in result.stderr
+    assert not pnpm_log.exists(), (
+        f"lint-staged should not have run: {pnpm_log.read_text()}"
+    )
+
+
+def test_passes_clean_staged_markdown_with_setext_heading(tmp_path: Path) -> None:
+    repo, pnpm_log, env = _init_repo(tmp_path)
+    doc = repo / "notes.md"
+    doc.write_text(f"Heading\n{MID_MARKER}\n\nBody text with trailing space  \n---\n")
+    subprocess.run(["git", "add", "notes.md"], cwd=repo, env=env, check=True)
+
+    result = _run_hook(repo, env)
+
+    assert result.returncode == 0, result.stderr
+    assert "exec lint-staged" in pnpm_log.read_text()
+
+
+def test_allows_removing_preexisting_conflict_markers(tmp_path: Path) -> None:
+    repo, pnpm_log, env = _init_repo(tmp_path)
+    doc = repo / "broken.md"
+    doc.write_text(
+        f"{LEFT_MARKER} HEAD\nold\n{MID_MARKER}\nnew\n{RIGHT_MARKER} origin/main\n"
+    )
+    subprocess.run(["git", "add", "broken.md"], cwd=repo, env=env, check=True)
+    subprocess.run(
+        ["git", "commit", "-m", "fixture"],
+        cwd=repo,
+        env=env,
+        check=True,
+        capture_output=True,
+    )
+
+    doc.write_text("resolved\n")
+    subprocess.run(["git", "add", "broken.md"], cwd=repo, env=env, check=True)
+
+    result = _run_hook(repo, env)
+
+    assert result.returncode == 0, result.stderr
+    assert "exec lint-staged" in pnpm_log.read_text()

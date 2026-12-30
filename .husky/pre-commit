@@ -8,6 +8,31 @@ if [ "$branch" = "main" ]; then
 fi
 
 bash scripts/hooks/prototype-clean-guard.sh
+
+# Block leftover Git merge conflict markers before lint-staged/Prettier can
+# reformat them into valid markdown (e.g. table rows or blockquotes).
+conflict_markers="$(
+  git diff --cached --unified=0 --no-color --no-ext-diff --no-textconv --diff-filter=ACMR |
+    awk '
+      /^diff --git / { in_hunk = 0; next }
+      /^\+\+\+ / { file = $0; sub(/^\+\+\+ (b\/)?/, "", file); next }
+      /^@@ / { in_hunk = 1; next }
+      in_hunk {
+        line = $0
+        sub(/\r$/, "", line)
+        if (line ~ /^\+(<<<<<<<|>>>>>>>)( |$)/) {
+          printf "%s: %s\n", file, substr(line, 2)
+        }
+      }
+    '
+)"
+if [ -n "$conflict_markers" ]; then
+  echo "❌ Leftover merge conflict markers found in staged changes:" >&2
+  printf '%s\n' "$conflict_markers" >&2
+  echo "Resolve conflicts and re-stage before committing." >&2
+  exit 1
+fi
+
 pnpm exec lint-staged
 pnpm run typecheck
 pnpm run format
