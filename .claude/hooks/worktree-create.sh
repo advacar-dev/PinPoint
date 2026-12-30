@@ -92,15 +92,21 @@ mkdir -p "$(dirname "$WORKTREE_PATH")"
 # sessions and Agent(isolation:worktree) dispatch come through here, so fixing it at this
 # chokepoint freshens every path.
 #
-# Best-effort: fetch origin/main and branch off the fetched SHA; fall back to HEAD's SHA when
-# the fetch fails (offline) so worktree creation never hard-depends on the network. Always a
-# SHA, never the name HEAD: with branch.autoSetupMerge=always, `-b <new> HEAD` writes tracking
-# config. GIT_HTTP_LOW_SPEED_* bounds a stalled fetch (<1KB/s for 15s aborts) so a flaky network
-# degrades to the HEAD fallback instead of hanging every worktree creation.
+# Best-effort: fetch origin/main and branch off the fetched SHA; when the fetch fails
+# (offline), prefer local refs/remotes/origin/main if HEAD is an ancestor of it (so a
+# stale root HEAD does not override a fresher cached origin/main), falling back to HEAD's
+# SHA otherwise so worktree creation never hard-depends on the network. Always a SHA,
+# never the name HEAD: with branch.autoSetupMerge=always, `-b <new> HEAD` writes tracking
+# config. GIT_HTTP_LOW_SPEED_* bounds a stalled fetch (<1KB/s for 15s aborts) so a flaky
+# network degrades to the local fallback instead of hanging every worktree creation.
 BASE_REF=""
 if GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=15 \
      git -C "$BASE_PATH" fetch --quiet origin main 2>/dev/null; then
   BASE_REF=$(git -C "$BASE_PATH" rev-parse --verify --quiet FETCH_HEAD 2>/dev/null || true)
+fi
+if [ -z "$BASE_REF" ] \
+   && git -C "$BASE_PATH" merge-base --is-ancestor HEAD refs/remotes/origin/main 2>/dev/null; then
+  BASE_REF=$(git -C "$BASE_PATH" rev-parse --verify --quiet refs/remotes/origin/main 2>/dev/null || true)
 fi
 if [ -z "$BASE_REF" ]; then
   BASE_REF=$(git -C "$BASE_PATH" rev-parse --verify --quiet HEAD 2>/dev/null || echo HEAD)
