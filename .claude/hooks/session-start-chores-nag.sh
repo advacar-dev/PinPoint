@@ -69,17 +69,21 @@ CHORES_REPO="${PINPOINT_CHORES_REPO:-advacar-dev/pinpoint-ops}"
 CHORES_ISSUE="${PINPOINT_CHORES_ISSUE:-7}"
 CACHE_TTL="${PINPOINT_CHORES_CACHE_TTL_SECONDS:-21600}"
 
-# Check for a fresh cached issue payload (6-hour default TTL).
+# Check for a fresh cached issue payload matching repo + issue (6-hour default TTL).
 CACHED_JSON=$(
   python3 -c '
 import json, pathlib, sys, time
 
 cache_path = pathlib.Path(sys.argv[1])
 ttl = int(sys.argv[2])
+expected_repo = sys.argv[3]
+expected_issue = str(sys.argv[4])
 if not cache_path.is_file():
     sys.exit(1)
 data = json.loads(cache_path.read_text(encoding="utf-8"))
 if not isinstance(data, dict):
+    sys.exit(1)
+if data.get("repo") != expected_repo or str(data.get("issue_number")) != expected_issue:
     sys.exit(1)
 fetched_at = data.get("fetched_at")
 issue = data.get("issue")
@@ -89,7 +93,7 @@ age = time.time() - float(fetched_at)
 if age < -60 or age >= ttl:
     sys.exit(1)
 print(json.dumps(issue))
-' "$CACHE_FILE" "$CACHE_TTL" 2>/dev/null
+' "$CACHE_FILE" "$CACHE_TTL" "$CHORES_REPO" "$CHORES_ISSUE" 2>/dev/null
 ) || CACHED_JSON=""
 
 if [[ -n "$CACHED_JSON" ]]; then
@@ -117,11 +121,23 @@ else
 import json, os, pathlib, sys, tempfile, time
 
 cache_path = pathlib.Path(sys.argv[1])
+repo = sys.argv[2]
+issue_num = str(sys.argv[3])
 issue = json.loads(sys.stdin.read())
 if not isinstance(issue, dict) or "state" not in issue or "body" not in issue:
     sys.exit(0)
 cache_path.parent.mkdir(parents=True, exist_ok=True)
-payload = json.dumps({"fetched_at": time.time(), "issue": issue}) + "\n"
+payload = (
+    json.dumps(
+        {
+            "fetched_at": time.time(),
+            "repo": repo,
+            "issue_number": issue_num,
+            "issue": issue,
+        }
+    )
+    + "\n"
+)
 fd, tmp_name = tempfile.mkstemp(
     prefix=".chores-nag.", suffix=".tmp", dir=str(cache_path.parent)
 )
@@ -134,7 +150,7 @@ except Exception:
         os.unlink(tmp_name)
     except OSError:
         pass
-' "$CACHE_FILE" 2>/dev/null || true
+' "$CACHE_FILE" "$CHORES_REPO" "$CHORES_ISSUE" 2>/dev/null || true
 fi
 
 MSG=$(

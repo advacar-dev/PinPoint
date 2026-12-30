@@ -82,11 +82,13 @@ pnpm audit --audit-level=moderate 2>&1 | tail -20; true
 ### Group C: Main Branch & Deploy Gate Health
 
 ```bash
-gh run list --branch main --limit 20 \
+gh run list --branch main --workflow "Deploy Gate" --status completed --limit 5 \
+  --json workflowName,status,conclusion,name,createdAt,url
+gh run list --branch main --workflow Nightly --status completed --limit 5 \
   --json workflowName,status,conclusion,name,createdAt,url
 ```
 
-Check the newest completed `Deploy Gate` and `Nightly` runs on `main` (`CI` runs on `pull_request` and `merge_group` rather than `push: main`). Walk results newest-first (`createdAt`) to the latest non-`cancelled` run for each workflow and flag any `conclusion != "success"`.
+Check the newest completed `Deploy Gate` and `Nightly` runs on `main` (`CI` runs on `pull_request` and `merge_group` rather than `push: main`). Querying each workflow separately with `--status completed` ensures other workflows never crowd them out of the window and in-progress runs (`conclusion: null`) are not misread as failures. Walk each list newest-first (`createdAt`) to the latest non-`cancelled` run and flag any `conclusion != "success"`.
 
 ### Group D: GitHub Issues & Org Project #1 Queue
 

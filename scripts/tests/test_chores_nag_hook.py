@@ -300,6 +300,26 @@ def test_env_overrides_for_cache_file_repo_and_issue(
     assert custom_cache.is_file()
     assert mock_gh["calls"]() == ["issue view 99 --repo example/repo --json body,state"]
 
+    # Changing repo/issue against the same cache file must miss cache and re-fetch.
+    mock_gh["set_issue"](
+        _issue_payload(next_due=_iso(_now() + datetime.timedelta(days=2)))
+    )
+    rc2, out2, err2 = run_hook(
+        STDIN,
+        mock_gh,
+        tmp_path,
+        extra_env={
+            "PINPOINT_CHORES_CACHE_FILE": str(custom_cache),
+            "PINPOINT_CHORES_REPO": "example/other",
+            "PINPOINT_CHORES_ISSUE": "100",
+        },
+    )
+    assert rc2 == 0, err2
+    assert out2.strip() == ""
+    assert mock_gh["calls"]()[-1] == (
+        "issue view 100 --repo example/other --json body,state"
+    )
+
 
 def test_gh_failure_fails_open_without_poisoning_cache(
     mock_gh: dict, tmp_path: Path
@@ -312,14 +332,7 @@ def test_gh_failure_fails_open_without_poisoning_cache(
 
 
 def test_missing_gh_on_path_fails_open(mock_gh: dict, tmp_path: Path) -> None:
-    python_dir = str(Path(os.popen("command -v python3").read().strip()).parent)
-    rc, out, _ = run_hook(
-        STDIN,
-        mock_gh,
-        tmp_path,
-        extra_env={"PATH": f"/usr/bin:/bin:{python_dir}"},
-    )
-    # Remove fake gh and ensure no real gh is reachable by isolating a bin dir with only python3/bash tools.
+    # Isolate a bin dir containing only python3/bash tools so no real gh is reachable.
     isolated_bin = tmp_path / "no_gh_bin"
     isolated_bin.mkdir()
     for tool in ("bash", "cat", "printf", "python3"):
