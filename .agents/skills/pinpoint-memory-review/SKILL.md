@@ -1,7 +1,7 @@
 ---
 name: pinpoint-memory-review
 description: >-
-  Curated audit of recorded agent memories across beads and auto-memory. Use
+  Curated audit of recorded agent memories across Claude auto-memory stores. Use
   when Tim asks for a "memory review".
 ---
 
@@ -30,9 +30,6 @@ python3 scripts/memory_review/collect_stores.py --repo "$REPO" > /tmp/mr-local.j
 # /usr/bin/python3 is always there.
 ssh bazzite 'python3 - --repo /var/home/froeht/Code/PinPoint' \
   < scripts/memory_review/collect_stores.py > /tmp/mr-bazzite.json
-
-# Beads memories (needs `bd`, a subprocess, so it is not in the collector)
-bd memories
 ```
 
 ⚠️ If Bazzite is unreachable, try `bazzite-lan` before concluding anything is wrong — and note that **`tailscale ping` succeeding proves nothing**, since disco pings ride outside WireGuard. A 1.96.4 magicsock bug once made the tailnet look perfectly healthy while dropping every byte of data.
@@ -52,7 +49,7 @@ Split the corpus into only as many batches as the verification work needs; each 
 
 Each subagent does three things for its batch:
 
-1. **Verify every claim against reality.** Referenced beads still exist and are still open or closed as described; referenced branches merged or abandoned; referenced files, paths, and symbols still present; `package.json` scripts still defined; pinned versions still current. Claims about Bazzite are checked over SSH.
+1. **Verify every claim against reality.** Referenced GitHub Issues and PRs still exist and are still open or closed as described; referenced branches merged or abandoned; referenced files, paths, and symbols still present; `package.json` scripts still defined; pinned versions still current. Claims about Bazzite are checked over SSH.
 2. **Hunt duplication** across the other tiers. ⚠️ **Use `rg --hidden`** — default `rg` skips dotfile directories, so `.agents/` and `.claude/` are invisible and a sweep will report false-clean.
 3. **Propose a routing verdict** per item, against `references/routing.md`.
 
@@ -64,7 +61,7 @@ Assemble every verdict into one table and **keep it in context**. Tim will ask f
 
 Then split the proposals in two:
 
-- **Silent** — propagating a fact the other machine already verified, repairing a broken `[[wiki-link]]`, adding a missing index line, collapsing an exact restatement, correcting a stale bead ID. High volume, no judgment.
+- **Silent** — propagating a fact the other machine already verified, repairing a broken `[[wiki-link]]`, adding a missing index line, collapsing an exact restatement, correcting a stale issue/PR reference. High volume, no judgment.
 - **Consequential** — deletions, merges that drop detail, cross-tier moves, and anything resting on circumstantial evidence.
 
 ## Phase 4 — the veto gate
@@ -102,11 +99,10 @@ Report at the end: what applied, what was skipped, what is waiting on Tim.
 
 ## Phase 6 — close out
 
-Note findings as a comment on the relevant bead (e.g. PP-uoqg). File beads for anything actionable that the review itself should not fix.
+File follow-up GitHub Issues via `github-pinpoint` MCP (`docs/agents/issue-tracker.md`) for anything actionable that the review itself should not fix.
 
 ## Constraints
 
 - **Never audit skill contents.** The review may propose "this fact belongs in skill X", but it does not read skills hunting for problems. Out of scope by decision — it is too much for one pass.
 - **Home-scope memories are reviewed but not propagated** by default. Several are machine-specific by nature — a Bluetooth chipset fix is meaningless on the Mac. A home-scope memory crosses over only if the fact is judged machine-independent.
-- **Beads memories are triaged per-fact, not migrated wholesale.** Each is judged against the cost table like anything else. Most should drain out of the always-loaded tier, but that is a conclusion, not a rule.
 - **Never promote into `AGENTS.md`.** It is the always-loaded tier: everything in it is paid for by every session, whatever that session is doing.

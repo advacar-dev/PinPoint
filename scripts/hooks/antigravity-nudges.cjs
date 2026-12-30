@@ -9,7 +9,6 @@
 //   - session-start-guard-stack   : guard-stack canary (verify-guard-stack.cjs)
 //   - session-start-prototype     : prototype-mode reminder when `.prototype-mode` exists
 //   - session-start-chores        : weekly chores nag (skips dispatched subagents)
-//   - session-start-bd-prime      : `bd prime` Beads context priming
 //   - session-start-worktree-reap : 6-hourly dry-run worktree reap audit (skips subagents)
 //   - pre-invocation              : pending post-commit UI screenshot reminder (any invocationNum)
 //                                   + prototype-mode reminder (invocationNum === 0 only)
@@ -327,20 +326,6 @@ function handleSessionStartChores(payload, options = {}) {
   return buildInjectResult([out]);
 }
 
-function handleSessionStartBdPrime(payload, options = {}) {
-  const repoRoot = options.repoRoot || REPO_ROOT;
-  const cwd = resolveCwd(payload, repoRoot);
-  const env = options.env || process.env;
-  const bdBin = options.bdBin || env.PINPOINT_BD_BIN || "bd";
-  const out = runCommandSafe(bdBin, ["prime"], {
-    cwd,
-    env,
-    timeout: typeof options.timeoutMs === "number" ? options.timeoutMs : 6000,
-    input: "",
-  });
-  return buildInjectResult([out]);
-}
-
 function handleSessionStartWorktreeReap(payload, options = {}) {
   if (isSubagent(payload)) {
     return {};
@@ -469,7 +454,6 @@ const MODE_HANDLERS = {
   "session-start-guard-stack": handleSessionStartGuardStack,
   "session-start-prototype": handleSessionStartPrototype,
   "session-start-chores": handleSessionStartChores,
-  "session-start-bd-prime": handleSessionStartBdPrime,
   "session-start-worktree-reap": handleSessionStartWorktreeReap,
   "post-tool-ui-reminder": handlePostToolUiReminder,
   "pre-invocation": handlePreInvocation,
@@ -516,7 +500,6 @@ module.exports = {
   handlePostToolUiReminder,
   handlePreInvocation,
   handleRawInput,
-  handleSessionStartBdPrime,
   handleSessionStartChores,
   handleSessionStartGuardStack,
   handleSessionStartPrototype,

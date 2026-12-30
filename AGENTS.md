@@ -33,18 +33,15 @@
 4. **Sync with merge, never rebase** — see §5 Branches.
 5. **Root checkout is read-only.** It stays on `main`. All work — including planning docs — happens in a linked worktree.
 6. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. **Merge & PR writes go through MCP:** use `github-pinpoint` (`pinpoint-agent[bot]`) for PR writes/threads and `github-pinpoint-mq` (`enqueue_pull_request`) to enqueue into the merge queue; never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels. When Tim's sign-off is required (`pinpoint-gate`), request his review (`pinpoint-pr-workflow` §3.5), wait for his native GitHub `Approve` review, and report the PR ready (§5 "Handing a PR over to merge"). Full merge rules and the spec-PR standing exception live in `pinpoint-pr-workflow` Phase 4 and the `spec-driven-development` skill.
-7. **Beads: `team-maintainer` policy** (not the conservative default). See `docs/agents/issue-tracker.md` for Beads commands and conventions.
+7. **Issue tracking:** Track durable work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) via `github-pinpoint` MCP (default to zero sub-issues; link PRs with `Fixes #N` so issues close only on merge). See `docs/agents/issue-tracker.md`.
 8. **Early UI review gate (pre-E2E):** For non-trivial UI changes (new layouts, altered components, modified flows), get Tim's visual sign-off on rendered screenshots at desktop, large mobile (430px), and small mobile (320px) (`pinpoint-design-bible` §4) _before_ authoring or updating E2E tests. Enforced by `pinpoint-gate` via Tim's native GitHub `Approve` review; see `pinpoint-pr-workflow` §3.5 (for disposable presentation exploration, see §5 Prototype mode).
-
-**Beads in a cloud/ephemeral checkout:** if `.beads/` is absent, run `bash scripts/beads-cloud-init.sh && cd ~/beads` before any `bd` write (`docs/runbooks/cloud-routines-beads-access.md`).
 
 ## 3. Agent Skills
 
 Before working in an area covered by a skill, read `.agents/skills/<name>/SKILL.md` (or load the skill natively).
 
 - **Domain docs:** read `docs/agents/domain.md` before exploring or changing non-mechanical product behavior (routes `CONTEXT.md`, feature specs, and ADRs). Skip for mechanical changes.
-- **Issue tracker:** PinPoint tracks durable project work in Beads (not GitHub Issues or markdown TODOs). Read `docs/agents/issue-tracker.md` for core `bd` operations and conventions.
-- **Beads actor hooks:** PinPoint's Beads actor hooks (`beads-actor-env.cjs`, `antigravity-beads-actor.cjs`) default to `BEADS_ACTOR=Claude` / `Antigravity` (no Huddle required).
+- **Issue tracker:** PinPoint tracks durable project work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) (not markdown TODOs; Beads is retired). Read `docs/agents/issue-tracker.md` for issue types, Project #1 fields, low-granularity rules, and `github-pinpoint` MCP write paths.
 
 ## 4. Environment
 
@@ -148,7 +145,7 @@ Without Tim's explicit merge request, report the PR ready with its URL and `gh p
 
 Canonical rubric: `REVIEW.md` at the repo root. For every review comment (Tim, Claude Review, or another agent): fix the code, OR decline with a one-sentence reply via `github-pinpoint` MCP (`add_reply_to_pull_request_comment`) and resolve the thread (`pull_request_review_write(method: "resolve_thread")`). Sign replies (`—Claude`, `—Antigravity`). No silent ignores.
 
-### Superpowers lifecycle → beads
+### Superpowers lifecycle
 
 When running the superpowers plugin lifecycle (`brainstorming → writing-plans → subagent-driven-development → finishing-a-development-branch`), load `pinpoint-superpowers-bridge` — it overrides steps that conflict with PinPoint rules (local merges, raw worktree removal, generic tests, uncapped subagents, review replies).
 

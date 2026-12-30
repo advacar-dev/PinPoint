@@ -2,58 +2,61 @@
 # session-start-chores-nag.sh — SessionStart hook: nudge when the weekly chores
 # are overdue.
 #
-# The recurring "Weekly Chores" bead (labeled `weekly-chore`) is the durable,
-# beads-synced state + due-date holder. This hook looks it up BY LABEL (never a
-# hardcoded ID — the ID differs per machine/db and the bead may be recreated),
-# reads its `defer_until` + `status`, and injects ONE line on stdout that Claude
-# Code surfaces as session context:
+# Standing GitHub Issue advacar-dev/pinpoint-ops#7 ("Weekly Chores", private
+# ops repo) holds the durable due-date + active state in a machine-readable HTML
+# comment block:
+#
+#   <!-- chores-state:start -->
+#   next_due: YYYY-MM-DD
+#   state: dormant
+#   <!-- chores-state:end -->
+#
+# This hook reads advacar-dev/pinpoint-ops#7 via `gh issue view` (backed by a
+# 6-hour local TTL cache at ${XDG_CACHE_HOME:-$HOME/.cache}/pinpoint/chores-nag.json
+# so repeated session starts do not burn GitHub API quota) and injects ONE line
+# on stdout when `next_due` has passed:
 #
 #     🧹 Weekly chores are N days overdue — say "let's do chores".
 #
-# State machine (defer_until vs now, gated by status):
-#   - DORMANT  — defer_until in the FUTURE            → no nag (between cycles).
-#   - DUE      — defer_until in the PAST, status is
-#                NOT in_progress and NOT closed       → NAG.
-#   - WORKING  — status == in_progress                → no nag (chores under way;
-#                the operator moves the bead to in_progress at the start of a
-#                chores session, then re-defers to next Saturday when done).
-#   - (a bead with no defer_until — created before its first defer — is silent.)
+# State machine (`next_due` vs UTC now, gated by GitHub issue state + `state:`):
+#   - DORMANT  — `next_due` in the FUTURE             → no nag (between cycles).
+#   - DUE      — `next_due` in the PAST, GitHub issue
+#                is OPEN, and `state` is NOT
+#                `in_progress` and NOT `closed`       → NAG.
+#   - WORKING  — `state: in_progress`                 → no nag (chores under way).
+#   - CLOSED   — GitHub issue is CLOSED               → no nag.
+#   - UNARMED  — missing block or missing `next_due`  → no nag.
 #
-# Design: PP-ld0o.3 (Option C — recurring bead + SessionStart nag). Doing chores
-# on ANY machine re-defers the bead and the nag clears everywhere (beads sync).
-# The runbook the chores session follows: .agents/skills/pinpoint-chores/SKILL.md.
-#
-# Why SessionStart (not UserPromptSubmit): the nag should match "when I start
-# talking to you", not fire on every message. Mirrors the huddle /
-# worktree-reap SessionStart-nudge pattern (cheap, one line, fail-open).
+# Runbook: .agents/skills/pinpoint-chores/SKILL.md.
 #
 # Guardrails:
-#   - Best-effort: every failure path exits 0 silently. This hook must NEVER
-#     block or fail a session start.
-#   - Skips subagent sessions (transcript path under /subagents/) — the nag is
-#     for Tim's interactive sessions, not tool-spawned agents.
-#   - Single fast `bd list` query, wrapped in a short timeout so a cold dolt
-#     server can't stall session start.
+#   - Best-effort fail-open: every failure path (missing `gh`, offline/auth
+#     error, 4s timeout, malformed JSON) exits 0 silently without blocking
+#     session start or poisoning the cache.
+#   - Skips subagent sessions (`transcript_path` matching `*/subagents/*`).
+#   - Environment overrides for hermetic unit tests:
+#       PINPOINT_CHORES_CACHE_FILE, PINPOINT_CHORES_CACHE_TTL_SECONDS,
+#       PINPOINT_CHORES_REPO, PINPOINT_CHORES_ISSUE.
 
 set -u
 
-# bd unavailable → nothing to do.
-command -v bd >/dev/null 2>&1 || exit 0
+command -v gh >/dev/null 2>&1 || exit 0
+command -v python3 >/dev/null 2>&1 || exit 0
 
-# Read stdin JSON (best-effort). Skip subagent sessions.
+# Read stdin JSON (best-effort). Skip subagent sessions before touching cache or network.
 INPUT=""
 if [[ ! -t 0 ]]; then
   INPUT=$(cat)
 fi
 if [[ -n "$INPUT" ]]; then
   TRANSCRIPT_PATH=$(
-    printf '%s' "$INPUT" | python3 -c "
-import sys, json
+    printf '%s' "$INPUT" | python3 -c '
+import json, sys
 try:
-    print(json.load(sys.stdin).get('transcript_path') or '')
+    print(json.load(sys.stdin).get("transcript_path") or "")
 except Exception:
-    print('')
-" 2>/dev/null
+    print("")
+' 2>/dev/null
   ) || TRANSCRIPT_PATH=""
   case "$TRANSCRIPT_PATH" in
     */subagents/*) exit 0 ;;
@@ -61,63 +64,138 @@ except Exception:
   esac
 fi
 
-# Look up the chores bead by its stable `weekly-chore` label. The call is ALWAYS
-# time-bounded so a cold/hung dolt server can't stall session start — using the
-# same timeout/gtimeout/perl-alarm fallback ladder as session-start-worktree-reap.sh
-# (perl covers macOS boxes that ship neither coreutils `timeout` nor `gtimeout`).
-# Fail open on any error.
-if command -v timeout >/dev/null 2>&1; then
-  JSON=$(timeout 4 bd list --label weekly-chore --json 2>/dev/null) || exit 0
-elif command -v gtimeout >/dev/null 2>&1; then
-  JSON=$(gtimeout 4 bd list --label weekly-chore --json 2>/dev/null) || exit 0
+CACHE_FILE="${PINPOINT_CHORES_CACHE_FILE:-${XDG_CACHE_HOME:-$HOME/.cache}/pinpoint/chores-nag.json}"
+CHORES_REPO="${PINPOINT_CHORES_REPO:-advacar-dev/pinpoint-ops}"
+CHORES_ISSUE="${PINPOINT_CHORES_ISSUE:-7}"
+CACHE_TTL="${PINPOINT_CHORES_CACHE_TTL_SECONDS:-21600}"
+
+# Check for a fresh cached issue payload (6-hour default TTL).
+CACHED_JSON=$(
+  python3 -c '
+import json, pathlib, sys, time
+
+cache_path = pathlib.Path(sys.argv[1])
+ttl = int(sys.argv[2])
+if not cache_path.is_file():
+    sys.exit(1)
+data = json.loads(cache_path.read_text(encoding="utf-8"))
+if not isinstance(data, dict):
+    sys.exit(1)
+fetched_at = data.get("fetched_at")
+issue = data.get("issue")
+if not isinstance(fetched_at, (int, float)) or not isinstance(issue, dict):
+    sys.exit(1)
+age = time.time() - float(fetched_at)
+if age < -60 or age >= ttl:
+    sys.exit(1)
+print(json.dumps(issue))
+' "$CACHE_FILE" "$CACHE_TTL" 2>/dev/null
+) || CACHED_JSON=""
+
+if [[ -n "$CACHED_JSON" ]]; then
+  JSON="$CACHED_JSON"
 else
-  JSON=$(perl -e '
-    use strict;
-    $SIG{ALRM} = sub { kill 15, -$$; exit 0 };
-    alarm 4;
-    setpgrp 0, 0;
-    exec @ARGV
-  ' bd list --label weekly-chore --json 2>/dev/null) || exit 0
+  # Time-bounded `gh issue view` using the timeout/gtimeout/perl-alarm ladder so
+  # offline or hung network calls never stall session start.
+  if command -v timeout >/dev/null 2>&1; then
+    JSON=$(timeout 4 gh issue view "$CHORES_ISSUE" --repo "$CHORES_REPO" --json body,state 2>/dev/null) || exit 0
+  elif command -v gtimeout >/dev/null 2>&1; then
+    JSON=$(gtimeout 4 gh issue view "$CHORES_ISSUE" --repo "$CHORES_REPO" --json body,state 2>/dev/null) || exit 0
+  else
+    JSON=$(perl -e '
+      use strict;
+      $SIG{ALRM} = sub { kill 15, -$$; exit 0 };
+      alarm 4;
+      setpgrp 0, 0;
+      exec @ARGV
+    ' gh issue view "$CHORES_ISSUE" --repo "$CHORES_REPO" --json body,state 2>/dev/null) || exit 0
+  fi
+  [[ -n "$JSON" ]] || exit 0
+
+  # Atomically write valid JSON payloads to the local cache (best-effort).
+  printf '%s' "$JSON" | python3 -c '
+import json, os, pathlib, sys, tempfile, time
+
+cache_path = pathlib.Path(sys.argv[1])
+issue = json.loads(sys.stdin.read())
+if not isinstance(issue, dict) or "state" not in issue or "body" not in issue:
+    sys.exit(0)
+cache_path.parent.mkdir(parents=True, exist_ok=True)
+payload = json.dumps({"fetched_at": time.time(), "issue": issue}) + "\n"
+fd, tmp_name = tempfile.mkstemp(
+    prefix=".chores-nag.", suffix=".tmp", dir=str(cache_path.parent)
+)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(payload)
+    os.replace(tmp_name, cache_path)
+except Exception:
+    try:
+        os.unlink(tmp_name)
+    except OSError:
+        pass
+' "$CACHE_FILE" 2>/dev/null || true
 fi
-[[ -n "$JSON" ]] || exit 0
 
 MSG=$(
-  printf '%s' "$JSON" | python3 -c "
-import sys, json, datetime
+  printf '%s' "$JSON" | python3 -c '
+import datetime, json, re, sys
 
 try:
-    beads = json.load(sys.stdin)
+    issue = json.load(sys.stdin)
 except Exception:
     sys.exit(0)
 
+if not isinstance(issue, dict):
+    sys.exit(0)
+
+if str(issue.get("state") or "").strip().upper() != "OPEN":
+    sys.exit(0)
+
+body = str(issue.get("body") or "")
+match = re.search(
+    r"<!--\s*chores-state:start\s*-->(.*?)<!--\s*chores-state:end\s*-->",
+    body,
+    re.DOTALL,
+)
+if not match:
+    sys.exit(0)
+
+fields = {}
+for raw_line in match.group(1).splitlines():
+    line = raw_line.strip()
+    if not line or ":" not in line:
+        continue
+    key, val = line.split(":", 1)
+    fields[key.strip().lower()] = val.strip()
+
+chores_state = fields.get("state", "").lower()
+if chores_state in ("in_progress", "closed"):
+    sys.exit(0)
+
+next_due = fields.get("next_due", "")
+if not next_due:
+    sys.exit(0)
+
+try:
+    dt = datetime.datetime.fromisoformat(next_due.replace("Z", "+00:00"))
+except Exception:
+    sys.exit(0)
+
+if dt.tzinfo is None:
+    dt = dt.replace(tzinfo=datetime.timezone.utc)
+
 now = datetime.datetime.now(datetime.timezone.utc)
-for b in beads:
-    # WORKING or done: chores actively under way (in_progress) or the bead was
-    # closed — never nag in either state.
-    if b.get('status') in ('in_progress', 'closed'):
-        continue
-    du = b.get('defer_until')
-    if not du:
-        # Not armed yet (created before its first defer) — no nag.
-        continue
-    try:
-        dt = datetime.datetime.fromisoformat(du.replace('Z', '+00:00'))
-    except Exception:
-        continue
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=datetime.timezone.utc)
-    if now <= dt:
-        # This bead is still dormant — keep scanning; another weekly-chore bead
-        # (e.g. a pre-sync duplicate) may be overdue and should still nag.
-        continue
-    days = (now - dt).days  # floor: whole days past the defer date
-    if days < 1:
-        print('🧹 Weekly chores are due today — say \"let\'s do chores\".')
-    else:
-        unit = 'day' if days == 1 else 'days'
-        print(f'🧹 Weekly chores are {days} {unit} overdue — say \"let\'s do chores\".')
-    break
-" 2>/dev/null
+if now <= dt:
+    sys.exit(0)
+
+days = (now - dt).days
+if days < 1:
+    print("🧹 Weekly chores are due today — say \"let\x27s do chores\".")
+else:
+    unit = "day" if days == 1 else "days"
+    print(f"🧹 Weekly chores are {days} {unit} overdue — say \"let\x27s do chores\".")
+' 2>/dev/null
 ) || exit 0
 
 [[ -n "$MSG" ]] && printf '%s\n' "$MSG"

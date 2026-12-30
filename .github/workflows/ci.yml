@@ -108,7 +108,6 @@ jobs:
               - '!docs/**'
               - '!*.md'
               - '!**/*.md'
-              - '!.beads/**'
               - '!.agent/**'
               - '!.agents/**'
               - '!.claude/**'

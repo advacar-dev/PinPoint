@@ -33,20 +33,6 @@
       }
     ]
   },
-  "pinpoint-beads-actor": {
-    "PreToolUse": [
-      {
-        "matcher": "run_command",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node ../scripts/hooks/antigravity-beads-actor.cjs",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
-  },
   "pinpoint-workflow-nudges": {
     "SessionStart": [
       {
@@ -62,11 +48,6 @@
       {
         "type": "command",
         "command": "node ../scripts/hooks/antigravity-nudges.cjs session-start-chores",
-        "timeout": 10
-      },
-      {
-        "type": "command",
-        "command": "node ../scripts/hooks/antigravity-nudges.cjs session-start-bd-prime",
         "timeout": 10
       },
       {
