@@ -149,9 +149,7 @@
 
 ## Known divergences
 
-| Spec | Code today | Resolution |
-| :-- | :-- | :-- |
-| §8.5 required check missing on a draft | A draft posts a skipped `Claude Review` check under the required name | PR #2891 |
+_None — the current implementation matches this spec._
 
 ---
 
