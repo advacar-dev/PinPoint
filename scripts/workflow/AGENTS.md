@@ -141,7 +141,7 @@ Agents act as `timothyfroehlich-agent` via `gh` CLI (locally via `GH_CONFIG_DIR=
 | --------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Create draft PR / mark ready / request review | `gh pr create --draft`, `gh pr ready <PR>`, `gh pr edit <PR> --add-reviewer timothyfroehlich` |
 | Read PR metadata / required checks            | `gh pr view <PR>`, `gh pr checks <PR> --required`                                             |
-| List / reply to / resolve PR review threads   | `python3 scripts/workflow/pr-threads.py list                                                  | reply | resolve ...` |
+| List / reply to / resolve PR review threads   | `python3 scripts/workflow/pr-threads.py` (`list`, `reply`, `resolve`)                         |
 | Apply / remove PR label                       | `gh pr edit <PR> --add-label ...` / `--remove-label ...`                                      |
 | Enqueue / arm auto-merge into merge queue     | `gh pr merge <PR> --auto --squash`                                                            |
 | Get failed CI logs                            | `gh run view <run-id> --log-failed`                                                           |

@@ -248,7 +248,7 @@ function checkGhCommand(argv) {
         return {
           decision: "deny",
           reason:
-            "Raw GitHub GraphQL merge mutation (`mergePullRequest`) are blocked (AGENTS.md §2.2.6). Enqueue PRs via `gh pr merge <PR> --auto --squash`.",
+            "Raw GitHub GraphQL merge mutation (`mergePullRequest`) is blocked (AGENTS.md §2.2.6). Enqueue PRs via `gh pr merge <PR> --auto --squash`.",
         };
       }
       if (arg.includes("enablePullRequestAutoMerge")) {
