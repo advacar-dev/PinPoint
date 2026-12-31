@@ -70,7 +70,7 @@ Ten independent nouns.
 
 ## 5. Resource & host-capacity protection (16 GB Mac)
 
-- **5.1** Before executing a heavy local runner (`pnpm run build`, `test:integration`, `test:integration:supabase`, `smoke`, `e2e*`, `playwright test`, or `vitest run` not positively confined to the cheap `unit` project or `src/test/unit/`), a pre-tool gate checks macOS memory pressure and available RAM.
+- **5.1** Before executing a heavy local runner (`pnpm run build`, `test:integration`, `test:integration:supabase`, `e2e*`, `playwright test`, or `vitest run` not positively confined to the cheap `unit` project or `src/test/unit/`), a pre-tool gate checks macOS memory pressure and available RAM.
 - **5.2** The memory-pressure gate uses macOS kernel pressure level (`1` normal, `2` warning, `4` critical) and available RAM (`free + inactive`): critical pressure or `< 800 MB` free hard-blocks immediately; warning pressure or `800 MB–2 GB` free polls every 10 seconds for up to 5 minutes before hard-blocking; normal pressure with `>= 2 GB` free proceeds immediately. Swap used is informational only and never blocks.
 - **5.3** Passing an inline `FORCE_MEM_PRECHECK=skip` override bypasses the memory probe for that single command and surfaces a Crabbox offload reminder whenever the command has a Crabbox job equivalent and Crabbox is installed.
 - **5.4** When the memory-pressure gate blocks or reminds on a command with a Crabbox equivalent, it names the exact `crabbox-slot job run <job>` command(s) and instructs the agent to split mixed unit-and-integration Vitest runs.
@@ -162,6 +162,7 @@ Ten independent nouns.
 
 | Date | Amendment |
 | :-- | :-- |
+| 2026-12-31 | Amend §5.1: drop `smoke` from the heavy runners; PinPoint removed that script and `playwright test` covers its replacement. |
 | 2026-12-30 | Amend §6.6: finished worktrees are listed on request, and no session-start hook reports on them. |
 | 2026-12-30 | Replace the worktree slot with the on-demand worktree stack: rewrite the §1 concept, §6.3 (dependency install only; Beads hook dropped), §6.4, and §6.5; add §6.9–§6.13 (CLI-assigned ports, data kept across branch switches, same-machine stacks, one committed config, a stable dev-server port per worktree) and §6.14 (no nested worktrees); drop the remote-Supabase defaults from §10.1. |
 | 2026-12-14 | Amend §4.6 (local Supabase MCP `--read-only` and removal of local prod write credentials with defense-in-depth confirmation), §4.7 (allow enabling auto-merge via `pinpoint-agent` MCP while blocking ruleset/queue bypasses), and §4.10 (drop retired `approve-ui.sh`/`gh pr update-branch`/`gh pr merge`, keep `worktree_reap.py`, `crabbox-slot`, and read-only `gh` frictionless); add §4.11 (`github-pinpoint` MCP under `pinpoint-agent` for PR writes, read-only `gh` unprompted) and §4.12 (block Vercel prod mutations and production migrations); align §7.4 to `pinpoint-gate`; amend §8.6 so the Mac Huddle leader auto-closes merged `(PP-xxxx)` Beads. |
