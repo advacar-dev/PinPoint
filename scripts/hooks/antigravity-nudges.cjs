@@ -154,7 +154,7 @@ function canonicalDir(dirPath) {
 /**
  * Resolve the enclosing git worktree root for `cwd` (falling back to `cwd`
  * when not inside a git worktree). Ensures subdirectory `cwd` values still
- * locate `.prototype-mode`, `scripts/worktree_reap.py`, and consistent state
+ * locate `.prototype-mode` and consistent state
  * keys.
  */
 function resolveWorktreeRoot(cwd, repoRoot = REPO_ROOT) {
