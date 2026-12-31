@@ -4,6 +4,10 @@ import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 // Relative, not `~/`: next.config.ts loads before the tsconfig path aliases.
 import { NOT_REMOVED_PRESENCE_STATUSES } from "./src/lib/machines/presence";
+import {
+  LEGACY_PRODUCTION_HOST,
+  PRODUCTION_SITE_URL,
+} from "./src/lib/production-site";
 
 // Central registry of production-required env vars (CORE-SEC-009). Fails the
 // Vercel build (rather than deploy and 500 / silently degrade at runtime) when
@@ -166,6 +170,20 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // The old Vercel address serves this same deployment. First, so every
+      // other redirect resolves on the real domain. `value` is a pattern, so
+      // its dots are escaped.
+      {
+        source: "/:path*",
+        has: [
+          {
+            type: "host",
+            value: LEGACY_PRODUCTION_HOST.replaceAll(".", "\\."),
+          },
+        ],
+        destination: `${PRODUCTION_SITE_URL}/:path*`,
+        permanent: true,
+      },
       // Shortlink for the quick report grid (PP-sn34). Temporary (307) so the
       // canonical target can move without browsers hard-caching the redirect.
       {

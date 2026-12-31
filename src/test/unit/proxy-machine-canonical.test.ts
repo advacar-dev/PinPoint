@@ -40,6 +40,7 @@ describe("request proxy", () => {
       "/_next/image",
       "/favicon.ico",
       "/manifest.webmanifest",
+      "/robots.txt",
       "/logo.svg",
       "/images/machine.webp",
       "/api/health",
@@ -65,6 +66,8 @@ describe("request proxy", () => {
       "/xmonitoring",
       "/favicon.icoX",
       "/manifest.webmanifest-x",
+      "/robots.txtx",
+      "/robotsXtxt",
       "/_next/imageX",
       "/_next/staticX",
     ])("runs on %s", (path) => {
