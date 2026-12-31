@@ -7,14 +7,17 @@
 #
 # Required check (ruleset 6326455, PP-zxlq.2), alongside conversation resolution:
 # every finding is fixed or declined and its thread resolved before merge. A draft
-# is skipped; marking it ready runs the review on the same head. GitHub counts a
-# skipped required check as passing, so a draft's skipped job reports under another
-# name: the required "Claude Review" check stays missing, and the PR cannot enter
-# the merge queue, until the review itself reports on that head.
+# is not reviewed; marking it ready runs the review on the same head. On a draft the
+# job reports under another name, so the required "Claude Review" check stays missing
+# until the review itself reports on that head.
+#
+# The job always runs, and its steps are skipped when no review applies. A job-level
+# `if` would not do: GitHub counts a skipped required check as passing, and it does
+# not evaluate a skipped job's name, so a skip could not report under either name.
 #
 # Security boundary: `pull_request` from this repository's own branches only. Fork
-# PRs get no secrets, so the job is skipped for them, and a skipped required check
-# counts as passing. That cannot merge an unreviewed fork PR: `pinpoint-gate`, a
+# PRs get no secrets, so the review is skipped for them and the job passes without
+# running anything from the PR. That cannot merge an unreviewed fork PR: `pinpoint-gate`, a
 # separate required check posted by its own GitHub App, holds every fork PR until
 # Tim approves its exact head commit, and one of his agents reviews the change
 # before he does (pr-lifecycle-monitoring.md §8.5, §8.35).
@@ -38,8 +41,7 @@
 # Merge queue: the check is required on the queue's merge_group commit too. A PR
 # enters the queue only after its head passed this check, and the queue adds only
 # main and the PRs ahead of it, which were reviewed on their own heads, so there is
-# nothing new to review. The job is skipped on merge_group, and a skipped required
-# check passes.
+# nothing new to review: on merge_group the job passes without a review.
 
 name: Claude Review
 
@@ -53,7 +55,7 @@ permissions: {}
 
 concurrency:
   # A newer push supersedes the review in progress; the next run's range covers
-  # the cancelled head's commits too. Draft runs (which skip) get their own
+  # the cancelled head's commits too. Draft runs (no review) get their own
   # group, so a push landing just after `gh pr ready` cannot cancel the review.
   # Merge-queue runs have no PR number; each group's own ref keeps them apart.
   group: claude-review-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft }}
@@ -62,31 +64,38 @@ concurrency:
 jobs:
   review:
     # The required check is the exact name "Claude Review". Only a same-repository
-    # draft gets the other name (see the header). A fork PR and a merge_group run
-    # keep the required name, because their skipped job has to pass.
+    # draft gets the other name; a fork PR and a merge_group run have to pass it.
     name: >-
       ${{ github.event.pull_request.draft == true &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       'Claude Review (skipped on draft)' || 'Claude Review' }}
-    # Explicit event check: on merge_group the PR fields are null, and
-    # `null == false` is true in an expression. The head-repo check skips forks.
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
       checks: read
       pull-requests: write
+    env:
+      # Every step below but the first needs this in its `if`. The event check is
+      # explicit because on merge_group the PR fields are null, and `null == false`
+      # is true in an expression. The head-repo check leaves forks out.
+      REVIEW_APPLIES: >-
+        ${{ github.event_name == 'pull_request' &&
+        github.event.pull_request.draft == false &&
+        github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
+      - name: Pass without a review
+        if: env.REVIEW_APPLIES != 'true'
+        run: echo "No review applies to a draft, a fork pull request, or a merge-queue commit."
+
       - name: Harden Runner
+        if: env.REVIEW_APPLIES == 'true'
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab  # ratchet:step-security/harden-runner@v2.24.0
         with:
           egress-policy: audit
 
       - name: Require the Claude token
+        if: env.REVIEW_APPLIES == 'true'
         env:
           HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
         run: |
@@ -97,6 +106,7 @@ jobs:
           fi
 
       - name: Check out the PR head
+        if: env.REVIEW_APPLIES == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # ratchet:actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -104,6 +114,7 @@ jobs:
           persist-credentials: false
 
       - name: Plan the review range
+        if: env.REVIEW_APPLIES == 'true'
         id: range
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -121,6 +132,7 @@ jobs:
           bash "$trusted/claude-review-range.sh" "$PR_NUMBER" "$HEAD_SHA"
 
       - name: Summarize the range
+        if: env.REVIEW_APPLIES == 'true'
         env:
           MODE: ${{ steps.range.outputs.mode }}
           LEVEL: ${{ steps.range.outputs.level }}
@@ -136,7 +148,7 @@ jobs:
       # Claude gets no shell. Everything it would ask git or gh for is written here,
       # inside the checkout, before it starts.
       - name: Prepare the review inputs
-        if: steps.range.outputs.mode != 'skip'
+        if: env.REVIEW_APPLIES == 'true' && steps.range.outputs.mode != 'skip'
         env:
           BASE: ${{ steps.range.outputs.base }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -160,7 +172,7 @@ jobs:
 
       - name: Review
         id: review
-        if: steps.range.outputs.mode != 'skip'
+        if: env.REVIEW_APPLIES == 'true' && steps.range.outputs.mode != 'skip'
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23  # ratchet:anthropics/claude-code-action@v1.0.298
         env:
           # Telemetry and error reporting stay off.
@@ -225,7 +237,7 @@ jobs:
       # A passing job is what marks this head reviewed for the next run's range, so it
       # must mean a review finished, not just that the action exited 0.
       - name: Require a finished review
-        if: steps.range.outputs.mode != 'skip'
+        if: env.REVIEW_APPLIES == 'true' && steps.range.outputs.mode != 'skip'
         env:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
         run: |
