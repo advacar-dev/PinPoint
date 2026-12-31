@@ -173,15 +173,6 @@ class World:
         target = self.gh_data / f"{branch.replace('/', '__')}.json"
         target.write_text(json.dumps(list(prs)))
 
-    def add_prototype_scaffold_to_main(self) -> None:
-        self.commit_on_main("src/app/(dev)/prototype/layout.tsx", "export {};\n")
-        self.commit_on_main(
-            ".gitignore",
-            ".prototype-mode\n"
-            "/src/app/(dev)/prototype/**\n"
-            "!/src/app/(dev)/prototype/layout.tsx\n",
-        )
-
     def fake_cleanup(self, codes: dict[str, int]) -> None:
         self.cleanup_codes.write_text(json.dumps(codes))
 
@@ -334,27 +325,6 @@ def gitignored_generated(w: World) -> None:
     (w.add_worktree("worktree-generated") / ".env.local").write_text("PORT=3010\n")
 
 
-def prototype_layout(w: World) -> None:
-    w.add_prototype_scaffold_to_main()
-    w.add_worktree("worktree-proto-layout")
-
-
-def prototype_marker(w: World) -> None:
-    w.add_prototype_scaffold_to_main()
-    wt = w.add_worktree("worktree-proto-marker")
-    (wt / ".prototype-mode").write_text("# Prototype mode\n")
-    assert git("status", "--porcelain", cwd=wt) == "", "premise: the marker is ignored"
-
-
-def prototype_route(w: World) -> None:
-    w.add_prototype_scaffold_to_main()
-    wt = w.add_worktree("worktree-proto-route")
-    route = wt / "src/app/(dev)/prototype/alerts/page.tsx"
-    route.parent.mkdir()
-    route.write_text("export default null;\n")
-    assert git("status", "--porcelain", cwd=wt) == "", "premise: the route is ignored"
-
-
 def open_pr(w: World) -> None:
     wt = w.add_worktree("feat/review")
     sha = w.commit_in(wt, "a.py", "1\n")
@@ -411,9 +381,6 @@ SCENARIOS: list[tuple[Setup, str, str, str]] = [
     (dirty_merged, "feat/dirty", reap.TIER_REVIEW, "working tree is dirty"),
     (untracked_only, "worktree-notes", reap.TIER_REVIEW, "working tree is dirty"),
     (gitignored_generated, "worktree-generated", reap.TIER_REAP, "[empty]"),
-    (prototype_layout, "worktree-proto-layout", reap.TIER_REAP, "[empty]"),
-    (prototype_marker, "worktree-proto-marker", reap.TIER_REVIEW, "dirty"),
-    (prototype_route, "worktree-proto-route", reap.TIER_REVIEW, "dirty"),
     (open_pr, "feat/review", reap.TIER_KEEP, "open PR #20"),
     (open_outranks_merged, "feat/reused", reap.TIER_KEEP, "open PR #22"),
     (commit_without_pr, "feat/wip", reap.TIER_REVIEW, "1 commit(s) ahead"),

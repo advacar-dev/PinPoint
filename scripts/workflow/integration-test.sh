@@ -15,5 +15,4 @@ if [[ ${1:-} == "--require-target" ]]; then
 fi
 
 pnpm run test:ensure-schema
-exec bash scripts/workflow/heavy-run.sh heavy \
-  vitest run --project integration --max-workers=2 "$@"
+exec vitest run --project integration --max-workers=2 "$@"

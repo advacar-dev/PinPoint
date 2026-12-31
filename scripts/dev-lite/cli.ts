@@ -225,15 +225,8 @@ async function run(
       );
 
       const next = spawn(
-        "bash",
-        [
-          "scripts/workflow/heavy-run.sh",
-          "dev",
-          "./node_modules/.bin/next",
-          "dev",
-          "--port",
-          String(port),
-        ],
+        "./node_modules/.bin/next",
+        ["dev", "--port", String(port)],
         {
           cwd: root,
           stdio: "inherit",

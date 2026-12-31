@@ -166,7 +166,7 @@ Use container queries when the decision depends on the component's available wid
 
 ### Review Viewports
 
-Every UI screenshot set shown to Tim — design options, prototype before/after, the Early UI Review gate, and PR screenshots — covers all three sizes:
+Every UI screenshot set shown to Tim — design options, before/after, the Early UI Review gate, and PR screenshots — covers all three sizes:
 
 | Name         | Size     | Stands for                                                                  |
 | :----------- | :------- | :-------------------------------------------------------------------------- |

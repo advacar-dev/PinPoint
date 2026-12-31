@@ -265,7 +265,7 @@ def test_scripts_non_code_files_bypass_tests(
         "scripts/worktree_setup.py",  # top-level .py
         "scripts/dev-status.sh",  # top-level .sh
         "scripts/check-pytest.sh",  # top-level .sh
-        "scripts/workflow/heavy-run.sh",  # nested .sh
+        "scripts/workflow/integration-test.sh",  # nested .sh
         "scripts/requirements.txt",  # data
         "scripts/workflow/ui-screenshot-manifest.json",  # data
         "scripts/sql/readonly-role.sql",  # data
