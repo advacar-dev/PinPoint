@@ -7,7 +7,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).parents[2]
 HOOK = REPO_ROOT / ".husky" / "post-checkout"
-ALARM = "ROOT CHECKOUT IS NOT ON"
 
 
 @pytest.fixture
@@ -56,22 +55,17 @@ def test_switching_branches_in_a_plain_clone_is_silent(clone: Path) -> None:
     assert not (clone / "setup-ran").exists()
 
 
-def test_a_clone_with_linked_worktrees_keeps_the_root_checkout_alarm(
+def test_switching_branches_in_a_clone_with_linked_worktrees_is_silent(
     clone: Path,
 ) -> None:
-    linked = clone.parent / "linked"
-    git(clone, "worktree", "add", "-q", "-b", "other", str(linked))
-    assert ALARM not in run_hook(clone)
-
+    git(clone, "worktree", "add", "-q", "-b", "other", str(clone.parent / "linked"))
     git(clone, "checkout", "-q", "-b", "feature")
-    assert ALARM in run_hook(clone)
-
-    git(clone, "worktree", "remove", "--force", str(linked))
-    assert ALARM not in run_hook(clone)
+    assert run_hook(clone) == ""
+    assert not (clone / "setup-ran").exists()
 
 
 def test_linked_worktree_still_runs_worktree_setup(clone: Path) -> None:
     linked = clone.parent / "linked"
     git(clone, "worktree", "add", "-q", "-b", "feature", str(linked))
-    assert ALARM not in run_hook(linked)
+    run_hook(linked)
     assert (linked / "setup-ran").exists()
