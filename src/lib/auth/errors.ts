@@ -56,6 +56,7 @@ export function getUserMessageForAuthError(
         message: "This email is already registered.",
       };
     case "over_request_rate_limit":
+    case "over_email_send_rate_limit":
       return {
         code: "RATE_LIMIT",
         message: "Too many attempts. Please try again in a few minutes.",

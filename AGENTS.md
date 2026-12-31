@@ -62,7 +62,7 @@ Husky's `post-checkout` hook runs `scripts/worktree_setup.py`, allocating an iso
 
 ### Starting the local stack (self-service)
 
-**Default to `pnpm run dev:lite`** for UI, page, Server Action, and query work: no Docker, no Supabase, no `.env.local`, seeded and signed in as admin on first run (`preview_start` name `next-lite`). Restart it to apply a new migration; `--reset` reseeds, `--stop` stops it, and email is printed to its log. Use the full stack below for E2E, Discord sign-in or linking, password reset, MCP OAuth, and RLS or pooler behavior. Inside a transaction, a query through `db` instead of `tx` times out there: fix the query. Details: `scripts/README.md`.
+**Default to `pnpm run dev:lite`** for UI, page, Server Action, and query work: no Docker, no Supabase, no `.env.local`, seeded and signed in as admin on first run (`preview_start` name `next-lite`). Restart it to apply a new migration; `--reset` reseeds, `--stop` stops it, and email is printed to its log. Use the full stack below for E2E, sign-up, Discord sign-in or linking, password reset, MCP OAuth, and RLS or pooler behavior. Inside a transaction, a query through `db` instead of `tx` times out there: fix the query. Details: `scripts/README.md`.
 
 Start what you need yourself; leave it running while work is in flight, and stop it after merge (`pinpoint-pr-workflow` Phase 5.2).
 

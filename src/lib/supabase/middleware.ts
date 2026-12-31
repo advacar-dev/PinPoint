@@ -130,6 +130,7 @@ export async function updateSession(
     path.startsWith("/signup") ||
     path.startsWith("/forgot-password") ||
     path.startsWith("/reset-password") ||
+    path.startsWith("/choose-password") ||
     path.startsWith("/auth") ||
     path.startsWith("/report") ||
     path.startsWith("/dashboard") ||

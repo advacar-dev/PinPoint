@@ -5,20 +5,22 @@
  * 1. Technician invites a user from the machine creation page.
  * 2. User receives invitation email in Mailpit.
  * 3. User follows signup link.
- * 4. User completes signup with a password.
- * 5. User is redirected to dashboard.
+ * 4. User signs up and opens the emailed link.
+ * 5. User chooses a password and lands on the dashboard.
+ * 6. The invite's machine is theirs, and the password signs them in.
  */
 
 import { test, expect } from "../support/fixtures.js";
 import {
   ensureLoggedIn,
+  loginAs,
   logout,
   openMachineManageTab,
   selectOwnerBySearch,
 } from "../support/actions.js";
 import { cleanupTestEntities } from "../support/cleanup.js";
 import { TEST_USERS } from "../support/constants.js";
-import { getSignupLink } from "../support/mailpit.js";
+import { getAuthLink, getSignupLink } from "../support/mailpit.js";
 import {
   createTestMachine,
   deleteTestMachine,
@@ -128,15 +130,26 @@ test.describe("User Invitation & Signup Flow", () => {
     expect(signupLink).toContain(encodeURIComponent(userEmail));
     await page.goto(signupLink);
 
-    // Verify signup form is pre-filled from invitation record
+    // The link fills in the address it was sent to, and nothing else.
     await expect(page.getByLabel(/Email/i)).toHaveValue(userEmail);
-    await expect(page.getByLabel(/First Name/i)).toHaveValue("Owner");
-    await expect(page.getByLabel(/Last Name/i)).toHaveValue(lastName);
+    await expect(page.getByLabel(/First Name/i)).toHaveValue("");
 
-    await page.getByLabel(/^Password\s*\*?$/).fill("TestPassword123!");
-    await page.getByLabel(/Confirm Password/i).fill("TestPassword123!");
+    await page.getByLabel(/First Name/i).fill("Owner");
+    await page.getByLabel(/Last Name/i).fill(lastName);
     await page.getByLabel(/terms of service/i).check();
     await page.getByRole("button", { name: /Create Account/i }).click();
+    await expect(
+      page.getByRole("heading", { name: "Check your email" })
+    ).toBeVisible();
+
+    await page.goto(await getAuthLink(userEmail));
+    await expect(page).toHaveURL(/\/choose-password/, { timeout: 15000 });
+    await expect(page.getByLabel(/First Name/i)).toHaveValue("Owner");
+    await expect(page.getByLabel(/Last Name/i)).toHaveValue(lastName);
+    const password = "TestPassword123!";
+    await page.getByLabel(/^Password\s*\*?$/).fill(password);
+    await page.getByLabel(/Confirm Password/i).fill(password);
+    await page.getByRole("button", { name: "Finish" }).click();
 
     await expect(page).toHaveURL("/dashboard", { timeout: 15000 });
     await expect(
@@ -164,5 +177,9 @@ test.describe("User Invitation & Signup Flow", () => {
     // lowercase ("(invited)"), so a case-sensitive "(Invited)" check would pass
     // vacuously even if the marker leaked through.
     await expect(ownerDisplay).not.toContainText(/\(invited\)/i);
+
+    // 5. The chosen password signs them in
+    await logout(page, testInfo);
+    await loginAs(page, testInfo, { email: userEmail, password });
   });
 });
