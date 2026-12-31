@@ -43,9 +43,9 @@ after its PR merges.
 containers, networks, and volumes whose worktree directory no longer exists on
 disk — never inspecting or deleting any live worktree still on disk (mutually
 exclusive with `--branch`).
-`--quiet` prints one nudge line (the SessionStart hook). A dry run gives all
+`--quiet` prints one summary line. A dry run gives all
 its gh/docker calls a shared time budget, so an unreachable remote daemon reads
-as UNKNOWN instead of stalling the hook or the briefing; `--apply` has none, so
+as UNKNOWN instead of stalling the briefing; `--apply` has none, so
 a removal is never cut off halfway.
 """
 
@@ -90,9 +90,8 @@ TIER_REAP, TIER_REVIEW, TIER_KEEP = "REAP", "REVIEW", "KEEP"
 #: An empty worktree younger than this may be an agent that has not committed.
 EMPTY_MIN_AGE_HOURS = 24
 GH_CONCURRENCY = 12
-#: In a dry run every gh/docker call shares this budget, so the SessionStart
-#: hook (hard cap 23s inside its 25s settings.json timeout) and the briefing
-#: get a report even when the remote daemon is asleep.
+#: In a dry run every gh/docker call shares this budget, so the briefing gets a
+#: report even when the remote daemon is asleep.
 REPORT_BUDGET_SECONDS = 20.0
 
 PROJECT_LABEL = "com.supabase.cli.project"
@@ -632,7 +631,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--quiet",
         action="store_true",
-        help="One nudge line when something is reclaimable or UNKNOWN, plus failures.",
+        help="One summary line when something is reclaimable or UNKNOWN, plus failures.",
     )
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--branch", help="Only this branch's worktree; no orphans.")
