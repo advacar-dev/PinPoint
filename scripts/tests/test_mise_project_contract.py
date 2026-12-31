@@ -53,21 +53,34 @@ MISE_MANAGED_TOOLS = (
     "actionlint",
     "gitleaks",
     "shellcheck",
+    "ripgrep",
+    "aqua:sethvargo/ratchet",
 )
 EXPECTED_TOOL_BACKENDS = {
     "actionlint": "aqua:rhysd/actionlint",
+    "aqua:sethvargo/ratchet": "aqua:sethvargo/ratchet",
     "gitleaks": "aqua:gitleaks/gitleaks",
     "node": "core:node",
     # A packageManager checksum selects the npm backend whatever [tool_alias] says
     # (PP-66o0); the lock entry carries the checksum, not per-platform artifacts.
     "pnpm": "npm:pnpm",
     "python": "core:python",
+    "ripgrep": "aqua:BurntSushi/ripgrep",
     "ruff": "aqua:astral-sh/ruff",
     "shellcheck": "aqua:koalaman/shellcheck",
     "supabase": "aqua:supabase/cli",
     "zizmor": "aqua:zizmorcore/zizmor",
 }
 REQUIRED_LOCK_PLATFORMS = {
+    "aqua:sethvargo/ratchet": {
+        "linux-arm64",
+        "linux-arm64-musl",
+        "linux-x64",
+        "linux-x64-musl",
+        "macos-arm64",
+        "macos-x64",
+        "windows-x64",
+    },
     "actionlint": {
         "linux-arm64",
         "linux-arm64-musl",
@@ -97,6 +110,15 @@ REQUIRED_LOCK_PLATFORMS = {
     },
     "python": {
         "linux-arm64",
+        "linux-x64",
+        "linux-x64-musl",
+        "macos-arm64",
+        "macos-x64",
+        "windows-x64",
+    },
+    "ripgrep": {
+        "linux-arm64",
+        "linux-arm64-musl",
         "linux-x64",
         "linux-x64-musl",
         "macos-arm64",
@@ -142,7 +164,9 @@ REQUIRED_LOCK_PLATFORMS = {
 }
 EXPECTED_LOCK_PROVENANCE = {
     "actionlint": "github-attestations",
+    "aqua:sethvargo/ratchet": "github-attestations",
     "python": "github-attestations",
+    "ripgrep": "github-attestations",
     "zizmor": "github-attestations",
 }
 EXACT_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
@@ -764,6 +788,8 @@ def test_mise_ls_resolves_sources_correctly() -> None:
     assert "actionlint" in tools_dict, "actionlint not listed by mise ls"
     assert "gitleaks" in tools_dict, "gitleaks not listed by mise ls"
     assert "shellcheck" in tools_dict, "shellcheck not listed by mise ls"
+    assert "ripgrep" in tools_dict, "ripgrep not listed by mise ls"
+    assert "aqua:sethvargo/ratchet" in tools_dict, "ratchet not listed by mise ls"
 
     # pnpm's version is authored in package.json; the rest are pinned in mise.toml.
     expected_sources = {
@@ -776,6 +802,8 @@ def test_mise_ls_resolves_sources_correctly() -> None:
         "actionlint": MISE_TOML_PATH,
         "gitleaks": MISE_TOML_PATH,
         "shellcheck": MISE_TOML_PATH,
+        "ripgrep": MISE_TOML_PATH,
+        "aqua:sethvargo/ratchet": MISE_TOML_PATH,
     }
     for tool, expected_path in expected_sources.items():
         selected_entry = _selected_tool_entry(tools_dict[tool])
@@ -950,42 +978,30 @@ def test_python_package_ownership_requirements() -> None:
     )
 
 
-def test_check_pytest_wrapper_contract(tmp_path: Path) -> None:
-    """Verify scripts/check-pytest.sh exists and outputs install hint on missing pytest."""
-    assert CHECK_PYTEST_PATH.is_file(), f"expected {CHECK_PYTEST_PATH} to exist"
+def test_python_packages_stay_inside_the_clone() -> None:
+    """Checks get their Python packages from scripts/python_tools.py, so no
+    setup step installs them into the Python that other projects share."""
     assert os.access(CHECK_PYTEST_PATH, os.X_OK), (
         f"expected {CHECK_PYTEST_PATH} to be executable"
     )
+    assert 'python_tools.py" -m pytest "$@"' in CHECK_PYTEST_PATH.read_text(
+        encoding="utf-8"
+    )
 
-    python_stub = tmp_path / "python3"
-    python_stub.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-    python_stub.chmod(0o755)
+    scripts = json.loads(PACKAGE_JSON_PATH.read_text(encoding="utf-8"))["scripts"]
+    assert "scripts/python_tools.py -m yamllint ." in scripts["check:linters"]
+    assert (
+        "scripts/python_tools.py scripts/check_skill_frontmatter.py"
+        in scripts["check:linters"]
+    )
 
-    # Use a controlled Python probe failure so an ambient pytest install cannot
-    # enter the wrapper's success path and recursively launch this test suite.
-    restricted_env = {
-        "PATH": f"{tmp_path}:/usr/bin:/bin",
-    }
-    proc = subprocess.run(
-        ["bash", str(CHECK_PYTEST_PATH)],
-        cwd=REPO_ROOT,
-        env=restricted_env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert proc.returncode != 0, (
-        "check-pytest.sh must exit non-zero when pytest is absent"
-    )
-    assert "pytest is not installed for the selected Python runtime" in proc.stderr, (
-        f"expected install hint in stderr, got:\n{proc.stderr}"
-    )
-    assert "mise exec -- python3 -m pip install" in proc.stderr
 
-    wrapper = CHECK_PYTEST_PATH.read_text(encoding="utf-8")
-    assert 'exec python3 -m pytest "$@"' in wrapper, (
-        "check-pytest.sh must bind pytest to the selected python3 interpreter"
-    )
+@pytest.mark.parametrize("path", ["README.md", "CONTRIBUTING.md", "AGENTS.md"])
+def test_setup_docs_install_nothing_globally(path: str) -> None:
+    """A clone's setup must leave the contributor's other projects alone."""
+    content = (REPO_ROOT / path).read_text(encoding="utf-8")
+    for command in ("mise use -g", "pip install", "npm install -g", "pnpm add -g"):
+        assert command not in content, f"{path} tells people to run `{command}`"
 
 
 def test_ci_installs_pytest_for_mise_python() -> None:
@@ -1010,12 +1026,13 @@ def test_ci_installs_linters_from_locked_mise_toolchain() -> None:
     linters = _workflow_job_block(workflow, "linters")
 
     assert (
-        'install-args: "--locked python ruff zizmor actionlint gitleaks shellcheck"'
+        'install-args: "--locked python ruff zizmor actionlint gitleaks shellcheck ripgrep aqua:sethvargo/ratchet"'
         in linters
     )
     assert "apt-get install" not in linters
     assert "pipx install" not in linters
     assert "download-actionlint" not in workflow
+    assert "uses: sethvargo/ratchet" not in workflow
 
 
 def _workflow_job_block(workflow: str, job_name: str) -> str:

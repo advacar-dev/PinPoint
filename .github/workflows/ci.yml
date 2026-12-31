@@ -325,7 +325,7 @@ jobs:
       - name: Setup locked Python and linter toolchain
         uses: $/.github/actions/setup-mise
         with:
-          install-args: "--locked python ruff zizmor actionlint gitleaks shellcheck"
+          install-args: "--locked python ruff zizmor actionlint gitleaks shellcheck ripgrep aqua:sethvargo/ratchet"
           cache-pnpm: "false"
 
       - name: Cache pip packages
@@ -391,12 +391,10 @@ jobs:
             | xargs -0 zizmor --min-severity low --format plain
 
       - name: Ratchet Check (pinned actions)
-        uses: sethvargo/ratchet@361ea6d8157d83c975ee64a1d807ccadd83fc044  # ratchet:sethvargo/ratchet@main
-        with:
-          files: |
-            .github/actions/*/action.yml
-            .github/workflows/*.yml
-            .github/workflows/*.yaml
+        run: |
+          find .github/workflows .github/actions \
+            \( -name '*.yml' -o -name '*.yaml' \) ! -name '*.lock.yml' -print0 \
+            | xargs -0 ratchet lint
 
   # ============================================================================
   # Static checks, unit tests, and single shared `next build` artifact.

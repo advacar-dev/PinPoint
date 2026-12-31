@@ -47,8 +47,8 @@ Before working in an area covered by a skill, read `.agents/skills/<name>/SKILL.
 
 ### Host prerequisites
 
-- **`mise`** (≥ `2026.11.7`): `mise.toml` pins Node, Python, Ruff, zizmor, actionlint, and Supabase CLI; `package.json#packageManager` pins pnpm; `mise.lock` records resolved artifacts. Run `mise install --locked`. Keep project commands in `package.json#scripts` (not mise tasks). In pnpm 11+, `overrides`, `peerDependencyRules`, and package settings live in `pnpm-workspace.yaml` (never `package.json`). Keep pnpm self-switching off (`pmOnFail: ignore`): environment documents in `pnpm-lock.yaml` hide packages from GitHub's dependency graph.
-- **`pytest`**: install into the mise-selected Python (`mise exec -- python3 -m pip install -r scripts/requirements.txt`) for `pnpm run check:python`.
+- **`mise`** (≥ `2026.11.7`): `mise.toml` pins Node, Python, the linters, ripgrep, and Supabase CLI; `package.json#packageManager` pins pnpm; `mise.lock` records resolved artifacts. Run `mise install --locked`. Keep project commands in `package.json#scripts` (not mise tasks). In pnpm 11+, `overrides`, `peerDependencyRules`, and package settings live in `pnpm-workspace.yaml` (never `package.json`). Keep pnpm self-switching off (`pmOnFail: ignore`): environment documents in `pnpm-lock.yaml` hide packages from GitHub's dependency graph.
+- **Python packages** (`scripts/requirements.txt`: pytest, yamllint, PyYAML): `scripts/python_tools.py` installs them inside the clone the first time a check needs them. Run anything that imports them through it.
 
 ### Worktrees & ports
 

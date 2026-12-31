@@ -103,8 +103,6 @@ Once, before your first change, install the rest of the tools and run the checks
 
 ```bash
 mise install --locked
-mise use -g ripgrep aqua:sethvargo/ratchet
-python3 -m pip install -r scripts/requirements.txt
 pnpm run check
 ```
 
