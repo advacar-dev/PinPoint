@@ -29,7 +29,7 @@ This skill is the **single source of truth** for the checklist (do not duplicate
   - **Dormant** — `next_due` in the **future** → silent.
   - **Due** — `next_due` in the **past**, issue `OPEN`, and `state` is **not** `in_progress` → **nag** (`due today` or `N day(s) overdue`).
   - **Working** — `state: in_progress` → silent while chores are actively under way.
-- **Tooling note (`pinpoint-ops` vs `PinPoint`):** `github-pinpoint` MCP is scoped to `advacar-dev/PinPoint`. Read and update `advacar-dev/pinpoint-ops#7` (and file any private security/billing/ops issues) using `gh issue view|edit|comment|create --repo advacar-dev/pinpoint-ops`.
+- **Tooling note (`pinpoint-ops` vs `PinPoint`):** All `gh issue` commands run as `timothyfroehlich-agent` across both `advacar-dev/PinPoint` and private `advacar-dev/pinpoint-ops` (pass `--repo advacar-dev/pinpoint-ops` for `pinpoint-ops#7` and any private security/billing/ops issues).
 - **Reset** = when you finish, set `next_due` to next Saturday (`YYYY-MM-DD`) and `state: dormant` on `advacar-dev/pinpoint-ops#7`, post a signed run-summary comment, and remove the local cache file so new sessions immediately see the updated state.
 
 ## Running the chores
@@ -44,7 +44,7 @@ This skill is the **single source of truth** for the checklist (do not duplicate
 2. **Delegate context-heavy items when helpful.** GHA infra-flake triage, Sentry / Supabase advisor sweeps, and routine-filed issue reviews can read substantial output. Dispatch a subagent with the item's runbook pointer to return findings + proposed issues, while you run quick checks (version pins, vendored-docs diff, backup/role scripts) inline.
 
 3. **Triage, don't boil the ocean — and respect public vs private routing (`docs/agents/issue-tracker.md`):**
-   - **Public product/code bugs, tasks, and CI flakes:** file in `advacar-dev/PinPoint` via `github-pinpoint` MCP (`issue_write` with `method: "create"`, `type: "Bug" | "Task" | "Feature"`, no labels, signed `—Claude` / `—Antigravity` / `—Codex`) and add to [Project #1](https://github.com/orgs/advacar-dev/projects/1).
+   - **Public product/code bugs, tasks, and CI flakes:** file in `advacar-dev/PinPoint` via `gh issue create --repo advacar-dev/PinPoint` (no labels, signed `—Claude` / `—Antigravity` / `—Codex`) and add to [Project #1](https://github.com/orgs/advacar-dev/projects/1).
    - **Unpatched security vulnerabilities, credential/role exposure, billing anomalies, and internal ops details:** file in private `advacar-dev/pinpoint-ops` (`gh issue create --repo advacar-dev/pinpoint-ops`) or as a private GitHub Security Advisory — **never** in public `advacar-dev/PinPoint`.
 
 ### Checklist
@@ -96,7 +96,7 @@ This skill is the **single source of truth** for the checklist (do not duplicate
    - If either changed: refresh the vendored file verbatim from source, then re-review the conduct / rate-limit / attribution implications against `src/lib/pinballmap/`. File a GitHub Issue if the change affects API conduct (not just a trivial wording tweak).
 
 8. **GHA infra-flake triage (`advacar-dev/PinPoint#2821`)**
-   - Run the weekly triage procedure in `docs/runbooks/gha-flake-log.md` against standing public **GitHub Issue [`advacar-dev/PinPoint#2821` (`GHA Infra-Flake Log`)](https://github.com/advacar-dev/PinPoint/issues/2821)**: read new sighting comments past the `**Triaged through:**` cursor (plus any recent unlogged GHA infra failures), cluster by signature, rule out non-issues as `accepted-noise`, catch regressions against `fixed` rows, open normal `Bug` GitHub Issues for genuine recurring infra problems, and rewrite `#2821`'s body ledger with the updated cursor via `github-pinpoint` MCP (rotating to a fresh issue if comments exceed ~100).
+   - Run the weekly triage procedure in `docs/runbooks/gha-flake-log.md` against standing public **GitHub Issue [`advacar-dev/PinPoint#2821` (`GHA Infra-Flake Log`)](https://github.com/advacar-dev/PinPoint/issues/2821)**: read new sighting comments past the `**Triaged through:**` cursor (plus any recent unlogged GHA infra failures), cluster by signature, rule out non-issues as `accepted-noise`, catch regressions against `fixed` rows, open normal `Bug` GitHub Issues for genuine recurring infra problems, and rewrite `#2821`'s body ledger with the updated cursor via `gh issue edit 2821` (rotating to a fresh issue if comments exceed ~100).
 
 9. **Prod backup + read-only-role validation**
    - **Backups.** Run `pnpm run chores:backups`. It calls `supabase backups list` against PinPoint-Prod and asserts the daily physical backups are still happening: newest COMPLETED backup < 48h old, at least 7 retained, `walg_enabled` true. It warns on a 24–48h-old newest backup, any non-`COMPLETED` entry, and a >36h gap inside the window; it reports `pitr_enabled` so a posture change is visible.

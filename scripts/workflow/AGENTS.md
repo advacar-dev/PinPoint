@@ -6,7 +6,7 @@ Bash/Node/Python scripts for the GitHub PR lifecycle: CI monitoring, UI screensh
 
 Scripts are designed for the **PinPoint orchestrator workflow** where multiple subagents work in parallel worktrees. The orchestrator (or a human) uses these from the main repo to monitor and manage PRs created by agents.
 
-Merging is native GitHub. Ruleset `6326455` enforces the gates: required checks `CI Gate`, `Claude Review`, and `pinpoint-gate` (pinned by GitHub App `integration_id`), every conversation resolved, and merging through the merge queue. Agents perform PR writes through `github-pinpoint` MCP (`pinpoint-agent[bot]`) and enqueue/auto-merge through `github-pinpoint-mq` MCP (`enqueue_pull_request`), never `--admin` (AGENTS.md §2.2 "Process rules", `pinpoint-pr-workflow` Phase 4). When `pinpoint-gate` holds a PR for Tim, the owning agent requests his review (`pinpoint-pr-workflow` §3.5).
+Merging is native GitHub. Ruleset `6326455` enforces the gates: required checks `CI Gate`, `Claude Review`, and `pinpoint-gate` (pinned by GitHub App `integration_id`), every conversation resolved, and merging through the merge queue. Agents perform PR writes and merge-queue enqueues under `timothyfroehlich-agent` via `gh` CLI (`scripts/workflow/pr-threads.py` for review threads; `gh pr merge <PR> --auto --squash` to enqueue), never `--admin` (AGENTS.md §2.2 "Process rules", `pinpoint-pr-workflow` Phase 4). When `pinpoint-gate` holds a PR for Tim, the owning agent requests his review (`pinpoint-pr-workflow` §3.5).
 
 ## Scripts
 
@@ -122,37 +122,35 @@ Scripts emit machine-parseable status with these prefixes:
 
 The agent reads these tokens from script stdout to decide next steps. Continuation lines are indented and carry no status token, so token parsing is unaffected.
 
-## MCP vs Script — When to use which
+## `gh` CLI vs Script — When to use which
 
-The pinpoint-pr-workflow skill defaults to MCP tools for per-operation reads and writes. Scripts and `gh` handle what is not a single typed call.
+Agents act as `timothyfroehlich-agent` via `gh` CLI (locally via `GH_CONFIG_DIR=~/.config/gh-agent`, in cloud via `GH_TOKEN`/OAuth). Dedicated scripts cover multi-step polling, screenshots, and GraphQL review-thread operations.
 
-| Operation                                      | Use MCP                                                                                                       | Use Script                                   |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Read PR metadata, reviews, threads, check_runs | `github-pinpoint`: `pull_request_read(method: ...)`                                                           | —                                            |
-| Reply to review comment / resolve thread       | `github-pinpoint`: `add_reply_to_pull_request_comment`, `pull_request_review_write(method: "resolve_thread")` | —                                            |
-| Apply/remove PR label                          | `github-pinpoint`: `issue_write(method: "update", labels: [...])`                                             | —                                            |
-| Enqueue / check merge queue                    | `github-pinpoint-mq`: `enqueue_pull_request`, `get_merge_queue_status`                                        | —                                            |
-| Get failed CI logs                             | `github-pinpoint`: `get_job_logs(failed_only, tail_lines)`                                                    | —                                            |
-| Wait on CI for one PR head                     | —                                                                                                             | `pr-watch.py --phase ci`                     |
-| Wait on a queued PR to merge                   | —                                                                                                             | `pr-watch.py --phase queue`                  |
-| Required-check state for one PR                | —                                                                                                             | `gh pr checks <PR> --required` (read-only)   |
-| Capture UI screenshots                         | —                                                                                                             | `pr-screenshots.mjs` (agent-runnable, local) |
-
-MCP field-naming gotcha: responses use snake_case (`is_resolved`, `submitted_at`, `head.sha`). GraphQL we previously used was camelCase.
+| Operation                                     | Command / Script                                                                              |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Create draft PR / mark ready / request review | `gh pr create --draft`, `gh pr ready <PR>`, `gh pr edit <PR> --add-reviewer timothyfroehlich` |
+| Read PR metadata / required checks            | `gh pr view <PR>`, `gh pr checks <PR> --required`                                             |
+| List / reply to / resolve PR review threads   | `python3 scripts/workflow/pr-threads.py` (`list`, `reply`, `resolve`)                         |
+| Apply / remove PR label                       | `gh pr edit <PR> --add-label ...` / `--remove-label ...`                                      |
+| Enqueue / arm auto-merge into merge queue     | `gh pr merge <PR> --auto --squash`                                                            |
+| Get failed CI logs                            | `gh run view <run-id> --log-failed`                                                           |
+| Wait on CI for one PR head                    | `python3 scripts/workflow/pr-watch.py <PR> --phase ci --expected-head <SHA>`                  |
+| Wait on a queued PR to merge                  | `python3 scripts/workflow/pr-watch.py <PR> --phase queue --expected-head <SHA>`               |
+| Capture UI screenshots                        | `node scripts/workflow/pr-screenshots.mjs` (local)                                            |
 
 ## Key Design Decisions
 
-- **MCP first for reads and per-op writes**: typed tool calls beat shell-escaped gh CLI for the agent's use cases.
+- **Unified `gh` CLI + `timothyfroehlich-agent` identity**: works identically in local Antigravity, local Claude Code, cloud Antigravity, and cloud Claude with zero custom MCP server plumbing.
 - **Mechanical script output**: scripts emit status tokens (PASS, WARN, WAIT, FAIL, BLOCK) and the table above says what to do per token.
 - **GitHub enforces the merge gates**: the ruleset is the one gate implementation, so no script re-evaluates it. A green check alone is not merge authorization; Tim's explicit request is. The ruleset's admin bypass is Tim's alone; agents never pass `--admin`.
 - **Fail closed on API errors**: a script that cannot determine state exits non-zero.
 
 ## Dependencies
 
-- `gh` CLI (authenticated)
+- `gh` CLI (authenticated as `timothyfroehlich-agent`)
 - `jq` for JSON processing
-- `python3` (for `pr-watch.py`)
+- `python3` (for `pr-watch.py` and `pr-threads.py`)
 
 ## Related Docs
 
-- `.agents/skills/pinpoint-pr-workflow/SKILL.md` — Full skill: the review flow, the merge, and the MCP call sequences. Status-token responses are the table above, not there.
+- `.agents/skills/pinpoint-pr-workflow/SKILL.md` — Full skill: the review flow, merge queue, and `gh` / `pr-threads.py` command sequences. Status-token responses are the table above, not there.

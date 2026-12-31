@@ -9,12 +9,12 @@ PinPoint tracks durable project work in **GitHub Issues** paired with **[PinPoin
 
 ## Structure & fields
 
-- **Org Issue Types:** `Task`, `Bug`, `Feature` (set via `type` on `github-pinpoint` `issue_write`; query valid org types with `list_issue_types`).
+- **Org Issue Types:** `Task`, `Bug`, `Feature` (set via `gh issue create ... --type Task|Bug|Feature` or `gh api`).
 - **Project #1 fields:**
   - **`Status`:** `Backlog`, `Ready`, `In Progress`, `In Review`, `Done`
   - **`Priority`:** `P0` (critical), `P1` (high), `P2` (medium), `P3` (low/backlog)
 - **Labels:** Do **not** add or use GitHub issue labels.
-  - **Single exception (`ownerless`):** Unattended automations (scheduled cloud routines, Dependabot, Renovate) apply `ownerless` to issues and PRs they open because no interactive session owns their lifecycle. An interactive session **never** adds `ownerless`; when adopting an `ownerless` issue from `gh issue list --label ownerless`, remove the label immediately (`issue_write` `method: "update"` preserving any other labels, or `gh issue edit <N> --remove-label ownerless`).
+  - **Single exception (`ownerless`):** Unattended automations (scheduled cloud routines, Dependabot, Renovate) apply `ownerless` to issues and PRs they open because no interactive session owns their lifecycle. An interactive session **never** adds `ownerless`; when adopting an `ownerless` issue from `gh issue list --label ownerless`, remove the label immediately (`gh issue edit <N> --remove-label ownerless`).
 
 ## Low-granularity rule (default to zero sub-issues)
 
@@ -22,27 +22,20 @@ Keep the issue tracker high-signal and coarse-grained:
 
 - **Top-level issues** represent real bugs, user-visible features, or meaningful engineering initiatives.
 - **Default to zero sub-issues.** Interactive sessions break down single-PR implementation steps internally (in-turn checklists, scratchpad plans, or PR descriptions) rather than spawning per-step sliver issues.
-- **When sub-issues are earned:** Create a sub-issue (`issue_write` with `parent_issue_number` or `sub_issue_write`) **only** when a slice genuinely requires an independent PR, separate assignment, or explicit cross-session handoff — for example, an additive schema migration PR landing ahead of its feature PR (`CORE-ARCH-017`), a multi-lane test-pruning campaign where each lane ships as its own PR, or a slice owned separately by a collaborator.
+- **When sub-issues are earned:** Create a sub-issue (linked via GitHub's sub-issues API / `gh`) **only** when a slice genuinely requires an independent PR, separate assignment, or explicit cross-session handoff — for example, an additive schema migration PR landing ahead of its feature PR (`CORE-ARCH-017`), a multi-lane test-pruning campaign where each lane ships as its own PR, or a slice owned separately by a collaborator.
 
 ## Tooling & write paths
 
-Perform `advacar-dev/PinPoint` issue and comment writes through **`github-pinpoint` MCP** (`pinpoint-agent[bot]`) so Tim's personal GitHub account stays reserved for human actions:
+Perform GitHub issue, comment, and Project #1 writes via **`gh` CLI** running as **`timothyfroehlich-agent`** (`GH_CONFIG_DIR=~/.config/gh-agent` locally, `GH_TOKEN`/OAuth in cloud) so Tim's personal GitHub account stays reserved for human actions:
 
-- **Read & list issues (`github-pinpoint` MCP or read-only `gh`):**
-  - `list_issues`, `issue_read` (`get`, `get_comments`, `get_sub_issues`, `get_labels`), `list_issue_types`
-  - Read-only CLI inspection: `gh issue list`, `gh issue view <N>` (and `--repo advacar-dev/pinpoint-ops` for private ops issues)
-- **Create & update `advacar-dev/PinPoint` issues/comments (`github-pinpoint` MCP):**
-  - Create/update issue: `issue_write(method: "create" | "update", owner: "advacar-dev", repo: "PinPoint", type: "Task" | "Bug" | "Feature", ...)`
-  - Manage sub-issues (when earned): `issue_write(..., parent_issue_number: <N>)` or `sub_issue_write(method: "add" | "remove" | "reprioritize", ...)`
-  - Post/edit comments: `add_issue_comment`, `update_issue_comment`
-- **Private `advacar-dev/pinpoint-ops` issues (`gh issue`):**
-  - Because `github-pinpoint` MCP is scoped to `advacar-dev/PinPoint`, manage private ops/security/chores issues via `gh issue create|edit|comment|close --repo advacar-dev/pinpoint-ops`.
+- **Read & list issues:** `gh issue list`, `gh issue view <N>` (pass `--repo advacar-dev/pinpoint-ops` for private ops issues)
+- **Create & update issues/comments:** `gh issue create --title ... --body ...`, `gh issue edit <N> ...`, `gh issue comment <N> --body ...`, `gh issue close <N>` (same commands work for both `advacar-dev/PinPoint` and private `advacar-dev/pinpoint-ops`)
 - **Blocking dependencies (`gh issue`):**
   - Record issue-to-issue blocking edges via `gh issue` (`--blocked-by` / `--blocking`) when sequencing independent PRs/issues.
 - **Project #1 board state (`gh project`):**
   - Inspect board items: `gh project item-list 1 --owner advacar-dev --format json`
   - Add an issue to Project #1: `gh project item-add 1 --owner advacar-dev --url <issue-url>`
-  - Update `Status` or `Priority`: `gh project item-edit --id <item-id> --project-id <project-id> --field-id <field-id> --single-select-option-id <option-id>` (discover field/option IDs via `gh project field-list 1 --owner advacar-dev --format json`; requires `project` token scope).
+  - Update `Status` or `Priority`: `gh project item-edit --id <item-id> --project-id <project-id> --field-id <field-id> --single-select-option-id <option-id>` (discover field/option IDs via `gh project field-list 1 --owner advacar-dev --format json`; `timothyfroehlich-agent` carries the `project` token scope and board write access).
 
 ## Formatting & attribution
 
@@ -53,7 +46,7 @@ Perform `advacar-dev/PinPoint` issue and comment writes through **`github-pinpoi
 ## Closing timing
 
 - **Close on merge via PR link:** Include `Fixes #N` or `Closes #N` in the PR description (`pinpoint-pr-workflow` Phase 2) so GitHub closes the issue automatically when the PR merges to `main`.
-- **Never close early:** Never close a code-tied issue upon committing, pushing, or opening a draft/ready PR. If an issue is resolved without a new PR (already fixed on `main`, duplicate, or `not_planned`), explain why in a signed comment before closing via `issue_write`.
+- **Never close early:** Never close a code-tied issue upon committing, pushing, or opening a draft/ready PR. If an issue is resolved without a new PR (already fixed on `main`, duplicate, or `not_planned`), explain why in a signed comment before closing via `gh issue close <N>`.
 
 ## Standing operational issues
 

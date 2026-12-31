@@ -17,7 +17,7 @@ The superpowers plugin (`brainstorming → writing-plans → subagent-driven-dev
 
 ## 1. Plans & issue tracking — low-granularity GitHub Issues, plans out of git
 
-Superpowers specs and plans are **working documents** (decision 2026-08-16): draft them in the session scratchpad, not the repo tree — the superpowers default `docs/superpowers/` locations are retired for new files (the ones committed earlier stay as historical records). Durable _requirements_ go in `docs/feature-specs/` (`spec-driven-development` skill), never in a superpowers doc. Durable _work tracking_ lives in **GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1)** via **`github-pinpoint` MCP**:
+Superpowers specs and plans are **working documents** (decision 2026-08-16): draft them in the session scratchpad, not the repo tree — the superpowers default `docs/superpowers/` locations are retired for new files (the ones committed earlier stay as historical records). Durable _requirements_ go in `docs/feature-specs/` (`spec-driven-development` skill), never in a superpowers doc. Durable _work tracking_ lives in **GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1)** via **`gh` CLI** (`timothyfroehlich-agent`):
 
 | Surface                    | Holds                                                                                      | Example                                                             |
 | :------------------------- | :----------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
@@ -26,7 +26,7 @@ Superpowers specs and plans are **working documents** (decision 2026-08-16): dra
 | Issue comments             | Material plan updates or cross-session handoff breadcrumbs (branch, PR `#`, migration)     | `Plan updated: split migration into PR #2830 before UI PR. —Claude` |
 | Scratchpad / PR checkboxes | Within-PR step-by-step execution state (never committed as repo markdown TODOs)            | `- [ ]` steps in session scratchpad or PR Test Plan                 |
 
-**Cross-session recovery:** read the GitHub Issue (`issue_read` `get` + `get_comments` via `github-pinpoint` MCP) and any open draft PR. Never create committed markdown TODO files in the repository.
+**Cross-session recovery:** read the GitHub Issue (`gh issue view <N> --comments`) and any open draft PR. Never create committed markdown TODO files in the repository.
 
 ---
 
@@ -34,9 +34,9 @@ Superpowers specs and plans are **working documents** (decision 2026-08-16): dra
 
 `brainstorming` ends by writing a spec and handing off to `writing-plans`. Insert GitHub Issue creation/update between them:
 
-1. **After brainstorming concludes** (its step 6–8; skip the plugin's "commit the spec" step — superpowers docs are not committed): create (or update) the top-level GitHub Issue via `github-pinpoint` MCP (`issue_write` with `type: "Feature" | "Bug" | "Task"`, no labels, signed `—Claude` / `—Antigravity` / `—Codex`) carrying distilled **Acceptance** criteria and any `docs/feature-specs/<feature>.md` pointer, and add it to Project #1 (`docs/agents/issue-tracker.md`). **Public-repo exception:** route unpatched security vulnerabilities, credential/PII exposures, or private ops work to private `advacar-dev/pinpoint-ops` (`gh issue create --repo advacar-dev/pinpoint-ops`) instead of public `github-pinpoint` MCP. If the design is substantial and durable, suggest a feature spec — Tim decides; if he says yes, it is written in the feature-spec format (`spec-driven-development` skill, diff-approved), never by promoting the superpowers doc as-is.
-2. **After the plan is written** (`writing-plans`): keep the detailed step-by-step working plan in the session scratchpad and summarize the high-level approach / slice plan on the GitHub Issue (`issue_write` `method: "update"` or `add_issue_comment`).
-3. **Low-granularity rule (default to zero sub-issues):** **Single-PR work must NOT spawn sub-issues** — track individual steps via scratchpad checkboxes and the PR description. Create sub-issues (`issue_write` with `parent_issue_number` or `sub_issue_write`) **only** when slices genuinely ship as separate PRs or handoffs (e.g., an additive schema migration PR landing ahead of the feature PR per `CORE-ARCH-017`).
+1. **After brainstorming concludes** (its step 6–8; skip the plugin's "commit the spec" step — superpowers docs are not committed): create (or update) the top-level GitHub Issue via `gh issue create` (no labels, signed `—Claude` / `—Antigravity` / `—Codex`) carrying distilled **Acceptance** criteria and any `docs/feature-specs/<feature>.md` pointer, and add it to Project #1 (`docs/agents/issue-tracker.md`). **Public-repo exception:** route unpatched security vulnerabilities, credential/PII exposures, or private ops work to private `advacar-dev/pinpoint-ops` (`gh issue create --repo advacar-dev/pinpoint-ops`) instead of public `advacar-dev/PinPoint`. If the design is substantial and durable, suggest a feature spec — Tim decides; if he says yes, it is written in the feature-spec format (`spec-driven-development` skill, diff-approved), never by promoting the superpowers doc as-is.
+2. **After the plan is written** (`writing-plans`): keep the detailed step-by-step working plan in the session scratchpad and summarize the high-level approach / slice plan on the GitHub Issue (`gh issue edit` or `gh issue comment`).
+3. **Low-granularity rule (default to zero sub-issues):** **Single-PR work must NOT spawn sub-issues** — track individual steps via scratchpad checkboxes and the PR description. Create sub-issues **only** when slices genuinely ship as separate PRs or handoffs (e.g., an additive schema migration PR landing ahead of the feature PR per `CORE-ARCH-017`).
 
 Code work happens **in a linked worktree** — the root checkout is read-only (`AGENTS.md` §2.2.5).
 
@@ -50,7 +50,7 @@ Code work happens **in a linked worktree** — the root checkout is read-only (`
 
 ### `writing-plans`
 
-- Write the working plan to the session scratchpad, not `docs/superpowers/plans/` — plan files don't enter the repo tree. Record the concise design summary and acceptance criteria on the GitHub Issue via `github-pinpoint` MCP (§1–§2).
+- Write the working plan to the session scratchpad, not `docs/superpowers/plans/` — plan files don't enter the repo tree. Record the concise design summary and acceptance criteria on the GitHub Issue via `gh issue edit` / `gh issue comment` (§1–§2).
 - On the execution-handoff prompt, if you pick **Subagent-Driven**, first clear the scale gate below (and obey the 16 GB Mac concurrency caps in `AGENTS.md`).
 
 ### `subagent-driven-development`
@@ -62,14 +62,14 @@ Code work happens **in a linked worktree** — the root checkout is read-only (`
 ### `requesting-code-review` / `receiving-code-review`
 
 - Superpowers' reviewer-subagent is fine as an **optional local self-check**. The **authoritative** review is the required `Claude Review` CI check, which runs when the PR is marked ready and on every later push (`pinpoint-pr-workflow` Phase 3.4). A superpowers review alone does not satisfy it.
-- **`requesting-code-review` does not satisfy the merge gate by itself.** Own the GitHub draft/CI/review loop via `github-pinpoint` MCP: current-head `CI Gate`, UI screenshots while still a draft (for UI paths), mark ready (`update_pull_request` with `draft: false`), adjudicate every `Claude Review` finding (fix, or decline with a signed one-sentence reply) and resolve its thread, and request Tim's review when `pinpoint-gate` holds the PR (`pinpoint-pr-workflow` Phase 3).
-- **Reply to review comments via `github-pinpoint` MCP** (`add_reply_to_pull_request_comment` + `pull_request_review_write` with `method: "resolve_thread"`), **signed with your harness name** (`—Claude` / `—Antigravity` / `—Codex`, per `AGENTS.md` §5 "Review comments"). Declined comments still get a one-sentence reply — no silent ignores.
+- **`requesting-code-review` does not satisfy the merge gate by itself.** Own the GitHub draft/CI/review loop via `gh` CLI + `scripts/workflow/pr-threads.py`: current-head `CI Gate`, UI screenshots while still a draft (for UI paths), mark ready (`gh pr ready <PR>`), adjudicate every `Claude Review` finding (fix, or decline with a signed one-sentence reply) and resolve its thread, and request Tim's review when `pinpoint-gate` holds the PR (`pinpoint-pr-workflow` Phase 3).
+- **Reply to review comments via `scripts/workflow/pr-threads.py`** (`reply` + `resolve`), **signed with your harness name** (`—Claude` / `—Antigravity` / `—Codex`, per `AGENTS.md` §5 "Review comments"). Declined comments still get a one-sentence reply — no silent ignores.
 
 ### `finishing-a-development-branch` — the biggest override
 
 Superpowers presents a 4-option menu led by "1. Merge back to `<base>` locally". **In PinPoint that menu does not apply.** There is exactly one finish path:
 
-- **Never merge locally or push directly to `main`.** Open a draft PR via `github-pinpoint` MCP (`create_pull_request` with `draft: true`, linking `Fixes #N` so GitHub auto-closes the issue on merge) and follow `pinpoint-pr-workflow` through CI, `pinpoint-gate` screenshots/review request, and `Claude Review` thread resolution. Without Tim's explicit merge request, report the PR ready (standing spec-PR exception in `pinpoint-pr-workflow` Phase 4.1). When enqueueing is authorized, use `github-pinpoint-mq` (`enqueue_pull_request`), never `--admin` or raw merge APIs.
+- **Never merge locally or push directly to `main`.** Open a draft PR via `gh pr create --draft` (linking `Fixes #N` so GitHub auto-closes the issue on merge) and follow `pinpoint-pr-workflow` through CI, `pinpoint-gate` screenshots/review request, and `Claude Review` thread resolution. Without Tim's explicit merge request, report the PR ready (standing spec-PR exception in `pinpoint-pr-workflow` Phase 4.1). When enqueueing is authorized, use `gh pr merge <PR> --auto --squash`, never `--admin` or raw merge APIs.
 - **Tests:** use PinPoint's tiered commands in **`AGENTS.md` §5 "Which tests to run"** (`pnpm run check` + targeted unit/integration tests locally; PR CI and the Merge Queue run authoritative full validation) — **not** `npm test` / bare `pytest` / mandatory local `preflight`.
 - **Worktree cleanup goes through reap or cleanup scripts.** After merge, reap the merged branch's worktree with `python3 scripts/worktree_reap.py --apply --branch <branch>` (`pinpoint-pr-workflow` Phase 5.2). Any other worktree removal is destructive → wait for explicit confirmation and run `python3 scripts/worktree_cleanup.py <worktree-path>` — **never raw `git worktree remove` or `rm -rf`**.
 - **"Discard" is not a routine option.** Abandoning work is a deliberate, confirmed action, not a menu pick.
@@ -79,17 +79,17 @@ Superpowers presents a 4-option menu led by "1. Merge back to `<base>` locally".
 
 ## 4. Quick reference
 
-| Superpowers step         | PinPoint override                                                                                    |
-| :----------------------- | :--------------------------------------------------------------------------------------------------- |
-| Spec written             | don't commit under `docs/superpowers/`; create/update GitHub Issue via `github-pinpoint` MCP (§2)    |
-| Plan written             | keep working plan in scratchpad; default to **zero sub-issues** unless slices need separate PRs (§2) |
-| Worktree create          | `EnterWorktree` / `Agent(isolation:"worktree")` or `git worktree add --no-track`                     |
-| SDD dispatch             | clear the scale gate (count + cost, Tim's yes) and 16 GB Mac concurrency caps first                  |
-| Code review              | `CI Gate` + `Claude Review` + `pinpoint-gate`; replies/resolutions via `github-pinpoint` MCP         |
-| Finish: "merge locally"  | ❌ prohibited → draft PR (`github-pinpoint`) + merge queue (`github-pinpoint-mq` when authorized)    |
-| Finish: tests            | `AGENTS.md` §5 tiered `pnpm run check` + targeted tests locally; full suites via CI / Crabbox        |
-| Finish: worktree cleanup | after merge, `worktree_reap.py --apply --branch`; otherwise `worktree_cleanup.py` on confirmation    |
-| Issue closing            | `Fixes #N` in PR body so GitHub auto-closes on merge (never close before merge)                      |
+| Superpowers step         | PinPoint override                                                                                       |
+| :----------------------- | :------------------------------------------------------------------------------------------------------ |
+| Spec written             | don't commit under `docs/superpowers/`; create/update GitHub Issue via `gh issue` (§2)                  |
+| Plan written             | keep working plan in scratchpad; default to **zero sub-issues** unless slices need separate PRs (§2)    |
+| Worktree create          | `EnterWorktree` / `Agent(isolation:"worktree")` or `git worktree add --no-track`                        |
+| SDD dispatch             | clear the scale gate (count + cost, Tim's yes) and 16 GB Mac concurrency caps first                     |
+| Code review              | `CI Gate` + `Claude Review` + `pinpoint-gate`; replies/resolutions via `scripts/workflow/pr-threads.py` |
+| Finish: "merge locally"  | ❌ prohibited → draft PR (`gh pr create --draft`) + merge queue (`gh pr merge --auto --squash`)         |
+| Finish: tests            | `AGENTS.md` §5 tiered `pnpm run check` + targeted tests locally; full suites via CI / Crabbox           |
+| Finish: worktree cleanup | after merge, `worktree_reap.py --apply --branch`; otherwise `worktree_cleanup.py` on confirmation       |
+| Issue closing            | `Fixes #N` in PR body so GitHub auto-closes on merge (never close before merge)                         |
 
 ## Red flags — stop if you catch yourself
 
