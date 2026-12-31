@@ -1,8 +1,8 @@
 ---
 name: pinpoint-briefing
 description: >-
-  Project health briefing across PRs, worktrees, beads, `pnpm audit`, CI, and
-  issues. Use at session start or for triage.
+  Project health briefing across PRs, worktrees, GitHub Issues, Project #1,
+  `pnpm audit`, and CI. Use at session start or for triage.
 ---
 
 # PinPoint Session Briefing
@@ -45,19 +45,17 @@ fi
 
 ## Step 1 — Parallel Data Gathering
 
-Launch these six groups simultaneously:
+Launch these four groups simultaneously:
 
-### Group A: Orchestration Baseline
+### Group A: Orchestration Baseline (PRs, Worktrees, Dependabot)
 
 ```bash
-gh pr list --state open --limit 50 --json number,title,isDraft,mergeable,mergeStateStatus,statusCheckRollup,updatedAt
+gh pr list --state open --limit 50 --json number,title,labels,isDraft,mergeable,mergeStateStatus,statusCheckRollup,updatedAt
 python3 scripts/worktree_reap.py
-bd ready --limit 10
-bd list --status=in_progress
 gh api repos/advacar-dev/PinPoint/dependabot/alerts --jq '[.[] | select(.state=="open")] | length'
 ```
 
-Covers: open PRs (CI + merge), the location-agnostic `worktree_reap.py` dry-run (finished worktrees, plus orphan slots and Supabase stacks), beads ready/in-progress, and open Dependabot alerts. The output template's "Open PRs" and "Worktree Health" sections are filled from this group.
+Covers: open PRs (including any `ownerless` PRs needing adoption), the location-agnostic `worktree_reap.py` dry-run (finished worktrees, plus orphan slots and Supabase stacks), and open Dependabot alerts. The output template's "Open PRs" and "Worktree Health" sections are filled from this group.
 
 **Deriving the Open PRs table (`CI | Review | Gate | Merge`) from `statusCheckRollup`:**
 
@@ -81,50 +79,32 @@ pnpm audit --audit-level=moderate 2>&1 | tail -20; true
 
 **Do not add `set -o pipefail` here.** `pnpm audit` exits non-zero whenever it finds vulnerabilities at/above `--audit-level` (normal signaling, not an error). With `pipefail`, that non-zero exit propagates through the pipe and aborts the parallel tool batch — the trailing `; true` keeps the whole line exit 0 regardless.
 
-### Group C: Main Branch CI
+### Group C: Main Branch & Deploy Gate Health
 
 ```bash
-gh run list --branch main --workflow CI --event push --status completed --limit 20 \
-  --json status,conclusion,name,createdAt,url
+gh run list --branch main --workflow "Deploy Gate" --status completed --limit 5 \
+  --json workflowName,status,conclusion,name,createdAt,url
+gh run list --branch main --workflow Nightly --status completed --limit 5 \
+  --json workflowName,status,conclusion,name,createdAt,url
 ```
 
-Scope the query to the **`CI` workflow's completed `push` runs** and widen the window. Main runs one at a time (`pinpoint-pr-workflow` 5.1), so a merge burst leaves superseded runs `cancelled` — they never executed — and the old all-workflow `--limit 5` let those plus unrelated `skipped` runs crowd a real failure out of view entirely. Results come newest-first (by `createdAt`): walk them to the first run that is not `cancelled` — that is the run that actually tested main's current tip — and flag it whenever its `conclusion != "success"` (`failure`, `startup_failure`, and the like, not only `failure`). `--status completed` keeps in-progress runs (whose `conclusion` is still `null`) from being mistaken for a passing tip. If every run in the window is `cancelled`, nothing has tested main's tip yet — flag that for Tim too.
+Check the newest completed `Deploy Gate` and `Nightly` runs on `main` (`CI` runs on `pull_request` and `merge_group` rather than `push: main`). Querying each workflow separately with `--status completed` ensures other workflows never crowd them out of the window and in-progress runs (`conclusion: null`) are not misread as failures. Walk each list newest-first (`createdAt`) to the latest non-`cancelled` run and flag any `conclusion != "success"`.
 
-### Group D: New GitHub Issues (last 5 days)
+### Group D: GitHub Issues & Org Project #1 Queue
 
 ```bash
-gh issue list --state open --limit 20 \
-  --json number,title,createdAt \
-  --jq '[.[] | select(.createdAt > ((now - 432000) | todate))] | .[] | "#\(.number) \(.title) (\(.createdAt | split("T")[0]))"'
+gh issue list --state open --limit 50 --json number,title,labels,assignees,createdAt,updatedAt
+gh issue list --label ownerless --state open --limit 30 --json number,title,createdAt,url
+gh issue list --repo advacar-dev/pinpoint-ops --state open --limit 30 --json number,title,labels,createdAt,url
+gh project item-list 1 --owner advacar-dev --limit 100 --format json
 ```
 
-User-reported bugs and feature requests. Cross-reference with beads — flag any not yet tracked.
+Covers all active project work (`docs/agents/issue-tracker.md`):
 
-### Group E: Security Review Beads
-
-The Weekly Security Review routine (an AI/human security pass over the week's PRs) files its findings as **beads labeled `security`** — one bead per finding, carrying a severity and a recommendation. High-signal work that's already tracked. List the open ones:
-
-```bash
-bd list --status=open --label=security
-```
-
-Read the severity and one-line summary of each open `security` bead. These beads stay **OPEN until the finding is addressed**, so open security beads are normal — surface them; don't treat their open state as an alarm by itself.
-
-### Group F: Backlog Triage and the human queue
-
-The weekly Backlog Triage routine (Mondays, 2:30 AM Central) reads a batch of open beads and gives each a verdict. It never implements anything or opens a PR. Its verdicts land on the beads themselves: a `human` flag with a question, a `Recommend closing:` comment, a priority change, or a dependency edge. The only bead it files of its own is a `nightly-report` bead when a run fails partway.
-
-```bash
-bd list --status=open,in_progress --label=nightly-report --json
-bd human list --status=open --json
-```
-
-**The two status filters are spelled differently, and both matter.** `bd list` accepts the comma form, and `--status=open` alone would drop a bead the moment anyone claims it. **`bd human list` does not accept it**: `bd human list --status=open,in_progress` returns _no rows at all_ rather than erroring, so pass it the bare `--status=open`. Without any filter it includes **closed** beads, which inflates the count permanently, since resolving a bead never lowers it.
-
-- **`nightly-report`**: a triage run that failed. The bead says where it stopped and carries `session_id:` in its notes. An empty queue is the normal state. It does not prove the routine ran; the routine's run history on claude.ai is the only record of that.
-- **`human`**: the general "needs a human decision" flag. **Any agent or session sets it**, and the triage routine is one writer among many: it flags taste calls, scope questions, closes it recommends but may not perform, and beads it could not classify. Check each entry's author before saying who asked. `bd human list` is the canonical read (it shows resolution state, which `--label=human` does not); `bd human respond` / `bd human dismiss` clear it.
-
-Neither label clears itself. A growing `human` count is the signal, so surface it even when nothing else is notable.
+- **Project #1 queue (`https://github.com/orgs/advacar-dev/projects/1`):** group open items by `Status` (`In Progress`, `Ready`, `In Review`, `Backlog`) and highlight `P0` and `P1` items first. (If `gh project item-list` fails because the active `gh` token lacks `read:project` scope, report that one-line note and fall back to `gh issue list`.)
+- **`ownerless` queue:** open issues (and PRs from Group A) across `advacar-dev/PinPoint` and private `advacar-dev/pinpoint-ops` opened by unattended bots or scheduled cloud routines (Weekly Security Review, Spec Conformance, Renovate) that have no owning session yet.
+- **New issues (last 5 days):** filter `createdAt` within the last 5 days so newly reported bugs and requests stand out.
+- **Standing operational issues:** exclude `advacar-dev/PinPoint#2821` (`GHA Infra-Flake Log`) and private `advacar-dev/pinpoint-ops#7` (`Weekly Chores`) from feature/bug backlog counts; only flag `pinpoint-ops#7` if its `next_due` date in the `chores-state` block has passed.
 
 ---
 
@@ -136,8 +116,7 @@ Synthesize all gathered data into the format in [references/briefing-output.md](
 
 ## Step 3 — Propose Next Work
 
-After the briefing, propose one specific bead to pick up (from `bd ready`, prioritized by P-level and
-relation to open PRs). Reference bead ID and title. Wait for user confirmation before claiming.
+After the briefing, propose one specific GitHub Issue (or `ownerless` PR/issue) to pick up — prioritized by Project #1 `Priority` (`P0`/`P1` first), `Ready` status, and relation to open PRs. Reference `#N` and title. Wait for user confirmation before adopting (`--remove-label ownerless`) or moving to `In Progress`.
 
 ---
 

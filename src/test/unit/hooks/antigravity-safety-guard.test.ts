@@ -646,7 +646,7 @@ describe("Prose, heredocs, quotes, comments, and command substitutions", () => {
     "echo 'rm -rf / && git reset --hard && gh pr merge 1 --admin'",
     'echo "Avoid git push --force, supabase db push, and kill -9"',
     "rg 'git reset --hard|gh pr checkout|supabase db reset' docs/",
-    "bd comments add PP-123 'Documented git rebase and docker rm guards'",
+    "gh issue comment 123 --body 'Documented git rebase and docker rm guards'",
     "git status # never run rm -rf / or git reset --hard",
     "cat <<< 'git reset --hard && gh pr merge 1 --admin'",
     `git commit -m "$(cat <<'EOF'

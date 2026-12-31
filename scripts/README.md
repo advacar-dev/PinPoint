@@ -32,13 +32,11 @@ Main worktree uses default ports (slot 0). All others get dynamically allocated 
 
 ## Tool Ownership
 
-| Surface                                      | Authority                                                                                                                            |
-| :------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------- |
-| Project Node, Python, Ruff, and Supabase CLI | Exact pins in `mise.toml`; resolved artifacts in `mise.lock`                                                                         |
-| pnpm executable                              | Exact version and sha512 integrity in `package.json#packageManager`, installed by mise                                               |
-| Project commands                             | `package.json#scripts`; mise resolves tools but does not duplicate the task namespace                                                |
-| Local `bd` and Dolt                          | User-global mise declarations in dotfiles, checked against `scripts/beads-compatibility.json` by a dotfiles test                     |
-| Cloud-routine `bd` and Dolt                  | `scripts/beads-cloud-setup.sh` plus `scripts/beads-cloud-init.sh`, installing exactly the pins in `scripts/beads-compatibility.json` |
+| Surface                                      | Authority                                                                              |
+| :------------------------------------------- | :------------------------------------------------------------------------------------- |
+| Project Node, Python, Ruff, and Supabase CLI | Exact pins in `mise.toml`; resolved artifacts in `mise.lock`                           |
+| pnpm executable                              | Exact version and sha512 integrity in `package.json#packageManager`, installed by mise |
+| Project commands                             | `package.json#scripts`; mise resolves tools but does not duplicate the task namespace  |
 
 Vercel does not install or invoke mise. `package.json#engines` is its Node
 compatibility contract, and `vercel-build` runs `next build` only to produce

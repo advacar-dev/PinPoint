@@ -8,33 +8,25 @@
 📅 Date: [today]
 
 ## 🚨 Needs Immediate Attention
-[Anything failing on main, critical security alerts, P0 bugs, high-severity open `security` beads needing attention]
+[Anything failing on main / Deploy Gate / Nightly, critical security alerts, P0/P1 bugs, or unowned security issues]
 
 ## 🔐 Security
 pnpm audit:    [X vulns (critical/high/moderate)] or ✅ clean
 Dependabot:    [X open alerts] — link to any mergeable PRs
-Security beads: [X open `security`-labeled beads] — list by severity, or ✅ none open
 
 ## 📋 Open PRs
 [Table from `gh pr list`: PR# | Title | CI | Review | Gate | Merge]
-Highlight: any with failing CI or stale > 7 days
+Highlight: any with `ownerless` label, failing CI, or stale > 7 days
 
 ## 🏗️ Main Branch Health
-[Newest executed CI push-run on main's tip: pass/fail — or flag an all-cancelled window where nothing has tested the tip yet]
-[Flag with link when the tip's run did not pass]
+[Newest executed Deploy Gate & Nightly runs on main: pass/fail — flag with link when any tip run did not pass]
 
-## 🐛 New GitHub Issues (last 5 days)
-[List: #NNN Title (created X days ago) — [in beads / NOT TRACKED]]
-
-## 🗂️ Triage queue
-Needs you:    [count of open `human` beads, and the newest few — note which the triage routine filed vs. which a session did]
-Failed runs:  [each open `nightly-report` bead: ID and where the run stopped — or "none"]
-
-## 📦 Beads State
-Ready to pick up: [top 5 from `bd ready`]
-In progress:     [from `bd list --status=in_progress`]
-Newly unblocked: [blockers resolved — check `bd blocked` for items whose blocker PRs just merged]
-Recently closed: [from `bd list --status=closed --limit 5`]
+## 📦 Project #1 & GitHub Issues
+In progress:   [items with Project #1 Status = `In Progress`]
+Ready (top):   [top 5 `Ready` items ordered by Priority `P0` → `P3`]
+P0 / P1 open:  [any `P0` or `P1` issues not yet `In Progress` or `In Review`]
+Ownerless:     [`ownerless` issues opened by scheduled routines/bots awaiting adoption — or ✅ none]
+New (5 days):  [#NNN Title (created YYYY-MM-DD)]
 
 ## 🌿 Worktree Health
 [From worktree_reap.py: reapable, review, and active worktrees; orphan stacks and slots; anything UNKNOWN]

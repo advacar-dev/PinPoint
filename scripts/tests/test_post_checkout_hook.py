@@ -24,14 +24,12 @@ def untrusted_mise_worktree(tmp_path: Path) -> dict[str, Path | dict[str, str]]:
     worktree = tmp_path / "linked-worktree"
     main_worktree = tmp_path / "main-worktree"
     bin_dir = tmp_path / "bin"
-    global_bin_dir = home / ".local" / "share" / "mise" / "installs" / "beads"
 
     for directory in (
         home,
         worktree,
         main_worktree / "scripts",
         bin_dir,
-        global_bin_dir,
     ):
         directory.mkdir(parents=True)
 
@@ -40,36 +38,13 @@ def untrusted_mise_worktree(tmp_path: Path) -> dict[str, Path | dict[str, str]]:
     (worktree / "supabase").mkdir()
     (worktree / "supabase" / "config.toml.template").write_text("")
 
-    beads_log = tmp_path / "beads.log"
     setup_log = tmp_path / "setup.log"
     mise_log = tmp_path / "mise.log"
-
-    # This is the direct binary selected from the trusted user-global config.
-    global_bd = global_bin_dir / "bd"
-    global_bd.write_text(
-        f'''#!/bin/sh
-printf '%s\n' "$*" > "{beads_log}"
-'''
-    )
-
-    # The PATH entry models a mise shim in an untrusted project. Any regression
-    # back to invoking bare `bd` fails with the same class of error as mise.
-    shim_bd = bin_dir / "bd"
-    shim_bd.write_text(
-        """#!/bin/sh
-echo 'mise ERROR Config files in the worktree are not trusted' >&2
-exit 1
-"""
-    )
 
     mise = bin_dir / "mise"
     mise.write_text(
         f'''#!/bin/sh
 printf '%s\n' "$*" > "{mise_log}"
-if [ "$1" = "-C" ] && [ "$2" = "{home}" ] && [ "$3" = "which" ] && [ "$4" = "bd" ]; then
-  printf '%s\n' "{global_bd}"
-  exit 0
-fi
 echo 'mise ERROR untrusted project config was parsed' >&2
 exit 1
 '''
@@ -90,14 +65,6 @@ exit 0
 '''
     )
 
-    timeout = bin_dir / "timeout"
-    timeout.write_text(
-        """#!/bin/sh
-shift
-exec "$@"
-"""
-    )
-
     setup = main_worktree / "scripts" / "worktree_setup.py"
     setup.write_text(
         f'''from pathlib import Path
@@ -105,7 +72,7 @@ Path("{setup_log}").write_text("ran")
 '''
     )
 
-    for executable in (global_bd, shim_bd, mise, git, timeout):
+    for executable in (mise, git):
         executable.chmod(0o755)
 
     env = os.environ.copy()
@@ -118,14 +85,13 @@ Path("{setup_log}").write_text("ran")
 
     return {
         "worktree": worktree,
-        "beads_log": beads_log,
         "setup_log": setup_log,
         "mise_log": mise_log,
         "env": env,
     }
 
 
-def test_post_checkout_uses_global_bd_without_trusting_project_config(
+def test_post_checkout_runs_setup_without_parsing_untrusted_mise_config(
     untrusted_mise_worktree: dict[str, Path | dict[str, str]],
 ) -> None:
     worktree = untrusted_mise_worktree["worktree"]
@@ -143,34 +109,8 @@ def test_post_checkout_uses_global_bd_without_trusting_project_config(
     )
 
     assert result.returncode == 0, result.stderr
-    assert untrusted_mise_worktree["beads_log"].read_text().strip() == (
-        f"hooks run post-checkout {ZERO_SHA} {HEAD_SHA} 1"
-    )
     assert untrusted_mise_worktree["setup_log"].read_text() == "ran"
-    assert untrusted_mise_worktree["mise_log"].read_text().strip() == (
-        f"-C {env['HOME']} which bd"
-    )
-
-
-def test_normal_project_bd_command_remains_fail_closed(
-    untrusted_mise_worktree: dict[str, Path | dict[str, str]],
-) -> None:
-    worktree = untrusted_mise_worktree["worktree"]
-    env = untrusted_mise_worktree["env"]
-    assert isinstance(worktree, Path)
-    assert isinstance(env, dict)
-
-    result = subprocess.run(
-        ["bd", "version"],
-        cwd=worktree,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-    assert result.returncode != 0
-    assert "not trusted" in result.stderr
+    assert not untrusted_mise_worktree["mise_log"].exists()
 
 
 def test_real_untrusted_dependency_empty_worktree_uses_project_pins(
@@ -243,9 +183,7 @@ def test_real_untrusted_dependency_empty_worktree_uses_project_pins(
         f'if [ "$1" = "--version" ]; then echo \'{mismatched_pnpm_version}\'; exit 0; fi\n'
         "echo 'global pnpm must not install dependencies' >&2\nexit 92\n"
     )
-    beads_log = tmp_path / "beads.log"
-    (bin_dir / "bd").write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" > '{beads_log}'\n")
-    for executable in (bin_dir / "node", bin_dir / "pnpm", bin_dir / "bd"):
+    for executable in (bin_dir / "node", bin_dir / "pnpm"):
         executable.chmod(0o755)
 
     (main_worktree / ".husky").mkdir()
@@ -398,7 +336,4 @@ def test_real_untrusted_dependency_empty_worktree_uses_project_pins(
     assert result.returncode == 0, result.stderr
     assert "worktree_setup: status=ready" in result.stderr
     assert (linked_worktree / "node_modules" / ".modules.yaml").is_file()
-    assert (
-        beads_log.read_text().strip() == f"hooks run post-checkout {ZERO_SHA} {head} 1"
-    )
     assert not global_tool_log.exists(), global_tool_log.read_text()

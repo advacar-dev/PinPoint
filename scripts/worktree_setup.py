@@ -811,16 +811,6 @@ def generate_launch_json(worktree_path: Path, port_config: PortConfig) -> None:
             }
         )
 
-    # Bead Me Up Scotty — host-global beads viewer, attach-only (no command:
-    # the server is started outside the worktree). Port is fixed, not slotted.
-    configurations.append(
-        {
-            "name": "scotty",
-            "url": "http://localhost:8765/p/pinpoint",
-            "port": 8765,
-        }
-    )
-
     content = json.dumps(
         {
             "version": "0.0.1",
@@ -1326,16 +1316,6 @@ def main() -> int:
     write_protected_file(env_path, env_content)
 
     generate_launch_json(worktree_path, port_config)
-
-    # Set up beads redirect
-    main_beads = main_wt / ".beads"
-    wt_beads = worktree_path / ".beads"
-    if main_beads.is_dir() and not (wt_beads / "dolt").exists():
-        wt_beads.mkdir(exist_ok=True)
-        redirect_file = wt_beads / "redirect"
-        if not redirect_file.exists():
-            rel_path = os.path.relpath(main_beads, worktree_path)
-            redirect_file.write_text(rel_path + "\n")
 
     # Verify / install dependencies
     if dependencies_ready:

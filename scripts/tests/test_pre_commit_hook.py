@@ -15,7 +15,7 @@ RIGHT_MARKER = ">" * 7
 
 
 def _init_repo(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
-    """Create an isolated git repo on a feature branch with stubbed pnpm and bd."""
+    """Create an isolated git repo on a feature branch with stubbed pnpm."""
     repo = tmp_path / "repo"
     bin_dir = tmp_path / "bin"
     pnpm_log = tmp_path / "pnpm.log"
@@ -28,10 +28,7 @@ def _init_repo(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
 
     pnpm_stub = bin_dir / "pnpm"
     pnpm_stub.write_text(f'#!/bin/sh\nprintf \'%s\\n\' "$*" >> "{pnpm_log}"\nexit 0\n')
-    bd_stub = bin_dir / "bd"
-    bd_stub.write_text("#!/bin/sh\nexit 0\n")
-    for executable in (pnpm_stub, bd_stub):
-        executable.chmod(0o755)
+    pnpm_stub.chmod(0o755)
 
     env = os.environ.copy()
     fake_home = tmp_path / "home"

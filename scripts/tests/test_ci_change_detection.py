@@ -177,19 +177,12 @@ def test_recent_non_website_prs_bypass_tests(
             ".github/renovate.json",
             ".github/workflows/ownerless-renovate-issues.yaml",
             "AGENTS.md",
-            "docs/runbooks/cloud-routines-beads-access.md",
         ],
         "PR #2045 (fix: pin worktree bootstrap)": [
             "scripts/README.md",
             "scripts/tests/test_post_checkout_hook.py",
             "scripts/tests/test_worktree_setup.py",
             "scripts/worktree_setup.py",
-        ],
-        "PR #2044 (fix: beads cloud assets)": [
-            "docs/runbooks/cloud-routines-beads-access.md",
-            "scripts/beads-cloud-setup.sh",
-            "scripts/beads-compatibility.json",
-            "scripts/tests/test_beads_compatibility.py",
         ],
     }
 
@@ -214,7 +207,6 @@ def test_package_json_prs_trigger_tests(
             "AGENTS.md",
             "package.json",
             "scripts/README.md",
-            "scripts/tests/test_beads_compatibility.py",
             "scripts/tests/test_worktree_reap.py",
         ],
         "PR #2067 (feat: compact E2E output)": [
@@ -275,7 +267,7 @@ def test_scripts_non_code_files_bypass_tests(
         "scripts/check-pytest.sh",  # top-level .sh
         "scripts/workflow/heavy-run.sh",  # nested .sh
         "scripts/requirements.txt",  # data
-        "scripts/beads-compatibility.json",  # data
+        "scripts/workflow/ui-screenshot-manifest.json",  # data
         "scripts/sql/readonly-role.sql",  # data
         "scripts/tests/test_dev_status.py",  # python test tree
     ]
