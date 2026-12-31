@@ -1,5 +1,7 @@
 # PinPoint Test-Pruning Campaign
 
+Campaigns are run by Tim's own agents. In a contributor's fork, do a focused audit from [SKILL.md](SKILL.md) instead.
+
 A campaign prunes one subsystem's whole test surface, such as a feature area (machines, issues, notifications) or a test layer (the E2E suite, PGlite integration). Everything in [SKILL.md](SKILL.md) applies to every lane: the retention bar, candidate evidence, edit shape, and validation.
 
 A campaign is tracked as a **parent GitHub Issue** (`Task`) with **one sub-issue per lane** (`docs/agents/issue-tracker.md` — each lane lands as its own independent PR, which is an earned multi-PR sub-issue slice). A baseline pass runs first. Each lane sub-issue then lands as its own PR so every review covers one production owner. The GitHub Issues are the durable record (`gh issue`), and each session reads its lane issue before starting:

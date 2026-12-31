@@ -76,20 +76,27 @@ This works on macOS and Linux. **On Windows, use [WSL](https://learn.microsoft.c
 
 1. On Ubuntu or Debian, including in WSL, first run `sudo apt install git curl libatomic1`. Node does not start without the last one.
 2. Install Git and [mise](https://mise.jdx.dev/getting-started.html) **2026.11.7 or newer**, [activate mise in your shell](https://mise.jdx.dev/getting-started.html#activate-mise), and open a new terminal. mise installs the right versions of Node, pnpm, and the other tools.
-3. Run:
+3. [Fork the repository](https://github.com/advacar-dev/PinPoint/fork) on GitHub, then clone your fork. Replace `<your-username>`:
 
    ```bash
-   git clone https://github.com/advacar-dev/PinPoint.git
+   git clone https://github.com/<your-username>/PinPoint.git
    cd PinPoint
+   git remote add upstream https://github.com/advacar-dev/PinPoint.git
+   ```
+
+   Only looking? Skip the fork and clone `https://github.com/advacar-dev/PinPoint.git`.
+
+4. Install and start it:
+
+   ```bash
    mise trust
    mise install --locked node pnpm
    pnpm install
    pnpm run dev:lite
    ```
 
-4. Open the address it prints. You are signed in as a sample admin, with sample machines and issues in a database of your own. There is nothing to configure.
+5. Open the address it prints. You are signed in as a sample admin, with sample machines and issues in a database of your own. There is nothing to configure.
 
-- **Contributing?** Clone your own fork instead of the main repository.
 - **Next time**, you only need `pnpm run dev:lite`.
 - **Start over with fresh data:** `pnpm run dev:lite --reset`
 - **Stop it:** Ctrl-C, or `pnpm run dev:lite --stop` from another terminal
