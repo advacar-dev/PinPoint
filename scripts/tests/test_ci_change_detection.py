@@ -155,10 +155,10 @@ def test_recent_non_website_prs_bypass_tests(
             "scripts/tests/test_pytest_output_policy.py",
         ],
         "PR #2070 tooling subset (without TS unit tests)": [
-            ".agents/skills/pinpoint-pr-workflow/SKILL.md",
-            ".claude/hooks/verify-guard-stack.cjs",
+            ".agents/skills/pinpoint-testing/SKILL.md",
+            ".claude/hooks/worktree-create.sh",
             ".claude/settings.json",
-            "scripts/tests/test_node_hook_paths.py",
+            "scripts/tests/test_worktree_create_hook.py",
         ],
         "PR #2055 (fix: hide pytest locals)": [
             "pytest.ini",
@@ -166,13 +166,11 @@ def test_recent_non_website_prs_bypass_tests(
             "scripts/tests/test_pytest_output_policy.py",
         ],
         "PR #2053 (feat: delegate PR watcher)": [
-            ".agents/skills/pinpoint-pr-workflow/SKILL.md",
             "scripts/tests/test_pr_watch.py",
             "scripts/workflow/AGENTS.md",
             "scripts/workflow/pr-watch.py",
         ],
         "PR #2046 (chore: tag bot PRs)": [
-            ".agents/skills/pinpoint-pr-workflow/SKILL.md",
             ".github/dependabot.yml",
             ".github/renovate.json",
             ".github/workflows/ownerless-renovate-issues.yaml",
@@ -211,8 +209,6 @@ def test_package_json_prs_trigger_tests(
         ],
         "PR #2067 (feat: compact E2E output)": [
             "package.json",
-            "scripts/tests/test_e2e_all_isolated.py",
-            "scripts/workflow/e2e-all-isolated.sh",
         ],
         "PR #2063 (feat: quiet status output)": [
             "package.json",
@@ -265,7 +261,7 @@ def test_scripts_non_code_files_bypass_tests(
         "scripts/worktree_setup.py",  # top-level .py
         "scripts/dev-status.sh",  # top-level .sh
         "scripts/check-pytest.sh",  # top-level .sh
-        "scripts/workflow/heavy-run.sh",  # nested .sh
+        "scripts/workflow/integration-test.sh",  # nested .sh
         "scripts/requirements.txt",  # data
         "scripts/workflow/ui-screenshot-manifest.json",  # data
         "scripts/sql/readonly-role.sql",  # data
@@ -280,8 +276,8 @@ def test_ts_unit_tests_trigger_ci_tests(
     paths_filter: PathsFilterSimulator,
 ) -> None:
     """TypeScript/Vitest unit tests under src/test/unit/** must trigger the path-filtered CI jobs."""
-    pr_2070_ts_tests = ["src/test/unit/hooks/verify-guard-stack.test.ts"]
-    has_code, _ = paths_filter.evaluate(pr_2070_ts_tests)
+    sample_ts_tests = ["src/test/unit/scripts/query-readonly.test.ts"]
+    has_code, _ = paths_filter.evaluate(sample_ts_tests)
     assert has_code, (
         "TypeScript unit test changes must trigger CI tests (has_code=True)"
     )

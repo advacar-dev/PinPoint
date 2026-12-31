@@ -99,7 +99,7 @@ a blank Full-E2E cell is often correct by design) is in the
 | Collaborators & share / view links |  ✓   |      ✓      |   ✓   |    ✓     | `components/collections/CollectionShareDialog.test.tsx`, `collections-collaborators.test.ts`, `collections-pages.test.tsx`, `e2e/smoke/collections.spec.ts`, `e2e/full/collection-edit-sharing.spec.ts`                                                                             |
 | A person's machines (Owner filter) |  ✓   |      ✓      |   ✓   |          | `test/unit/components/profiles/owned-machines.test.tsx`, `machines-page.test.tsx`, `issue-export-scope.test.ts`, `e2e/smoke/owner-machines.spec.ts`                                                                                                                                 |
 | Tags (OPDB / manufacturer)         |  ✓   |      ✓      |       |          | `lib/tags/opdb.test.ts`, `opdb-tags.test.ts`, `manufacturer-tags.test.ts`                                                                                                                                                                                                           |
-| Hand-applied tags                  |  ✓   |      ✓      |   ✓   |    ✓     | `components/tags/MachineTagEditor.test.tsx`, `components/tags/AddTagTypeDialog.test.tsx`, `tag-actions.test.ts`, `hand-tags.test.ts`, `tags-pages.test.tsx`, `e2e/smoke/responsive-overflow.spec.ts`, `e2e/full/hand-tags.spec.ts`                                                  |
+| Hand-applied tags                  |  ✓   |      ✓      |   ✓   |    ✓     | `components/tags/MachineTagEditor.test.tsx`, `components/tags/AddTagTypeDialog.test.tsx`, `tag-actions.test.ts`, `hand-tags.test.ts`, `tags-pages.test.tsx`, `e2e/smoke/responsive-overflow-collections.spec.ts`, `e2e/full/hand-tags.spec.ts`                                      |
 
 ## PinballMap integration
 
@@ -159,7 +159,7 @@ a blank Full-E2E cell is often correct by design) is in the
 | Public reporting                  |  ✓   |      ✓      |   ✓   |    ✓     | `report/validation.test.ts`, `report/success/clear-draft.test.tsx`, `signup/signup-form.test.tsx`, `public-issue-submit.test.ts`, `e2e/smoke/public-reporting.spec.ts`, `e2e/full/public-reporting-extended.spec.ts` |
 | Public machine access             |      |      ✓      |   ✓   |    ✓     | `machines-page.test.tsx`, `e2e/smoke/proxy-boundary.spec.ts`, `e2e/full/machines-public-access.spec.ts`                                                                                                              |
 | Route protection / middleware     |  ✓   |             |   ✓   |          | `lib/supabase/middleware.test.ts`, `e2e/smoke/proxy-boundary.spec.ts`                                                                                                                                                |
-| Landing / about / terms / privacy |  ✓   |             |   ✓   |          | `(site)/site-pages.test.tsx`, `components/layout/HelpMenu.test.tsx`, `e2e/smoke/landing-page.spec.ts`, `e2e/smoke/responsive-overflow.spec.ts`                                                                       |
+| Landing / about / terms / privacy |  ✓   |             |   ✓   |          | `(site)/site-pages.test.tsx`, `components/layout/HelpMenu.test.tsx`, `e2e/smoke/landing-page.spec.ts`, `e2e/smoke/responsive-overflow-core.spec.ts`                                                                  |
 | Legacy resource redirects         |  ✓   |             |   ✓   |          | `(auth)/login-redirect.test.ts`, `e2e/smoke/legacy-resource-redirects.spec.ts`                                                                                                                                       |
 | Quick search                      |  ✓   |      ✓      |       |          | `components/layout/QuickSearch.test.tsx`, `quick-search.test.ts`                                                                                                                                                     |
 | Cookie consent                    |  ✓   |             |       |    ✓     | `lib/cookies/client.test.ts`, `components/CookieConsentBanner.test.tsx`, `e2e/full/cookie-consent.spec.ts`                                                                                                           |
@@ -172,7 +172,7 @@ a blank Full-E2E cell is often correct by design) is in the
 | ---------------------------- | :--: | :---------: | :---: | :------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Dashboard                    |  ✓   |      ✓      |       |    ✓     | `components/issues/QuickRecentIssues.test.tsx`, `dashboard.test.ts`, `e2e/full/dashboard.spec.ts`                                                                                                                                                |
 | Header / tab bar / nav       |  ✓   |             |   ✓   |    ✓     | `components/layout/AppHeader.test.tsx`, `components/layout/BottomTabBar.test.tsx`, `components/layout/HelpMenu.test.tsx`, `components/layout/user-menu-client.test.tsx`, `e2e/smoke/navigation.spec.ts`, `e2e/full/soft-keyboard-reflow.spec.ts` |
-| Responsive layout / overflow |      |             |   ✓   |    ✓     | `e2e/smoke/responsive-overflow.spec.ts` (canonical class D), `e2e/full/soft-keyboard-reflow.spec.ts`                                                                                                                                             |
+| Responsive layout / overflow |      |             |   ✓   |    ✓     | `e2e/smoke/responsive-overflow-{core,machines,collections}.spec.ts` (canonical class D), `e2e/full/soft-keyboard-reflow.spec.ts`                                                                                                                 |
 
 ## MCP server & API routes
 
@@ -205,7 +205,7 @@ a blank Full-E2E cell is often correct by design) is in the
 | Error reporting / Sentry policy |  ✓   |      ✓      |       |          | `app/error.test.tsx`, `lib/observability/sentry-policy.test.ts`, `api/client-logs.route.test.ts`                                   |
 | Config / env validation         |  ✓   |             |       |          | `test/config-validation.test.ts`, `test/unit/supabase-env.test.ts`                                                                 |
 | Codebase lint rules             |  ✓   |             |       |          | `test/lint/action-naming.test.ts`, `test/lint/oxlint-fixtures.test.ts`                                                             |
-| Script & hook guards            |  ✓   |             |       |          | `test/unit/scripts/db-target-guards.test.ts`, `test/unit/drizzle-push-guard.test.ts`, `test/unit/hooks/verify-guard-stack.test.ts` |
+| Script & hook guards            |  ✓   |             |       |          | `test/unit/scripts/db-target-guards.test.ts`, `test/unit/drizzle-push-guard.test.ts`, `scripts/tests/test_worktree_create_hook.py` |
 
 ## Known gaps worth a second look
 

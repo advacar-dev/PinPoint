@@ -5,7 +5,7 @@
  * check and the Service-tab CSV download journey.
  *
  * Lowered / deduplicated coverage:
- * - Info tab & Service tab overflow/a11y: `e2e/smoke/responsive-overflow.spec.ts`
+ * - Info tab & Service tab overflow/a11y: `e2e/smoke/responsive-overflow-machines.spec.ts`
  * - MachineIssuesCard rendering: `src/app/(app)/m/[initials]/machine-issues-card.test.tsx`
  * - `/m/new` non-admin Forbidden guard: `src/test/integration/new-machine-page.test.tsx`
  */

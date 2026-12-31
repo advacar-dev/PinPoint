@@ -7,7 +7,6 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).parent.parent.parent
 HOOK_PATH = REPO_ROOT / ".husky" / "pre-commit"
-PROTOTYPE_GUARD_PATH = REPO_ROOT / "scripts" / "hooks" / "prototype-clean-guard.sh"
 
 LEFT_MARKER = "<" * 7
 MID_MARKER = "=" * 7
@@ -19,12 +18,8 @@ def _init_repo(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     repo = tmp_path / "repo"
     bin_dir = tmp_path / "bin"
     pnpm_log = tmp_path / "pnpm.log"
-    (repo / "scripts" / "hooks").mkdir(parents=True)
+    repo.mkdir(parents=True)
     bin_dir.mkdir(parents=True)
-
-    shutil.copy2(
-        PROTOTYPE_GUARD_PATH, repo / "scripts" / "hooks" / "prototype-clean-guard.sh"
-    )
 
     pnpm_stub = bin_dir / "pnpm"
     pnpm_stub.write_text(f'#!/bin/sh\nprintf \'%s\\n\' "$*" >> "{pnpm_log}"\nexit 0\n')
@@ -56,7 +51,7 @@ def _init_repo(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
 
     (repo / "README.md").write_text("# Initial\n")
     subprocess.run(
-        ["git", "add", "README.md", "scripts/hooks/prototype-clean-guard.sh"],
+        ["git", "add", "README.md"],
         cwd=repo,
         env=env,
         check=True,

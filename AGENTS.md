@@ -28,13 +28,13 @@
 ### 2.2 Process rules
 
 1. **Escape parentheses in paths**: `src/app/\(app\)/page.tsx`.
-2. **Run `pnpm run check` + targeted tests locally before committing.** `pnpm run check` (~13s) is a **static** gate (types, lint, format, shell/YAML/Python linters — no unit tests, no pytest). Pair it with targeted unit/integration tests for changed code (§5 "Which tests to run"). Do **not** run full `preflight` locally on the Mac or Crabbox as a mandatory pre-PR gate — **PR CI and the Merge Queue (plus the upcoming deploy gate) are authoritative** (`pnpm run preflight` remains available as an optional fallback for risky migrations, auth, or middleware until the deploy gate lands).
+2. **Run `pnpm run check` + targeted tests locally before committing.** `pnpm run check` (~13s) is a **static** gate (types, lint, format, shell/YAML/Python linters — no unit tests, no pytest). Pair it with targeted unit/integration tests for changed code (§5 "Which tests to run"). Do **not** run full `preflight` locally as a mandatory pre-PR gate — **PR CI, the Merge Queue, and the Deploy Gate (`deploy-gate.yml`) are authoritative** (`pnpm run preflight` remains available as an optional local full-stack check).
 3. **Don't kill processes you didn't start** — see §4 Process safety.
 4. **Sync with merge, never rebase** — see §5 Branches.
 5. **Root checkout is read-only.** It stays on `main`. All work — including planning docs — happens in a linked worktree.
-6. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. **GitHub PR & issue writes run as `timothyfroehlich-agent` via `gh` CLI** (`scripts/workflow/pr-threads.py` for review-thread replies/resolutions; `gh pr merge --auto --squash` to enqueue into the merge queue); never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels. When Tim's sign-off is required (`pinpoint-gate`), request his review (`pinpoint-pr-workflow` §3.5), wait for his native GitHub `Approve` review, and report the PR ready (§5 "Handing a PR over to merge"). Full merge rules and the spec-PR standing exception live in `pinpoint-pr-workflow` Phase 4 and the `spec-driven-development` skill.
-7. **Issue tracking:** Track durable work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) via `gh issue` / `gh project` as `timothyfroehlich-agent` (default to zero sub-issues; link PRs with `Fixes #N` so issues close only on merge). `advacar-dev/PinPoint` is **public** — never include unpatched security vulnerabilities, secrets, member emails/UUIDs, billing figures, or private prod logs/ops in its Issues or PRs; file sensitive security/billing/ops work in private `advacar-dev/pinpoint-ops` (`gh issue create --repo advacar-dev/pinpoint-ops`) or private GitHub Security Advisories. See `docs/agents/issue-tracker.md`.
-8. **Early UI review gate (pre-E2E):** For non-trivial UI changes (new layouts, altered components, modified flows), get Tim's visual sign-off on rendered screenshots at desktop, large mobile (430px), and small mobile (320px) (`pinpoint-design-bible` §4) _before_ authoring or updating E2E tests. Enforced by `pinpoint-gate` via Tim's native GitHub `Approve` review; see `pinpoint-pr-workflow` §3.5 (for disposable presentation exploration, see §5 Prototype mode).
+6. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. Perform GitHub PR and issue writes via `gh` CLI (`scripts/workflow/pr-threads.py` for review-thread replies/resolutions; `gh pr merge --auto --squash` to arm auto-merge into the merge queue); agents run without `Admin` privileges (ruleset `6326455`) and must never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels. Arm auto-merge when marking a PR ready (§5 "Handing a PR over to merge"): low-risk PRs auto-merge once CI, `Claude Review`, and threads are clean; when `pinpoint-gate` holds UI or sensitive paths, request Tim's review (§5 "Getting a PR reviewed") and report the PR ready so his single native GitHub `Approve` review immediately queues and merges it.
+7. **Issue tracking:** Track durable work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) via `gh issue` / `gh project` (default to zero sub-issues; link PRs with `Fixes #N` so issues close only on merge). `advacar-dev/PinPoint` is **public** — never include unpatched security vulnerabilities, secrets, member emails/UUIDs, billing figures, or private prod logs/ops in its Issues or PRs (report vulnerabilities privately per `SECURITY.md`; file sensitive security/billing/ops work in private `advacar-dev/pinpoint-ops` via `gh issue create --repo advacar-dev/pinpoint-ops` or private GitHub Security Advisories). See `docs/agents/issue-tracker.md`.
+8. **Early UI review gate (pre-E2E):** For non-trivial UI changes (new layouts, altered components, modified flows), get Tim's visual sign-off on rendered screenshots at desktop (`1440×900`), large mobile (`430×932`), and small mobile (`320×568`) (`pinpoint-design-bible` §4, `node scripts/workflow/pr-screenshots.mjs`) _before_ authoring or updating E2E tests. Enforced by `pinpoint-gate` via Tim's native GitHub `Approve` review; see §5 "Getting a PR reviewed".
 
 ## 3. Agent Skills
 
@@ -48,7 +48,6 @@ Before working in an area covered by a skill, read `.agents/skills/<name>/SKILL.
 ### Host prerequisites
 
 - **`mise`** (≥ `2026.11.7`): `mise.toml` pins Node, Python, Ruff, zizmor, actionlint, and Supabase CLI; `package.json#packageManager` pins pnpm; `mise.lock` records resolved artifacts. Run `mise install --locked`. Keep project commands in `package.json#scripts` (not mise tasks). In pnpm 11+, `overrides`, `peerDependencyRules`, and package settings live in `pnpm-workspace.yaml` (never `package.json`). Keep pnpm self-switching off (`pmOnFail: ignore`): environment documents in `pnpm-lock.yaml` hide packages from GitHub's dependency graph.
-- **`GNU parallel`**: provides `sem` for host-wide `heavy-run.sh` slots (`pnpm run agent-load`).
 - **`pytest`**: install into the mise-selected Python (`mise exec -- python3 -m pip install -r scripts/requirements.txt`) for `pnpm run check:python`.
 
 ### Worktrees & ports
@@ -64,14 +63,14 @@ Husky's `post-checkout` hook runs `scripts/worktree_setup.py`, which installs de
 
 **Default to `pnpm run dev:lite`** for UI, page, Server Action, and query work: no Docker, no Supabase, no `.env.local`, seeded and signed in as admin on first run (`preview_start` name `next-lite`). Restart it to apply a new migration; `--reset` reseeds, `--stop` stops it, and email is printed to its log. Use the full stack below for E2E, sign-up, Discord sign-in or linking, password reset, MCP OAuth, and RLS or pooler behavior. Inside a transaction, a query through `db` instead of `tx` times out there: fix the query. Details: `scripts/README.md`.
 
-Start what you need yourself; leave it running while work is in flight, and stop it after merge (`pinpoint-pr-workflow` Phase 5.2).
+Start what you need yourself; leave it running while work is in flight, and stop it after merge.
 
 - **One stack per checkout**, on this machine's Docker, kept across branch switches. Always go through `pnpm supabase:start|stop|status` and `pnpm run db:reset`: a bare `supabase start` or `supabase db reset` picks a stack by branch name and creates an extra, empty one. `pnpm supabase:destroy` deletes the stack and its data.
-- **Start / bootstrap**: `open -a OrbStack` if local Docker is down; `pnpm supabase:start`; a new stack is empty, so follow it with `pnpm run db:reset` (tables and sample data). If stuck containers block startup, ask the user.
+- **Start / bootstrap**: ensure your local Docker runtime is running; `pnpm supabase:start`; a new stack is empty, so follow it with `pnpm run db:reset` (tables and sample data). If stuck containers block startup, ask the user.
 
 ### Process safety
 
-Only stop services you started in this session, by specific PID or worktree-local commands: `pnpm run dev:stop` for Next.js (never raw `kill`, which prompts and risks other worktrees) and `pnpm supabase:stop` for Supabase. Exception: after your PR merges, stop your own worktree's stack if no session is using it (`pinpoint-pr-workflow` Phase 5.2).
+Only stop services you started in this session, by specific PID or worktree-local commands: `pnpm run dev:stop` for Next.js (never raw `kill`, which prompts and risks other worktrees) and `pnpm supabase:stop` for Supabase. Exception: after your PR merges, stop your own worktree's stack if no session is using it.
 
 **Forbidden without explicit permission**: `supabase stop --all`, `pkill`/`killall` against process names, `docker stop` on containers you didn't start.
 
@@ -92,11 +91,6 @@ Compact output by default (`:human` variants stream); compact failure logs live 
 - `pnpm run dev:status` — worktree-port-aware Next.js / Supabase / Postgres health check (use instead of ad-hoc `curl`).
 - `pnpm run dev:stop` — stop this worktree's Next.js server and children safely (use instead of `kill`).
 - `pnpm run clean:next` — delete worktree `.next` cache after stopping the dev server (use instead of `rm -rf .next`).
-- `pnpm run agent-load` — inspect macOS `heavy-run.sh` slot holders (1 heavy slot, 2 dev slots; exits 75 after 5m wait — offload heavy runs to Crabbox or CI rather than retrying).
-
-### Prototype mode (rapid iteration)
-
-Only when the user explicitly asks for "prototype mode" / "rapid iteration" / "just explore" **for UI/UX work**, load `pinpoint-prototype-mode`. Scoped strictly to **presentation only** — never backend, data layer, auth, permissions, or migrations. Full rigor is the default; never self-elect.
 
 ### Which tests to run
 
@@ -104,7 +98,7 @@ Only when the user explicitly asks for "prototype mode" / "rapid iteration" / "j
 2. **Pure logic / utils / UI components** → `pnpm run check` + targeted unit tests (`pnpm exec vitest run --project unit <path>`). For non-trivial UI changes, **stop for Early UI Review** before authoring/running E2E specs.
 3. **DB queries / Server Actions / permissions / schema & migrations** → `pnpm run check` + targeted PGlite integration tests (`pnpm run test:integration:target -- <path>`), plus `pnpm run db:migrate` locally for schema/migration changes.
 4. **Auth / permissions / middleware & targeted E2E** → targeted E2E/smoke specs (`pnpm exec playwright test e2e/path/file.spec.ts --project=chromium`, ~15–30s) or let CI cover them. **Never** invoke `pnpm exec playwright test` with no spec path — it runs every spec in one process and cross-contaminates seed state.
-5. **Heavy suites & final pre-review** → do **not** run mandatory local `preflight`, full E2E sweeps, or full DB-reset suites on the Mac/Crabbox before opening a PR. Push and let **PR CI and the Merge Queue** (plus the upcoming deploy gate) run authoritative full validation; `pnpm run preflight` remains available as an optional fallback for risky migrations/auth/middleware until the deploy gate lands, and Crabbox is available when reproducing/debugging a heavy failure.
+5. **Heavy suites & final pre-review** → do **not** run mandatory local `preflight`, full E2E sweeps, or full DB-reset suites before opening a PR. Push and let **PR CI, the Merge Queue, and the Deploy Gate (`deploy-gate.yml`)** run authoritative full validation (`pnpm run preflight` remains available as an optional local full-stack check for risky migrations, auth, or middleware).
 
 Report flaky tests; don't retry in a loop.
 
@@ -121,7 +115,6 @@ Try reproducing targeted failures locally first — seconds vs minutes, full dev
 
 - **Check conflicts first**: `gh pr view <PR> --json mergeable,mergeStateStatus`. `DIRTY`/`CONFLICTING` skips CI until resolved.
 - **Merge gates** (ruleset `6326455`): required checks (`CI Gate`, `Claude Review`, `pinpoint-gate`), all review threads resolved, and merging through the **merge queue** (`gh pr merge <PR> --auto --squash`). A branch behind `main` needs no update unless conflicting; merge `origin/main` locally (never `--rebase`).
-- **Bazzite runner**: merge-queue and same-repo runs may route to `bazzite-*` runners; re-runs fall back to `ubuntu-latest`; game mode takes Bazzite out of CI (`scripts/bazzite-runner/README.md`).
 
 ### Migration conflicts
 
@@ -129,37 +122,28 @@ Never resolve `drizzle/meta` conflicts manually — hand edits corrupt the `prev
 
 ### Getting a PR reviewed
 
-Open every agent-created PR as a **draft** (`gh pr create --draft`, running as `timothyfroehlich-agent`). For UI-touching PRs, show Tim screenshots while still a draft before E2E work (`pinpoint-pr-workflow` §3.5), then mark ready (`gh pr ready <PR>`). `pinpoint-gate` holds UI and sensitive-path PRs until Tim submits a native GitHub `Approve` review; request his review once the PR is ready for it (`pinpoint-pr-workflow` §3.5).
+Open every agent-created PR as a **draft** (`gh pr create --draft`). For UI-touching PRs, capture screenshots at the three review viewports (`1440×900`, `430×932`, `320×568` via `node scripts/workflow/pr-screenshots.mjs`) and show them to Tim while still a draft before E2E work, then mark ready (`gh pr ready <PR>`) and arm auto-merge (`gh pr merge <PR> --auto --squash`). `pinpoint-gate` holds UI and sensitive-path PRs until Tim submits a native GitHub `Approve` review; once CI, `Claude Review`, and threads are clean, provide a plain-language risk/UI summary and request his review (`gh pr edit <PR> --add-reviewer timothyfroehlich`).
 
-The required reviewer is **`Claude Review`** (`.github/workflows/claude-review.yaml`), which runs when marked ready and incrementally on every subsequent push (`/claude-review` re-runs on the current head). It skips fork PRs, which an agent reviews before Tim approves (`pinpoint-pr-workflow` Phase 3.4). Adjudicate every finding and resolve every thread. Local `/code-review` is optional. Full flow: `pinpoint-pr-workflow` Phase 3 and `docs/feature-specs/pr-lifecycle-monitoring.md`.
-
-### The `ownerless` label
-
-Unattended bots (scheduled cloud routines, Dependabot, Renovate) apply `ownerless` to PRs/issues with no owning session. Interactive sessions **never** add it to their own work. Adopting one from `gh pr list --label ownerless` means taking full review lifecycle ownership and removing the label (`gh pr edit <n> --remove-label ownerless`). Details: `pinpoint-pr-workflow` Phase 2.
+The required reviewer is **`Claude Review`** (`.github/workflows/claude-review.yaml`), which runs when marked ready and incrementally on every subsequent push (`/claude-review` re-runs on the current head). It skips fork PRs, which an agent reviews before Tim approves. Adjudicate every finding and resolve every thread. Local `/code-review` is optional. Full spec: `docs/feature-specs/pr-lifecycle-monitoring.md`.
 
 ### Handing a PR over to merge
 
-Without Tim's explicit merge request, report the PR ready with its URL and `gh pr checks <PR> --required` output (spec-PR exception: `pinpoint-pr-workflow` Phase 4.1). After merge, reap the worktree (`python3 scripts/worktree_reap.py --apply --branch <branch>`) and run `pinpoint-pr-workflow` Phase 5 cleanup.
+Arm auto-merge (`gh pr merge <PR> --auto --squash`) when marking a PR ready. Low-risk PRs enqueue and squash-merge automatically once CI, `Claude Review`, and every thread are clean; for PRs held by `pinpoint-gate`, request Tim's review and report the PR ready with its URL, `gh pr checks <PR> --required` output, and risk/UI summary so his native GitHub `Approve` review triggers the merge. After merge, stop any worktree dev/Supabase services you started and reap the worktree (`python3 scripts/worktree_reap.py --apply --branch <branch>`).
 
 ### Review comments
 
 Canonical rubric: `REVIEW.md` at the repo root. For every review comment (Tim, Claude Review, or another agent): fix the code, OR decline with a one-sentence reply via `python3 scripts/workflow/pr-threads.py reply <PR> <comment-id> --body "<reply>"` and resolve the thread (`python3 scripts/workflow/pr-threads.py resolve <PRRT_...>`). Sign replies (`—Claude`, `—Antigravity`). No silent ignores.
 
-### Superpowers lifecycle
-
-When running the superpowers plugin lifecycle (`brainstorming → writing-plans → subagent-driven-development → finishing-a-development-branch`), load `pinpoint-superpowers-bridge` — it overrides steps that conflict with PinPoint rules (local merges, raw worktree removal, generic tests, uncapped subagents, review replies).
-
 ## 6. Working style
 
 - **Don't make my calls for me.** Wait for Tim's answer on multi-option questions before acting, even in autonomous mode. Autonomous mode covers _operational_ calls (continuing work, tool choices, cleanup), **not** taste decisions (layout, color, copy, IA, scope tradeoffs).
-- **PR lifecycle is agent-owned.** Drive PRs through CI, `pinpoint-gate` screenshots/summary, marking ready, and Claude Review thread adjudication as `timothyfroehlich-agent` via `gh` CLI and `scripts/workflow/pr-threads.py` (`pinpoint-pr-workflow`).
-- **Link markdown files by absolute path** (e.g. `/Users/froeht/Code/PinPoint/docs/...`) so cmux opens them directly.
+- **PR lifecycle is agent-owned.** Drive PRs through CI, `pinpoint-gate` screenshots/summary, marking ready, and Claude Review thread adjudication via `gh` CLI and `scripts/workflow/pr-threads.py`.
 - **"Shipped" means live in production — deployed, nothing less.** Match the word to the rung: _implemented_ (code written, local checks green), _PR opened / in review_, _merged_ (on `main`), _shipped_ (live in prod).
 - **Polish before shipping — no "fast follow."** Slice large work into smaller _complete_ features rather than shipping half-done work with promised follow-ups.
 
 ## 7. Deployment
 
-- **Supabase (`pinpoint-prod`, Live, Pro):** real user data; daily backups with 7-day retention, no PITR (asserted weekly by `pnpm run chores:backups`). Local `db:reset` is OK; **prod is NEVER `db:reset` — only `db:migrate`**. Prod-mutating Supabase surfaces are gated (`CORE-SEC-010`).
+- **Supabase (`pinpoint-prod`, Live, Pro):** real user data; daily backups with 7-day retention, no PITR (asserted weekly by `pnpm run chores:backups`). Local `db:reset` is OK; **prod is NEVER `db:reset` — only `db:migrate`**. Prod mutations are prohibited outside CI / `deploy-gate.yml` (`CORE-SEC-010`).
 - **Pooler connection (`:6543`):** app and scripts use `POSTGRES_URL` (Supavisor transaction pooler, IPv4) with **`prepare: false`** and **`max_pipeline: 1`** on every porsager client (`src/server/db/index.ts`, `scripts/lib/pg-client.mjs`). **Never reintroduce `prepare: true` or remove `max_pipeline: 1` on `:6543`.** Full endpoint reference and incident writeups: `pinpoint-deployment`.
 - **Production deploys & migrations:** promotion order, stuck-migration recovery (`scripts/mark-migration-applied.ts`), and env-var footguns live in `pinpoint-deployment`.
 - **`pnpm audit` gate:** CI audits lockfile/workspace changes (and nightly runs on `main`) fail-closed via `pnpm audit --audit-level=high` on any actionable high/critical advisory or registry failure (`docs/feature-specs/release-pipeline.md` §2.3, `pinpoint-deployment`).

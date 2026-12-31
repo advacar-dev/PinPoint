@@ -19,17 +19,4 @@ PinPoint uses single-context domain documentation. See `docs/agents/domain.md`.
 `REVIEW.md` at the repo root is the canonical review rubric. Read it before launching the code-review skill.
 
 The required review is the automated `Claude Review` CI check; a local `/code-review`
-is optional. The flow is canonical in AGENTS.md §5 "Getting a PR reviewed" and
-`pinpoint-pr-workflow` Phase 3.4.
-
-### Sandbox network isolation
-
-- `gh` CLI TLS errors are fixed by `enableWeakerNetworkIsolation: true` in `.claude/settings.local.json`.
-
-### Status Vocabulary
-
-- **"Shipped" means the change is live in production — deployed, nothing less.** Never call work "shipped" at an earlier stage. Use precise words for the rungs below it: _implemented_ (code written, local checks green), _PR opened / in review_ (pushed, PR exists, CI pending), _merged_ (on `main`). Match the word to the actual rung — don't let an earlier stage borrow a later word.
-
-### Session Completion (Claude Code specifics)
-
-The merge and post-merge steps (`pinpoint-pr-workflow` skill, Phases 4–5) apply to the lead agent and solo sessions.
+is optional. The flow is canonical in `AGENTS.md` §5 "Getting a PR reviewed".

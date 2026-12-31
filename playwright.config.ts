@@ -24,11 +24,11 @@ const webServerStdout = process.env["PLAYWRIGHT_STDOUT"] ?? "ignore";
 const webServerStderr = process.env["PLAYWRIGHT_STDERR"] ?? "pipe";
 
 // Which server the suite runs against (PP-izj5). Unset or `dev` keeps
-// `next dev`, the default for local runs, preflight and crabbox jobs.
+// `next dev`, the default for local runs and preflight.
 // `start` runs a production build (`next build && next start`), which CI's
 // E2E jobs select so first-visit route compiles cannot eat the navigation
-// timeout (PP-rj2x, PP-po96). Deliberately not keyed on `CI`: crabbox sets
-// CI=1 and stays on dev unless this is set too.
+// timeout (PP-rj2x, PP-po96). Deliberately not keyed on `CI` so runners that
+// set `CI=1` stay on `dev` unless `PLAYWRIGHT_WEB_SERVER=start` is set too.
 const webServerMode = process.env["PLAYWRIGHT_WEB_SERVER"] ?? "dev";
 if (webServerMode !== "dev" && webServerMode !== "start") {
   throw new Error(

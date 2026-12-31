@@ -6,9 +6,23 @@ read before touching the PinballMap integration (`src/lib/pinballmap/`).
 
 | File                      | What                                                                                   | Provenance                                                             |
 | :------------------------ | :------------------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
-| `pinballmap-llms.txt`     | PBM's own API guidance for AI assistants — auth, rate limits, anti-patterns, endpoints | Fetched verbatim from `https://pinballmap.com/llms.txt` (2026-09-30)   |
+| `pinballmap-llms.txt`     | PBM's own API guidance for AI assistants — auth, rate limits, anti-patterns, endpoints | Fetched verbatim from `https://pinballmap.com/llms.txt` (2026-12-30)   |
 | `pinballmap-robots.txt`   | PBM's robots policy — blocks AI crawlers from the site                                 | Fetched verbatim from `https://pinballmap.com/robots.txt` (2026-12-04) |
 | `pinballmap-api-terms.md` | Our distilled conduct + attribution notes, with sources                                | Authored by us, cites llms.txt + FAQ                                   |
+
+> **2026-12-30 refresh — `llms.txt` refreshed verbatim (`Last updated: 2026-12-22`).**
+> PBM's `llms.txt` added an **`## Error Handling`** section codifying the exact
+> status-and-body error precedence (`429` rate limit, other non-2xx with
+> singular `{"error":"message"}` on newer endpoints, and HTTP `200` with an
+> `errors` string or array of strings on legacy endpoints — requiring clients to
+> check both `error` and `errors` on every response body) and listed
+> `GET /api/v1/locations/most_saved.json` under Locations. **We already comply —
+> no client changes needed:** `pbmErrorMessage()`, `readJson()`, streaming
+> `readRegionLmxes()`, `authDetails()`, and `writeRequest()` in
+> `src/lib/pinballmap/client-live.ts` already enforce `429` handling, non-2xx
+> status mapping, and fail-closed inspection of both `errors` (string,
+> `string[]`, and unknown non-empty shapes) and `error` on every response body.
+> `robots.txt` unchanged since 2026-12-04 (byte-identical).
 
 > **2026-12-04 refresh — `robots.txt` refreshed verbatim (PP-5fz2).** PBM's
 > `robots.txt` cleaned up its AI-crawler `Disallow: /` block (removing the
@@ -89,8 +103,7 @@ read before touching the PinballMap integration (`src/lib/pinballmap/`).
 
 1. **Compliance is a moving target.** These copies must stay **byte-identical**
    to what PBM serves, or our conduct posture silently drifts from the current
-   policy. The weekly chores routine
-   (`.agents/skills/pinpoint-chores/SKILL.md`) diffs the live `llms.txt` and
+   policy. Periodic maintenance diffs the live `llms.txt` and
    `robots.txt` against the vendored copies here and refreshes them on drift —
    there is no automated drift GHA. Do not edit these by hand; refresh from
    source.

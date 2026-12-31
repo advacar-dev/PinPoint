@@ -18,7 +18,7 @@
  * a slow mount is rescued by a longer wait, a dropped click is not.
  *
  * Evidence it is one mechanism and not four bugs, from the Mobile Chrome full
- * suite on the Bazzite runner: serial `--workers=1` passes 92/92,
+ * suite on a Linux runner: serial `--workers=1` passes 92/92,
  * `--workers=3` fails about one spec per run, every victim passes in isolation,
  * and the victim rotates. Mobile Chrome is the only project affected because
  * the E2E `webServer` runs `pnpm run dev` — routes compile on first request —
@@ -49,7 +49,7 @@
  *
  * 3. **Navigations that are not `goto`/`reload`.** A form submit that redirects
  *    is a real document navigation this fixture never sees, and
- *    `submitFormAndWaitForRedirect` resolves at `waitUntil: "commit"` —
+ *    `submitFormAndWaitForRedirect` stops waiting once the URL commits —
  *    earlier still. That helper therefore calls {@link waitForHydration}
  *    itself. Any future helper that resolves on a navigation must do the same;
  *    a link click followed by `waitForURL` has the identical hole.
@@ -104,9 +104,9 @@ function isAppPage(page: Page): boolean {
 
 /**
  * Thrown when the beacon never appears. Named so that callers which catch
- * broadly — `submitFormAndWaitForRedirect`'s branch races treat a `goto` throw
- * as "a sibling branch got there first" — can re-throw this one instead of
- * swallowing it into a bare test timeout.
+ * broadly — `submitFormAndWaitForRedirect` treats a `goto` throw as "cancelled
+ * by the page's own navigation" — can re-throw this one instead of swallowing
+ * it into a bare test timeout.
  */
 export class HydrationTimeoutError extends Error {
   override readonly name = "HydrationTimeoutError";

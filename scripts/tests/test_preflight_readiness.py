@@ -206,10 +206,10 @@ exit 70
 """,
     )
     _write_executable(
-        bin_dir / "bash",
+        bin_dir / "vitest",
         f"""
 [[ -f src/test/setup/schema.sql ]]
-printf 'bash %s\\n' "$*" >>"{calls}"
+printf 'vitest %s\\n' "$*" >>"{calls}"
 """,
     )
     env = os.environ.copy()
@@ -237,7 +237,7 @@ def test_targeted_integration_generates_missing_schema_before_vitest(
     assert result.returncode == 0, result.stdout + result.stderr
     assert calls.read_text().splitlines() == [
         "pnpm run test:ensure-schema",
-        "bash scripts/workflow/heavy-run.sh heavy vitest run --project integration "
+        "vitest run --project integration "
         "--max-workers=2 src/test/integration/example.test.ts",
     ]
 

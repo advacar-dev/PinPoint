@@ -16,8 +16,6 @@ if [ -d ".git" ] && [ -n "$(ls -A .git/worktrees 2>/dev/null)" ]; then
   exit 1
 fi
 
-bash scripts/hooks/prototype-clean-guard.sh
-
 # Block leftover Git merge conflict markers before lint-staged/Prettier can
 # reformat them into valid markdown (e.g. table rows or blockquotes).
 staged_diff="$(

@@ -9,8 +9,7 @@ Each checkout has its own stack, run by the Supabase CLI's stack mode
 The CLI names a stack after the checkout *and its branch*, so switching branches
 would normally select a new, empty one. This script looks the stack up by
 folder and passes its ID instead, which keeps one stack and its data until the
-worktree is removed or `destroy` is run
-(docs/feature-specs/agent-hooks-and-process.md §6.9-6.13).
+worktree is removed or `destroy` is run.
 
 CI and Crabbox do not use this script: they run the classic mode on fixed ports,
 with SUPABASE_EXPERIMENTAL_STACK_ENABLED=false.
