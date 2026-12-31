@@ -95,8 +95,8 @@
 - **8.2** _Retired 2026-09-24._ Codex was the fallback reviewer; there is no fallback reviewer. Number kept so older citations don't dangle.
 - **8.3** A pull request merges only when every required check passes on its head and every review conversation is resolved, and it merges through the batched merge queue, which runs the required checks again on top of the base branch and the pull requests ahead of it. GitHub's repository ruleset enforces this; only the owner may bypass it.
 - **8.4** _Retired 2026-09-24._ The priority chain between CodeRabbit and Codex. Number kept so older citations don't dangle.
-- **8.5** Claude Review runs on every pull request that is not a draft: when it is opened ready, when it is marked ready, and on every push after that. A run reviews its reviewed range and passes without a review when that range adds nothing beyond the base branch, such as a clean merge of the base branch. On a fork pull request, which gets no secrets, Claude Review is skipped, and one of the owner's agents reviews the change before the owner approves it.
-- **8.6** New pull requests are created in draft state. For a pull request touching a UI path, the owning agent presents review screenshots and obtains the owner's visual sign-off before authoring end-to-end tests; once ready for review and CI, the owning agent marks the pull request ready and enables auto-merge (§8.21).
+- **8.5** Claude Review runs on every pull request that is not a draft: when it is opened ready, when it is marked ready, and on every push after that. On a draft the required check stays missing, so a pull request cannot enter the merge queue before its review has run. A run reviews its reviewed range and passes without a review when that range adds nothing beyond the base branch, such as a clean merge of the base branch. On a fork pull request, which gets no secrets, Claude Review is skipped, and one of the owner's agents reviews the change before the owner approves it.
+- **8.6** New pull requests are created in draft state. For a pull request touching a UI path, the owning agent presents review screenshots and obtains the owner's visual sign-off before authoring end-to-end tests; once ready for review and CI, the owning agent marks the pull request ready and then enables auto-merge (§8.21).
 - **8.7** _Retired 2026-09-24._ Draft promotion no longer triggers a separate review request. Number kept so older citations don't dangle.
 - **8.8** _Retired 2026-09-24._ CodeRabbit re-review behavior. Number kept so older citations don't dangle.
 - **8.9** _Retired 2026-09-24._ CodeRabbit re-review requests. Number kept so older citations don't dangle.
@@ -111,7 +111,7 @@
 - **8.18** The unified `pinpoint-gate` check holds any pull request whose diff against the base branch touches a UI path or a sensitive path until the owner submits a native GitHub pull request `Approve` review; a later push that modifies any UI path or sensitive path re-arms the gate for a fresh approval, whereas clean base-branch merges and pushes touching only non-UI, non-sensitive files preserve the existing approval.
 - **8.19** Before asking for a UI sign-off, the owning agent shows the owner screenshots of the changed UI at the three review viewports, taken from the committed, pushed head, and offers the running app for hands-on review.
 - **8.20** The owner gives UI sign-off and sensitive-change approval directly via GitHub's native pull request `Approve` review; no agent records or proxies an approval on the owner's behalf.
-- **8.21** The owning agent enables auto-merge when marking a pull request ready; low-risk pull requests from a trusted PR source (§8.35) touching neither UI paths nor sensitive paths auto-pass `pinpoint-gate`, while UI or sensitive-path pull requests wait for the owner's native GitHub `Approve` review (§8.18, §8.20), and GitHub squash-merges the pull request through the merge queue once every required check passes and every review conversation is resolved. Agents never bypass the ruleset.
+- **8.21** The owning agent enables auto-merge after marking a pull request ready, once the Claude Review run shows on its current head; low-risk pull requests from a trusted PR source (§8.35) touching neither UI paths nor sensitive paths auto-pass `pinpoint-gate`, while UI or sensitive-path pull requests wait for the owner's native GitHub `Approve` review (§8.18, §8.20), and GitHub squash-merges the pull request through the merge queue once every required check passes and every review conversation is resolved. Agents never bypass the ruleset.
 - **8.22** _Retired 2026-12-14._ The merge queue tests each pull request on top of the base branch, so branches no longer need an automated base-branch sync workflow (§8.3). Number kept so older citations don't dangle.
 - **8.23** The `pinpoint-gate` required check is pinned by its GitHub App `integration_id` in the repository ruleset and executes inside the private ops service (`pinpoint-ops`), so a pull request branch cannot spoof the check name, modify the gating logic, or bypass it in the merge queue.
 - **8.24** Before requesting the owner's approval on a pull request touching a sensitive path, the owning agent provides a plain-language summary of the sensitive changes and their risk.
@@ -149,7 +149,9 @@
 
 ## Known divergences
 
-_None — the current implementation matches this spec._
+| Spec | Code today | Resolution |
+| :-- | :-- | :-- |
+| §8.5 required check missing on a draft | A draft posts a skipped `Claude Review` check under the required name | PR #2891 |
 
 ---
 
@@ -157,6 +159,7 @@ _None — the current implementation matches this spec._
 
 | Date | Amendment |
 | :-- | :-- |
+| 2026-12-31 | Amend §8.5, §8.6, and §8.21: the required Claude Review check stays missing on a draft, and the owning agent enables auto-merge only once the Claude Review run shows on the ready pull request's current head. |
 | 2026-12-30 | Amend §1, §2.1, §2.3, §3.2–3.3, and §7.2 to add the `queue` watch phase and three-parameter CLI; retire §6.1–6.3 (host coalescing) and §7.4 (local telemetry); clarify §8.21 so agents enable auto-merge on every ready PR; amend §1, §8.30–8.31, and §8.35 to move agent PR/issue writes to `timothyfroehlich-agent` via `gh` CLI while keeping `pinpoint-agent[bot]` server-side in `pinpoint-ops`; clear all resolved Known divergences rows. |
 | 2026-12-30 | Amend §8.28: a major or `0.x` minor bump of a transitive dependency waits for the owner only when the version was published to npm less than 72 hours ago or its age can't be confirmed; direct dependencies are unchanged. |
 | 2026-12-28 | Amend §8.5: Claude Review is skipped on fork pull requests, and one of the owner's agents reviews the change before the owner approves it. |

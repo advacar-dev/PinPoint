@@ -140,6 +140,8 @@ export const config = {
      * - favicon.ico (favicon file)
      * - manifest.webmanifest (browsers fetch it without cookies, so the
      *   login redirect would hide it from "Add to Home screen")
+     * - robots.txt (crawlers have no session, so the login redirect would
+     *   hide the rules from every one of them)
      * - Assets with extensions (.svg, .png, .jpg, .jpeg, .gif, .webp)
      * - /api/health and /api/health/db (health check endpoints; the uptime
      *   monitor polls them without cookies, and a session refresh per poll
@@ -156,6 +158,6 @@ export const config = {
      * and any path the proxy skips loses the nonce CSP and the session
      * refresh (PP-5aev). Next reads this statically: keep it a literal.
      */
-    "/((?!_next/static/|_next/image$|favicon\\.ico$|manifest\\.webmanifest$|api/health(?:/db)?$|monitoring$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static/|_next/image$|favicon\\.ico$|manifest\\.webmanifest$|robots\\.txt$|api/health(?:/db)?$|monitoring$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };
