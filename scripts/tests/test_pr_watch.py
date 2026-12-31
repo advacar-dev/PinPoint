@@ -575,6 +575,39 @@ def test_watch_phase_ci_reports_api_outage_as_undetermined_without_retry(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("phase", ["_watch_phase_ci", "_watch_phase_queue"])
+def test_missing_pr_is_reported_as_not_found(monkeypatch, capsys, phase):
+    def missing(*_args):
+        raise RuntimeError(
+            f"GraphQL: Could not resolve to a PullRequest with the number of {PR}."
+        )
+
+    monkeypatch.setattr(pr_watch, "gh", missing)
+
+    verdict = getattr(pr_watch, phase)(PR, HEAD_SHA, timeout_sec=60, poll_sec=0)
+    assert verdict.outcome == "undetermined"
+    err = capsys.readouterr().err
+    assert f"PR #{PR} was not found in advacar-dev/PinPoint" in err
+    assert "unreachable" not in err
+
+
+@pytest.mark.unit
+def test_every_gh_call_targets_the_reported_repository(monkeypatch, tmp_path):
+    """`gh` would otherwise pick the fork in a contributor's clone."""
+    stub = tmp_path / "gh"
+    stub.write_text('#!/bin/sh\necho "$GH_REPO $*"\n')
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    monkeypatch.setenv("GH_REPO", "contributor/PinPoint")
+    monkeypatch.chdir(tmp_path)
+
+    assert pr_watch.gh("pr", "view") == f"{pr_watch.REPOSITORY} pr view"
+    report = Path(pr_watch.write_failure_artifact(7)).read_text()
+    assert f"{pr_watch.REPOSITORY} run view 7 --log-failed" in report
+    assert "contributor/PinPoint" not in report
+
+
+@pytest.mark.unit
 def test_watch_phase_ci_malformed_snapshot_is_undetermined(monkeypatch, capsys):
     monkeypatch.setattr(pr_watch, "gh", lambda *_args: "{")
 
