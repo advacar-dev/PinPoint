@@ -15,6 +15,7 @@ A linked worktree gets its dependencies and its own dev-server port from the
 
 - **`worktree_setup.py`** — Called by the post-checkout hook. Installs dependencies and picks the dev-server port.
 - **`worktree_reap.py`** — Reclaims finished worktrees (merged PR at `HEAD`, or clean, zero commits ahead and a day old), removing them through `worktree_cleanup.py`, and the Supabase stacks of deleted ones. Dry-run by default (exit `0`, UNKNOWN parts printed); `--apply` acts and exits `1` if a removal failed or anything was UNKNOWN; `--branch` scopes it to one worktree (the agent's post-merge step: `--apply --branch <branch>`); `--orphans-only` leaves live worktrees alone; `--quiet` prints a one-line nudge.
+- **`python_tools.py`** — Runs Python with the packages in `requirements.txt`: `python3 scripts/python_tools.py -m yamllint .`. Uses the current Python if it already has the exact pins; otherwise builds a virtual environment in `node_modules/.cache/` on first use.
 - **`dev-lite/`** — `pnpm run dev:lite`: runs the site against one local process in place of the Supabase stack. No Docker, `psql`, or `.env.local` needed. See [dev:lite](#devlite).
 - **`supabase_stack.py`** — This checkout's Supabase stack: `pnpm supabase:start|stop|status|destroy`. One stack per checkout, kept across branch switches; `destroy` deletes it and its data. To list every checkout's: `SUPABASE_EXPERIMENTAL_STACK_ENABLED=true supabase stack list`.
 - **`worktree_cleanup.py`** — The complete teardown entry point for Claude, Codex, reap, and manual callers: `python3 scripts/worktree_cleanup.py <worktree-path>`. Claude uses `--claude-hook`; configure Codex cleanup as `python3 scripts/worktree_cleanup.py .`. It destroys the worktree's Supabase stack and data, then removes and prunes the Git worktree. Exit `0` means complete; `1` means anything else — a refusal (the main worktree, a worktree that contains another, or a stack that can't be destroyed, such as with Docker down), a failed removal, or a missing target with something left behind — and stderr says which. Never treat `1` as done.
@@ -44,7 +45,7 @@ permissions, installation, and rollback.
 
 - **Runtime:** Python and Ruff use the exact pins in `mise.toml`, with artifacts locked in `mise.lock`.
 - **Scripts:** All scripts use `#!/usr/bin/env python3` and rely strictly on the Python standard library.
-- **Dependencies:** `scripts/requirements.txt` explicitly documents `pytest==9.0.3` and `pytest-xdist==3.8.0` for parallel test execution. Install them into the selected runtime with `mise exec -- python3 -m pip install -r scripts/requirements.txt`.
+- **Dependencies:** `scripts/requirements.txt` explicitly documents `pytest==9.0.3` and `pytest-xdist==3.8.0` for parallel test execution. `python_tools.py` provides them.
 
 - **Checks:** `pnpm run check:python` runs `ruff check`, `ruff format --check`, and fast unit tests (`pytest scripts/tests/ -m "not integration"`).
 - **Full suite:** `pnpm run test:python:all` runs the complete unit and integration test suite (`pytest scripts/tests/`).
