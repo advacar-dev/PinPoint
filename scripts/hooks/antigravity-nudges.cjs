@@ -3,15 +3,13 @@
 
 // Antigravity workflow nudge wrappers (`SessionStart`, `PreInvocation`, `PostToolUse`).
 //
-// Spec: docs/feature-specs/agent-hooks-and-process.md (§3.4–3.6, §6.6, §7.1–7.4, §7.6, §7.8).
+// Spec: docs/feature-specs/agent-hooks-and-process.md (§3.4–3.6, §6.6, §7.1, §7.2, §7.4, §7.8).
 //
 // Modes (passed as process.argv[2]):
 //   - session-start-guard-stack   : guard-stack canary (verify-guard-stack.cjs)
-//   - session-start-prototype     : prototype-mode reminder when `.prototype-mode` exists
 //   - session-start-chores        : weekly chores nag (skips dispatched subagents)
 //   - session-start-worktree-reap : 6-hourly dry-run worktree reap audit (skips subagents)
 //   - pre-invocation              : pending post-commit UI screenshot reminder (any invocationNum)
-//                                   + prototype-mode reminder (invocationNum === 0 only)
 //   - post-tool-ui-reminder       : arms per-conversation UI screenshot reminder after a
 //                                   UI-touching `git commit` (always outputs `{}`)
 //
@@ -155,8 +153,7 @@ function canonicalDir(dirPath) {
 /**
  * Resolve the enclosing git worktree root for `cwd` (falling back to `cwd`
  * when not inside a git worktree). Ensures subdirectory `cwd` values still
- * locate `.prototype-mode`, `scripts/worktree_reap.py`, and consistent state
- * keys.
+ * locate `scripts/worktree_reap.py` and consistent state keys.
  */
 function resolveWorktreeRoot(cwd, repoRoot = REPO_ROOT) {
   const base = cwd || repoRoot;
@@ -247,29 +244,6 @@ function writeUiState(stateFile, state) {
   }
 }
 
-function runPrototypePoll(cwd, repoRoot, env) {
-  const worktreeRoot = resolveWorktreeRoot(cwd, repoRoot);
-  const markerPath = path.join(worktreeRoot, ".prototype-mode");
-  if (!fs.existsSync(markerPath)) {
-    return "";
-  }
-  const pollScript = path.join(
-    repoRoot,
-    "scripts",
-    "hooks",
-    "prototype-mode-poll.sh"
-  );
-  if (!fs.existsSync(pollScript)) {
-    return "";
-  }
-  return runCommandSafe("bash", [pollScript], {
-    cwd: worktreeRoot,
-    env: { ...env, CLAUDE_PROJECT_DIR: worktreeRoot },
-    timeout: 3000,
-    input: "",
-  });
-}
-
 function handleSessionStartGuardStack(payload, options = {}) {
   const repoRoot = options.repoRoot || REPO_ROOT;
   const cwd = resolveCwd(payload, repoRoot);
@@ -288,14 +262,6 @@ function handleSessionStartGuardStack(payload, options = {}) {
     timeout: 3500,
     input: "",
   });
-  return buildInjectResult([out]);
-}
-
-function handleSessionStartPrototype(payload, options = {}) {
-  const repoRoot = options.repoRoot || REPO_ROOT;
-  const cwd = resolveCwd(payload, repoRoot);
-  const env = options.env || process.env;
-  const out = runPrototypePoll(cwd, repoRoot, env);
   return buildInjectResult([out]);
 }
 
@@ -417,10 +383,9 @@ function handlePreInvocation(payload, options = {}) {
   const messages = [];
   const repoRoot = options.repoRoot || REPO_ROOT;
   const cwd = resolveCwd(payload, repoRoot);
-  const env = options.env || process.env;
 
-  // 1. Pending post-commit UI screenshot reminder (any invocationNum so it
-  //    delivers immediately after `git commit`, before E2E edits).
+  // Pending post-commit UI screenshot reminder (any invocationNum so it
+  // delivers immediately after `git commit`, before E2E edits).
   const stateFile = resolveUiStateFile(payload, options);
   if (fs.existsSync(stateFile)) {
     const fallbackKey = resolveWorktreeRoot(cwd, repoRoot);
@@ -438,21 +403,11 @@ function handlePreInvocation(payload, options = {}) {
     }
   }
 
-  // 2. Prototype-mode reminder: once per user turn (`invocationNum === 0`)
-  //    while `.prototype-mode` exists (§7.3, hooks.md firing cadence).
-  if (payload.invocationNum === 0) {
-    const protoMsg = runPrototypePoll(cwd, repoRoot, env);
-    if (protoMsg) {
-      messages.push(protoMsg);
-    }
-  }
-
   return buildInjectResult(messages);
 }
 
 const MODE_HANDLERS = {
   "session-start-guard-stack": handleSessionStartGuardStack,
-  "session-start-prototype": handleSessionStartPrototype,
   "session-start-chores": handleSessionStartChores,
   "session-start-worktree-reap": handleSessionStartWorktreeReap,
   "post-tool-ui-reminder": handlePostToolUiReminder,
@@ -502,7 +457,6 @@ module.exports = {
   handleRawInput,
   handleSessionStartChores,
   handleSessionStartGuardStack,
-  handleSessionStartPrototype,
   handleSessionStartWorktreeReap,
   isSubagent,
 };

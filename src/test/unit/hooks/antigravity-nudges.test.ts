@@ -1,8 +1,8 @@
 // Unit tests for `scripts/hooks/antigravity-nudges.cjs` and `.agents/hooks.json`
 // — verifies all Antigravity SessionStart, PreInvocation, and PostToolUse nudge
 // wrappers, strict protojson `systemMessage` output (no deprecated
-// `ephemeralMessage`), subagent skipping, invocationNum gating, post-commit UI
-// screenshot reminder flow, and fail-open behavior.
+// `ephemeralMessage`), subagent skipping, post-commit UI screenshot reminder
+// flow, and fail-open behavior.
 
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -173,7 +173,7 @@ describe(".agents/hooks.json manifest", () => {
     if (!isRecord(safety) || !isRecord(nudges)) return;
 
     expect(safety.PreToolUse).toHaveLength(3);
-    expect(nudges.SessionStart).toHaveLength(4);
+    expect(nudges.SessionStart).toHaveLength(3);
     expect(nudges.PreInvocation).toHaveLength(1);
     expect(nudges.PostToolUse).toHaveLength(1);
 
@@ -181,7 +181,6 @@ describe(".agents/hooks.json manifest", () => {
     expect(sessionCommands).toEqual(
       expect.arrayContaining([
         expect.stringContaining("session-start-guard-stack"),
-        expect.stringContaining("session-start-prototype"),
         expect.stringContaining("session-start-chores"),
         expect.stringContaining("session-start-worktree-reap"),
       ])
@@ -214,36 +213,6 @@ describe("SessionStart nudges", () => {
     });
     expect(status).toBe(0);
     expect(parsed).toEqual({});
-  });
-
-  it("session-start-prototype stays silent without .prototype-mode and injects systemMessage when present", () => {
-    const wt = makeTempDir("agy-proto-");
-
-    const inactive = runNudge("session-start-prototype", {
-      hookEventName: "SessionStart",
-      cwd: wt,
-    });
-    expect(inactive.status).toBe(0);
-    expect(inactive.parsed).toEqual({});
-
-    fs.writeFileSync(
-      path.join(wt, ".prototype-mode"),
-      "Design question: Should filters live in a drawer?\n"
-    );
-    const active = runNudge("session-start-prototype", {
-      hookEventName: "SessionStart",
-      cwd: wt,
-    });
-    expect(active.status).toBe(0);
-    expect(active.parsed.injectSteps).toHaveLength(1);
-    const step = active.parsed.injectSteps?.[0];
-    expect(step?.ephemeralMessage).toBeUndefined();
-    expect(step?.systemMessage?.systemMessage).toContain(
-      "Prototype mode ACTIVE"
-    );
-    expect(step?.systemMessage?.systemMessage).toContain(
-      "Design question: Should filters live in a drawer?"
-    );
   });
 
   it("session-start-chores injects overdue nag for interactive sessions and skips dispatched subagents", () => {
@@ -320,7 +289,7 @@ describe("SessionStart nudges", () => {
   });
 });
 
-describe("PreInvocation & PostToolUse UI screenshot + prototype nudges", () => {
+describe("PreInvocation & PostToolUse UI screenshot nudges", () => {
   it("arms UI reminder after UI-touching git commit and delivers once on next PreInvocation (any invocationNum)", () => {
     const repo = makeGitRepo();
     const artifactDir = makeTempDir("agy-artifacts-");
@@ -460,46 +429,10 @@ describe("PreInvocation & PostToolUse UI screenshot + prototype nudges", () => {
     expect(invoke.parsed).toEqual({});
   });
 
-  it("gates prototype-mode reminder in PreInvocation to invocationNum === 0", () => {
-    const wt = makeTempDir("agy-proto-pre-");
-    const artifactDir = makeTempDir("agy-artifacts-");
-    fs.writeFileSync(
-      path.join(wt, ".prototype-mode"),
-      "Design question: Compact card density?\n"
-    );
-
-    const turnStart = runNudge("pre-invocation", {
-      hookEventName: "PreInvocation",
-      conversationId: "conv-proto",
-      artifactDirectoryPath: artifactDir,
-      cwd: wt,
-      invocationNum: 0,
-    });
-    expect(turnStart.status).toBe(0);
-    expect(turnStart.parsed.injectSteps).toHaveLength(1);
-    expect(
-      turnStart.parsed.injectSteps?.[0]?.systemMessage?.systemMessage
-    ).toContain("Prototype mode ACTIVE");
-
-    const followUp = runNudge("pre-invocation", {
-      hookEventName: "PreInvocation",
-      conversationId: "conv-proto",
-      artifactDirectoryPath: artifactDir,
-      cwd: wt,
-      invocationNum: 1,
-    });
-    expect(followUp.status).toBe(0);
-    expect(followUp.parsed).toEqual({});
-  });
-
-  it("resolves worktree root from subdirectory cwd for .prototype-mode and consistent UI state keys, and prunes stale state atomically", () => {
+  it("resolves worktree root from subdirectory cwd for consistent UI state keys, and prunes stale state atomically", () => {
     const repo = makeGitRepo();
     const subDir = path.join(repo, "src", "components");
     fs.mkdirSync(subDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(repo, ".prototype-mode"),
-      "Design question: Subdir root check?\n"
-    );
     commitFile(repo, "src/components/Panel.tsx", "export const P = 1;\n");
 
     const artifactDir = makeTempDir("agy-subdir-artifacts-");
@@ -537,13 +470,10 @@ describe("PreInvocation & PostToolUse UI screenshot + prototype nudges", () => {
       invocationNum: 0,
     });
     expect(invoke.status).toBe(0);
-    expect(invoke.parsed.injectSteps).toHaveLength(2);
+    expect(invoke.parsed.injectSteps).toHaveLength(1);
     expect(
       invoke.parsed.injectSteps?.[0]?.systemMessage?.systemMessage
     ).toContain("UI-touching change");
-    expect(
-      invoke.parsed.injectSteps?.[1]?.systemMessage?.systemMessage
-    ).toContain("Design question: Subdir root check?");
 
     // Re-running PostToolUse on the same HEAD (e.g., aborted commit) must not re-arm.
     runNudge("post-tool-ui-reminder", {

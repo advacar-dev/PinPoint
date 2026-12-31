@@ -34,7 +34,7 @@
 5. **Root checkout is read-only.** It stays on `main`. All work — including planning docs — happens in a linked worktree.
 6. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. **Merge & PR writes go through MCP:** use `github-pinpoint` (`pinpoint-agent[bot]`) for PR writes/threads and `github-pinpoint-mq` (`enqueue_pull_request`) to enqueue into the merge queue; never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels. When Tim's sign-off is required (`pinpoint-gate`), request his review (`pinpoint-pr-workflow` §3.5), wait for his native GitHub `Approve` review, and report the PR ready (§5 "Handing a PR over to merge"). Full merge rules and the spec-PR standing exception live in `pinpoint-pr-workflow` Phase 4 and the `spec-driven-development` skill.
 7. **Issue tracking:** Track durable work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) via `github-pinpoint` MCP (default to zero sub-issues; link PRs with `Fixes #N` so issues close only on merge). See `docs/agents/issue-tracker.md`.
-8. **Early UI review gate (pre-E2E):** For non-trivial UI changes (new layouts, altered components, modified flows), get Tim's visual sign-off on rendered screenshots at desktop, large mobile (430px), and small mobile (320px) (`pinpoint-design-bible` §4) _before_ authoring or updating E2E tests. Enforced by `pinpoint-gate` via Tim's native GitHub `Approve` review; see `pinpoint-pr-workflow` §3.5 (for disposable presentation exploration, see §5 Prototype mode).
+8. **Early UI review gate (pre-E2E):** For non-trivial UI changes (new layouts, altered components, modified flows), get Tim's visual sign-off on rendered screenshots at desktop, large mobile (430px), and small mobile (320px) (`pinpoint-design-bible` §4) _before_ authoring or updating E2E tests. Enforced by `pinpoint-gate` via Tim's native GitHub `Approve` review; see `pinpoint-pr-workflow` §3.5.
 
 ## 3. Agent Skills
 
@@ -48,7 +48,6 @@ Before working in an area covered by a skill, read `.agents/skills/<name>/SKILL.
 ### Host prerequisites
 
 - **`mise`** (≥ `2026.11.7`): `mise.toml` pins Node, Python, Ruff, zizmor, actionlint, and Supabase CLI; `package.json#packageManager` pins pnpm; `mise.lock` records resolved artifacts. Run `mise install --locked`. Keep project commands in `package.json#scripts` (not mise tasks). In pnpm 11+, `overrides`, `peerDependencyRules`, and package settings live in `pnpm-workspace.yaml` (never `package.json`). Keep pnpm self-switching off (`pmOnFail: ignore`): environment documents in `pnpm-lock.yaml` hide packages from GitHub's dependency graph.
-- **`GNU parallel`**: provides `sem` for host-wide `heavy-run.sh` slots (`pnpm run agent-load`).
 - **`pytest`**: install into the mise-selected Python (`mise exec -- python3 -m pip install -r scripts/requirements.txt`) for `pnpm run check:python`.
 
 ### Worktrees & ports
@@ -92,11 +91,6 @@ Compact output by default (`:human` variants stream); compact failure logs live 
 - `pnpm run dev:status` — worktree-port-aware Next.js / Supabase / Postgres health check (use instead of ad-hoc `curl`).
 - `pnpm run dev:stop` — stop this worktree's Next.js server and children safely (use instead of `kill`).
 - `pnpm run clean:next` — delete worktree `.next` cache after stopping the dev server (use instead of `rm -rf .next`).
-- `pnpm run agent-load` — inspect macOS `heavy-run.sh` slot holders (1 heavy slot, 2 dev slots; exits 75 after 5m wait — offload heavy runs to Crabbox or CI rather than retrying).
-
-### Prototype mode (rapid iteration)
-
-Only when the user explicitly asks for "prototype mode" / "rapid iteration" / "just explore" **for UI/UX work**, load `pinpoint-prototype-mode`. Scoped strictly to **presentation only** — never backend, data layer, auth, permissions, or migrations. Full rigor is the default; never self-elect.
 
 ### Which tests to run
 
