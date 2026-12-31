@@ -2,7 +2,7 @@
 
 A campaign prunes one subsystem's whole test surface, such as a feature area (machines, issues, notifications) or a test layer (the E2E suite, PGlite integration). Everything in [SKILL.md](SKILL.md) applies to every lane: the retention bar, candidate evidence, edit shape, and validation.
 
-A campaign is tracked as a **parent GitHub Issue** (`Task`) with **one sub-issue per lane** (`docs/agents/issue-tracker.md` — each lane lands as its own independent PR, which is an earned multi-PR sub-issue slice). A baseline pass runs first. Each lane sub-issue then lands as its own PR so every review covers one production owner. The GitHub Issues are the durable record (`github-pinpoint` MCP), and each session reads its lane issue before starting:
+A campaign is tracked as a **parent GitHub Issue** (`Task`) with **one sub-issue per lane** (`docs/agents/issue-tracker.md` — each lane lands as its own independent PR, which is an earned multi-PR sub-issue slice). A baseline pass runs first. Each lane sub-issue then lands as its own PR so every review covers one production owner. The GitHub Issues are the durable record (`gh issue` as `timothyfroehlich-agent`), and each session reads its lane issue before starting:
 
 | Issue           | Body holds                              | Comments hold                                |
 | --------------- | --------------------------------------- | -------------------------------------------- |
@@ -10,7 +10,7 @@ A campaign is tracked as a **parent GitHub Issue** (`Task`) with **one sub-issue
 | Lane sub-issue  | That lane's ledger, then its layer plan | Branch, PR, mutation results, follow-ups     |
 | Defect (`Bug`)  | The failing test and the isolated cause | PR and pre-/post-fix results                 |
 
-Draft working plans in the session scratchpad and keep the authoritative ledger/plan updated in the issue body via `github-pinpoint` MCP (`issue_write` with `method: "update"`), posting milestone breadcrumbs via `add_issue_comment`.
+Draft working plans in the session scratchpad and keep the authoritative ledger/plan updated in the issue body via `gh issue edit`, posting milestone breadcrumbs via `gh issue comment`.
 
 Each phase ends on a completion criterion; finish it before starting the next.
 
@@ -18,7 +18,7 @@ Each phase ends on a completion criterion; finish it before starting the next.
 
 ### 1. Baseline
 
-Record the subsystem's production and test line counts, and run every in-scope suite at the starting `main` SHA (offload heavy suites with the `crabbox` skill). Each baseline failure is evidence of a product bug or an unmigrated contract (CORE-TEST-010). File a `Bug` sub-issue for each one under the parent campaign issue via `github-pinpoint` MCP.
+Record the subsystem's production and test line counts, and run every in-scope suite at the starting `main` SHA (offload heavy suites with the `crabbox` skill). Each baseline failure is evidence of a product bug or an unmigrated contract (CORE-TEST-010). File a `Bug` sub-issue for each one under the parent campaign issue (`docs/agents/issue-tracker.md`).
 
 **Done when:** every in-scope test file has a recorded pass/fail result and line count in the campaign issue body, and every failure has a `Bug` issue.
 
@@ -91,4 +91,4 @@ For each baseline failure, and each defect a lane exposes: isolate the product b
 
 ## Closing the campaign
 
-When every lane and defect PR has merged (auto-closing its sub-issue), record the campaign metrics in a signed comment on the parent campaign issue: baseline versus final lines (production and test), retired layers, keepers, and mutation results. Then close the parent campaign issue via `github-pinpoint` MCP.
+When every lane and defect PR has merged (auto-closing its sub-issue), record the campaign metrics in a signed comment on the parent campaign issue: baseline versus final lines (production and test), retired layers, keepers, and mutation results. Then close the parent campaign issue via `gh issue close`.

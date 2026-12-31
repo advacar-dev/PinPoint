@@ -395,8 +395,8 @@ describe("Guard Group 2: Merge-channel, checkout, and parity denies", () => {
   it.each([
     ["github", "merge_pull_request"],
     ["github", "enable_pr_auto_merge"],
-    ["github-pinpoint", "merge_pull_request"],
-    ["github-pinpoint", "enable_pr_auto_merge"],
+    ["custom_github_server", "merge_pull_request"],
+    ["custom_github_server", "enable_pr_auto_merge"],
     ["vercel", "deploy_to_vercel"],
     ["custom_vercel_server", "deploy_to_vercel"],
   ])("denies call_mcp_tool %s / %s", (server, tool) => {
@@ -419,25 +419,8 @@ describe("Guard Group 2: Merge-channel, checkout, and parity denies", () => {
     expect(verdict.reason).toContain(toolName);
   });
 
-  it("allows merge-queue tools via github-pinpoint-mq MCP", () => {
-    expect(
-      runCallMcpTool("github-pinpoint-mq", "enqueue_pull_request")
-    ).toEqual({
-      decision: "allow",
-    });
-    expect(
-      runCallMcpTool("github-pinpoint-mq", "dequeue_pull_request")
-    ).toEqual({
-      decision: "allow",
-    });
-    expect(
-      runCallMcpTool("github-pinpoint-mq", "get_merge_queue_status")
-    ).toEqual({
-      decision: "allow",
-    });
-    expect(
-      runEagerMcpTool("mcp__github-pinpoint-mq__enqueue_pull_request")
-    ).toEqual({
+  it("allows non-bypass gh pr merge --auto --squash for merge-queue enqueue", () => {
+    expect(runCommand("gh pr merge 123 --auto --squash")).toEqual({
       decision: "allow",
     });
   });
