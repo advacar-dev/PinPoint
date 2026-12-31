@@ -2,6 +2,8 @@
 
 PinPoint takes changes from invited contributors only. Agree on a change with Tim ([@timothyfroehlich](https://github.com/timothyfroehlich)) before writing code.
 
+Found a security vulnerability? Do not open a public issue or pull request — report it privately per [SECURITY.md](SECURITY.md).
+
 ## Setup
 
 Fork the repo, then follow the [README](README.md) with your fork's URL.
