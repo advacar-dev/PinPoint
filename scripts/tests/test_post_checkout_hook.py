@@ -55,10 +55,6 @@ if [ "$1" = "worktree" ] && [ "$2" = "list" ]; then
   printf 'worktree %s\n' "{main_worktree}"
   exit 0
 fi
-if [ "$1" = "symbolic-ref" ]; then
-  printf 'test-branch\n'
-  exit 0
-fi
 exit 0
 '''
     )

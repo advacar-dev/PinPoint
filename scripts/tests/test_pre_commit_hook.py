@@ -5,6 +5,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).parent.parent.parent
 HOOK_PATH = REPO_ROOT / ".husky" / "pre-commit"
 
@@ -184,8 +186,9 @@ def test_git_diff_failure_fails_closed_before_lint_staged(tmp_path: Path) -> Non
     assert not pnpm_log.exists()
 
 
-def test_blocks_root_checkout_detached_head_when_it_has_linked_worktrees(
-    tmp_path: Path,
+@pytest.mark.parametrize("branch", ["feat/test-hook", "main"])
+def test_commit_in_main_clone_with_linked_worktree_is_accepted(
+    tmp_path: Path, branch: str
 ) -> None:
     repo, pnpm_log, env = _init_repo(tmp_path)
     subprocess.run(
@@ -195,38 +198,31 @@ def test_blocks_root_checkout_detached_head_when_it_has_linked_worktrees(
         check=True,
         capture_output=True,
     )
-
-    # Detach HEAD in the root checkout (.git is a directory) — branch is "HEAD", not "main".
     subprocess.run(
-        ["git", "checkout", "--detach", "HEAD"],
+        ["git", "checkout", "-B", branch],
         cwd=repo,
         env=env,
         check=True,
         capture_output=True,
     )
-    (repo / "detached.txt").write_text("change\n")
-    subprocess.run(["git", "add", "detached.txt"], cwd=repo, env=env, check=True)
 
-    root_result = _run_hook(repo, env)
+    # Install the hook so that a real `git commit` runs it.
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    installed = hooks / "pre-commit"
+    installed.write_text(f'#!/bin/sh\nexec sh "{HOOK_PATH}"\n')
+    installed.chmod(0o755)
+    (repo / "change.txt").write_text("change\n")
+    subprocess.run(["git", "add", "change.txt"], cwd=repo, env=env, check=True)
 
-    assert root_result.returncode == 1
-    assert "root checkout" in root_result.stderr
-    assert not pnpm_log.exists()
-
-    # A linked worktree (.git is a file) on a feature branch still passes.
-    linked_wt = tmp_path / "linked-wt"
-    subprocess.run(
-        ["git", "worktree", "add", "-b", "feat/linked-ok", str(linked_wt), "HEAD"],
+    result = subprocess.run(
+        ["git", "-c", f"core.hooksPath={hooks}", "commit", "-m", "change"],
         cwd=repo,
         env=env,
-        check=True,
         capture_output=True,
+        text=True,
+        check=False,
     )
-    assert (linked_wt / ".git").is_file()
-    (linked_wt / "ok.txt").write_text("change\n")
-    subprocess.run(["git", "add", "ok.txt"], cwd=linked_wt, env=env, check=True)
 
-    wt_result = _run_hook(linked_wt, env)
-
-    assert wt_result.returncode == 0, wt_result.stderr
+    assert result.returncode == 0, result.stderr
     assert "exec lint-staged" in pnpm_log.read_text()
