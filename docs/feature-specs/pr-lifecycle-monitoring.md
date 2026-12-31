@@ -151,7 +151,6 @@
 
 | Spec | Code today | Resolution |
 | :-- | :-- | :-- |
-| §8.35 allowlist leaves out `pinpoint-agent[bot]` | The `ci.yml` front-door guard still allows it | PR #2896 |
 | §8.5 required check missing on a draft | A draft posts a skipped `Claude Review` check under the required name | PR #2891 |
 
 ---
