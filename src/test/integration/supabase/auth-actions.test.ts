@@ -108,14 +108,13 @@ describe("Authentication Integration Tests", () => {
       const testEmail = `login-test-${Date.now()}@example.com`;
 
       // Create user first
-      const { data: signupData } = await supabase.auth.signUp({
+      const { data: signupData } = await adminSupabase.auth.admin.createUser({
         email: testEmail,
         password: "TestPassword123",
-        options: {
-          data: {
-            first_name: "Login",
-            last_name: "Test User",
-          },
+        email_confirm: true,
+        user_metadata: {
+          first_name: "Login",
+          last_name: "Test User",
         },
       });
 

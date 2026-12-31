@@ -827,6 +827,13 @@
       "when": 1796930688186,
       "tag": "0117_organization-account",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1798690764990,
+      "tag": "0118_account-activation",
+      "breakpoints": true
     }
   ]
 }
