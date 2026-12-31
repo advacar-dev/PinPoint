@@ -26,8 +26,13 @@ export function SettingsSheetPrint({
   useEffect(() => {
     if (printedRef.current) return;
     printedRef.current = true;
-    requestAnimationFrame(() => {
-      window.print();
+    // A sheet printed before its web font loads would use the fallback.
+    const fontsReady =
+      "fonts" in document ? document.fonts.ready : Promise.resolve();
+    void fontsReady.then(() => {
+      requestAnimationFrame(() => {
+        window.print();
+      });
     });
   }, []);
 
