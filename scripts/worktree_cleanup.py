@@ -54,6 +54,7 @@ from worktree_setup import (  # noqa: E402
     DockerUnavailableError,
     list_worktrees,
     load_slots,
+    nested_worktrees,
     read_stored_backend,
     resolve_project_id,
     run_docker,
@@ -65,8 +66,8 @@ REAP_HINT = "python3 scripts/worktree_reap.py --apply"
 
 #: Everything cleaned up (or verifiably nothing to clean up).
 EXIT_OK = 0
-#: Anything else: a usage error, a refusal (main worktree, remote backend
-#: without PINPOINT_REMOTE_DOCKER_HOST), a failed removal, a missing target
+#: Anything else: a usage error, a refusal (main worktree, a worktree that
+#: contains another, remote backend without PINPOINT_REMOTE_DOCKER_HOST), a failed removal, a missing target
 #: with residue, or Supabase volumes whose state is unknown. stderr says which.
 EXIT_FAILED = 1
 
@@ -384,6 +385,29 @@ def cleanup_worktree(worktree_path: Path) -> int:
             file=sys.stderr,
         )
         return EXIT_FAILED
+
+    # `git worktree remove` deletes a worktree nested inside the target without a
+    # word, because .claude/worktrees is gitignored. Refuse before touching
+    # Docker, so a refusal leaves the stack running.
+    if git_marker.is_file():
+        try:
+            nested = nested_worktrees(worktree_path, list_worktrees(worktree_path))
+        except (OSError, subprocess.CalledProcessError) as exc:
+            detail = str(getattr(exc, "stderr", "") or exc).strip()
+            print(
+                f"Refusing to clean up {worktree_path}: could not check for "
+                f"worktrees nested inside it ({detail}).",
+                file=sys.stderr,
+            )
+            return EXIT_FAILED
+        if nested:
+            print(
+                f"Refusing to clean up {worktree_path}: it contains other "
+                f"worktrees, which would be deleted with it: {', '.join(nested)}. "
+                "Clean those up first, or move them out with `git worktree move`.",
+                file=sys.stderr,
+            )
+            return EXIT_FAILED
 
     # PP-qlzu: when .git is missing (partial removal, rm -rf without the hook,
     # Claude in Web sandbox sessions), we can't derive the branch and therefore
