@@ -22,8 +22,7 @@
 ## Known divergences (code vs spec)
 
 | Requirement | Divergence | Resolution |
-| :-- | :-- | :-- |
-| §1 | Signup does not follow these steps yet. | PR "Choose a password after confirming your email" |
+| :---------- | :--------- | :--------- |
 
 ---
 
