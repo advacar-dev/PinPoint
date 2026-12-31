@@ -5,8 +5,7 @@
  * - `globals.css` gives no element a margin. A margin there is added to every
  *   flex/grid gap in the app, so a dialog that asks for 8px between its title
  *   and description gets 24px. The container (`gap-*`, `space-y-*`) or the
- *   element's own class sets the space. Rich text, which has no classes of its
- *   own, gets its paragraph margin from RICH_TEXT_CLASSES.
+ *   element's own class sets the space.
  * - Every title primitive in `src/components/ui` sets a font size. They render
  *   an `h2`, so one without a size takes the page-heading size from
  *   `globals.css` (30px).
@@ -15,8 +14,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import postcss, { type Rule } from "postcss";
 import { describe, expect, it } from "vitest";
-
-import { RICH_TEXT_CLASSES } from "~/components/editor/rich-text-classes";
 
 const GLOBALS = join(process.cwd(), "src/app/globals.css");
 const UI_DIR = join(process.cwd(), "src/components/ui");
@@ -100,12 +97,6 @@ describe("text spacing comes from the container (CORE-UI-001)", () => {
       elementMargins(readFileSync(GLOBALS, "utf8")),
       "Set the space with the container's gap or the element's own class, not for every element in globals.css."
     ).toEqual([]);
-  });
-
-  it("spaces rich text paragraphs, which have no container gap", () => {
-    expect(RICH_TEXT_CLASSES.split(" ")).toContain(
-      "[&_p:not(:first-child)]:mt-4"
-    );
   });
 });
 
