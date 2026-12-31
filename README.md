@@ -75,7 +75,7 @@ PinPoint takes changes from invited contributors only. If that is you, [CONTRIBU
 This works on macOS and Linux. **On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install)**: the project's scripts need a Linux shell and don't run on Windows itself. Run every command inside WSL, including your coding agent's, and keep the clone in your WSL home folder, not under `/mnt/c`.
 
 1. On Ubuntu or Debian, including in WSL, first run `sudo apt install git curl libatomic1`. Node does not start without the last one.
-2. Install Git and [mise](https://mise.jdx.dev/getting-started.html) **2026.11.7 or newer**, [activate mise in your shell](https://mise.jdx.dev/getting-started.html#activate-mise), and open a new terminal. mise installs the right versions of Node, pnpm, and the other tools.
+2. Install Git and [mise](https://mise.jdx.dev/getting-started.html) **2026.11.7 or newer**, [activate mise in your shell](https://mise.jdx.dev/getting-started.html#activate-mise), and open a new terminal. mise installs the right versions of Node, pnpm, and the other tools. The GitHub CLI (`gh`) is optional.
 3. [Fork the repository](https://github.com/advacar-dev/PinPoint/fork) on GitHub, then clone your fork. Replace `<your-username>`:
 
    ```bash

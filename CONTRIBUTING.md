@@ -58,4 +58,4 @@ git push -u origin fix/short-name
 
 In a fork, this file replaces the rules in `AGENTS.md`, `docs/agents/`, and the skills on branches, issue tracking, pull requests, and merging. Only Tim's own agents use Project #1, `advacar-dev/pinpoint-ops`, and auto-merge. Historical `PP-1234` IDs in comments or commit messages are from a retired tracker.
 
-When working on features covered by `docs/feature-specs/`, install the shared feature-spec skill with `gh skill install timothyfroehlich/agent-skills skills/spec-driven-development --dir ~/.agents/skills`.
+When working on a feature covered by `docs/feature-specs/`, have your agent read [Tim's feature-spec skill](https://github.com/timothyfroehlich/agent-skills/blob/main/skills/spec-driven-development/SKILL.md). There is nothing to install.

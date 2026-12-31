@@ -1,6 +1,6 @@
 # PinPoint Agent Context
 
-**In a contributor's fork** (`git remote get-url origin` is not `advacar-dev/PinPoint`), read `CONTRIBUTING.md` first: it replaces this file's rules on worktrees, issue tracking, pull requests, and merging.
+**In a contributor's fork** (`git remote get-url origin` is not `advacar-dev/PinPoint`, or you cannot push there), read `CONTRIBUTING.md` first: it replaces the rules here, in `docs/agents/`, and in the skills on branches, issue tracking, pull requests, and merging.
 
 ## 1. User & Mission
 
@@ -31,10 +31,9 @@
 2. **Run `pnpm run check` + targeted tests locally before committing.** `pnpm run check` (~13s) is a **static** gate (types, lint, format, shell/YAML/Python linters — no unit tests, no pytest). Pair it with targeted unit/integration tests for changed code (§5 "Which tests to run"). Do **not** run full `preflight` locally as a mandatory pre-PR gate — **PR CI, the Merge Queue, and the Deploy Gate (`deploy-gate.yml`) are authoritative** (`pnpm run preflight` remains available as an optional local full-stack check).
 3. **Don't kill processes you didn't start** — see §4 Process safety.
 4. **Sync with merge, never rebase** — see §5 Branches.
-5. **Root checkout is read-only.** It stays on `main`. All work — including planning docs — happens in a linked worktree.
-6. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. Perform GitHub PR and issue writes via `gh` CLI (`scripts/workflow/pr-threads.py` for review-thread replies/resolutions; `gh pr merge --auto --squash` to arm auto-merge into the merge queue); agents run without `Admin` privileges (ruleset `6326455`) and must never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels. Arm auto-merge when marking a PR ready (§5 "Handing a PR over to merge"): low-risk PRs auto-merge once CI, `Claude Review`, and threads are clean; when `pinpoint-gate` holds UI or sensitive paths, request Tim's review (§5 "Getting a PR reviewed") and report the PR ready so his single native GitHub `Approve` review immediately queues and merges it.
-7. **Issue tracking:** Track durable work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) via `gh issue` / `gh project` (default to zero sub-issues; link PRs with `Fixes #N` so issues close only on merge). `advacar-dev/PinPoint` is **public** — never include unpatched security vulnerabilities, secrets, member emails/UUIDs, billing figures, or private prod logs/ops in its Issues or PRs (report vulnerabilities privately per `SECURITY.md`; file sensitive security/billing/ops work in private `advacar-dev/pinpoint-ops` via `gh issue create --repo advacar-dev/pinpoint-ops` or private GitHub Security Advisories). See `docs/agents/issue-tracker.md`.
-8. **Early UI review gate (pre-E2E):** For non-trivial UI changes (new layouts, altered components, modified flows), get Tim's visual sign-off on rendered screenshots at desktop (`1440×900`), large mobile (`430×932`), and small mobile (`320×568`) (`pinpoint-design-bible` §4, `node scripts/workflow/pr-screenshots.mjs`) _before_ authoring or updating E2E tests. Enforced by `pinpoint-gate` via Tim's native GitHub `Approve` review; see §5 "Getting a PR reviewed".
+5. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. Perform GitHub PR and issue writes via `gh` CLI (`scripts/workflow/pr-threads.py` for review-thread replies/resolutions; `gh pr merge --auto --squash` to arm auto-merge into the merge queue); agents run without `Admin` privileges (ruleset `6326455`) and must never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels. Arm auto-merge when marking a PR ready (§5 "Handing a PR over to merge"): low-risk PRs auto-merge once CI, `Claude Review`, and threads are clean; when `pinpoint-gate` holds UI or sensitive paths, request Tim's review (§5 "Getting a PR reviewed") and report the PR ready so his single native GitHub `Approve` review immediately queues and merges it.
+6. **Issue tracking:** Track durable work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) via `gh issue` / `gh project` (default to zero sub-issues; link PRs with `Fixes #N` so issues close only on merge). `advacar-dev/PinPoint` is **public** — never include unpatched security vulnerabilities, secrets, member emails/UUIDs, billing figures, or private prod logs/ops in its Issues or PRs (report vulnerabilities privately per `SECURITY.md`; file sensitive security/billing/ops work in private `advacar-dev/pinpoint-ops` via `gh issue create --repo advacar-dev/pinpoint-ops` or private GitHub Security Advisories). See `docs/agents/issue-tracker.md`.
+7. **Early UI review gate (pre-E2E):** For non-trivial UI changes (new layouts, altered components, modified flows), get Tim's visual sign-off on rendered screenshots at desktop (`1440×900`), large mobile (`430×932`), and small mobile (`320×568`) (`pinpoint-design-bible` §4, `node scripts/workflow/pr-screenshots.mjs`) _before_ authoring or updating E2E tests. Enforced by `pinpoint-gate` via Tim's native GitHub `Approve` review; see §5 "Getting a PR reviewed".
 
 ## 3. Agent Skills
 
@@ -108,7 +107,7 @@ Try reproducing targeted failures locally first — seconds vs minutes, full dev
 
 ### Branches
 
-- **Create inside a worktree**: `git checkout -b <type>/<name> && git push -u origin <type>/<name>`. Verify `git branch -vv` tracks `[origin/<branch>]`, not `[origin/main]`. Never push to `main`.
+- **Create**: `git checkout -b <type>/<name> && git push -u origin <type>/<name>`. Verify `git branch -vv` tracks `[origin/<branch>]`, not `[origin/main]`.
 - **Sync with merge, never rebase**: `git fetch origin && git merge origin/main`. Rebasing rewrites SHAs and triggers force-push blocks.
 
 ### CI
