@@ -62,7 +62,7 @@ Take one coherent batch per PR, grouped by production owner. Move retained regre
    - E2E: `pnpm exec playwright test <spec> --project=chromium`
    - Python (`scripts/`, `.claude/hooks/`): `pnpm run check:python`
 2. Commit the batch, then, for each contract whose test was deleted or consolidated, mutate the owner's behavior (invert the condition, drop the filter) and confirm the keeper goes red. Undo the mutation with `git restore <file>` — safe only because the batch is committed — and confirm green. A syntax error is not a mutation: it fails at parse time without testing the contract.
-3. `pnpm run check`. Add `pnpm run smoke` when the batch touched auth, middleware, or UI specs, and `pnpm run preflight` when it touched production code in migrations, auth, or server actions. Offload heavy suites with the `crabbox` skill when the Mac is loaded.
+3. `pnpm run check`. Add the smoke specs (`crabbox-slot job run smoke`, or `pnpm exec playwright test e2e/smoke --project=chromium`) when the batch touched auth, middleware, or UI specs, and `pnpm run preflight` when it touched production code in migrations, auth, or server actions. Offload heavy suites with the `crabbox` skill when the Mac is loaded.
 4. `git diff --numstat`, reported as production and tooling lines versus test and test-support lines.
 
 ## Landing
