@@ -158,20 +158,20 @@ describe("auth", () => {
     expect(current.data.user?.id).toBe(data.user?.id);
   });
 
-  it("signs a new user up with a profile, once per email", async () => {
+  it("creates a user with a profile, once per email", async () => {
     const credentials = {
       email: "New.Person@test.com",
       password: "TestPassword123",
-      options: { data: { first_name: "New", last_name: "Person" } },
+      email_confirm: true,
+      user_metadata: { first_name: "New", last_name: "Person" },
     };
-    const { data } = await anon().auth.signUp(credentials);
-    expect(data.session).not.toBeNull();
+    const { data } = await admin().auth.admin.createUser(credentials);
     const [profile] =
       await sql`select first_name, role from user_profiles where id = ${data.user?.id ?? ""}`;
     expect(profile).toMatchObject({ first_name: "New", role: "guest" });
 
-    const again = await anon().auth.signUp(credentials);
-    expect(again.error?.code).toBe("user_already_exists");
+    const again = await admin().auth.admin.createUser(credentials);
+    expect(again.error?.code).toBe("email_exists");
   });
 
   it("changes a password", async () => {

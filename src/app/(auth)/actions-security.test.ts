@@ -178,7 +178,7 @@ describe("Auth Actions Security - Error Handling", () => {
 
     const result = await choosePasswordAction(undefined, formData);
 
-    expect(result).toMatchObject({ ok: false, message: "Not authenticated" });
+    expect(result).toMatchObject({ ok: false, code: "UNAUTHORIZED" });
     expect(updateUser).not.toHaveBeenCalled();
   });
 

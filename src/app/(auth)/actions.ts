@@ -15,7 +15,12 @@ import {
   resetPasswordSchema,
 } from "./schemas";
 import { log } from "~/lib/logger";
-import { rethrowIfRedirect } from "~/lib/actions/redirect";
+import {
+  createProtectedAction,
+  formFields,
+  rethrowIfRedirect,
+  type ProtectedActionResult,
+} from "~/lib/actions";
 import { maskEmail } from "~/lib/logging/mask";
 import {
   serverActionError,
@@ -51,9 +56,9 @@ export type LoginResult = Result<
 
 export type SignupResult = Result<void, "VALIDATION" | "SERVER" | "RATE_LIMIT">;
 
-export type ChoosePasswordResult = Result<
+export type ChoosePasswordResult = ProtectedActionResult<
   void,
-  "VALIDATION" | "WEAK_PASSWORD" | "SAME_PASSWORD" | "SERVER"
+  "WEAK_PASSWORD" | "SAME_PASSWORD"
 >;
 
 export type LogoutResult = Result<void, "SERVER">;
@@ -344,49 +349,22 @@ export async function signupAction(
   }
 }
 
-/**
- * Choose Password Action
- *
- * The last step of signup: the person arrives signed in from the emailed link,
- * checks their name, and chooses a password.
- *
- * @param _prevState - The previous state of the form
- * @param formData - Form data containing name, password and confirmation
- * @returns ChoosePasswordResult, or redirects to the dashboard
- */
-export async function choosePasswordAction(
-  _prevState: ChoosePasswordResult | undefined,
-  formData: FormData
-): Promise<ChoosePasswordResult> {
-  const parsed = choosePasswordSchema.safeParse({
-    firstName: formData.get("firstName"),
-    lastName: formData.get("lastName"),
-    password: formData.get("password"),
-    confirmPassword: formData.get("confirmPassword"),
-  });
-
-  if (!parsed.success) {
-    log.warn(
-      { errors: parsed.error.issues, action: "choose-password" },
-      "Choose password validation failed"
-    );
-
-    return err("VALIDATION", "Invalid input");
-  }
-
-  const { firstName, lastName, password } = parsed.data;
-
-  try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      log.warn({ action: "choose-password" }, "User not authenticated");
-      return err("SERVER", "Not authenticated");
-    }
-
+const choosePasswordProtected = createProtectedAction({
+  actionName: "choosePasswordAction",
+  schema: choosePasswordSchema,
+  mapInput: (formData: FormData) =>
+    formFields(formData, [
+      "firstName",
+      "lastName",
+      "password",
+      "confirmPassword",
+    ]),
+  handler: async (
+    { firstName, lastName, password },
+    { user }
+  ): Promise<
+    Result<void, "VALIDATION" | "WEAK_PASSWORD" | "SAME_PASSWORD" | "SERVER">
+  > => {
     // Before the password, so a failure here leaves the step repeatable: the
     // same password again would be refused as unchanged.
     await db
@@ -394,6 +372,7 @@ export async function choosePasswordAction(
       .set({ firstName, lastName, termsAcceptedAt: new Date() })
       .where(eq(userProfiles.id, user.id));
 
+    const supabase = await createClient();
     const { error } = await supabase.auth.updateUser({ password });
 
     if (error) {
@@ -409,13 +388,24 @@ export async function choosePasswordAction(
       "Password chosen; signup complete"
     );
     redirect("/dashboard");
-  } catch (error) {
-    rethrowIfRedirect(error);
+  },
+});
 
-    return serverActionError(error, "SERVER", "An unexpected error occurred", {
-      action: "choose-password",
-    });
-  }
+/**
+ * Choose Password Action
+ *
+ * The last step of signup: the person arrives signed in from the emailed link,
+ * checks their name, and chooses a password.
+ *
+ * @param _prevState - The previous state of the form
+ * @param formData - Form data containing name, password and confirmation
+ * @returns ChoosePasswordResult, or redirects to the dashboard
+ */
+export async function choosePasswordAction(
+  _prevState: ChoosePasswordResult | undefined,
+  formData: FormData
+): Promise<ChoosePasswordResult> {
+  return await choosePasswordProtected(formData);
 }
 
 /**
