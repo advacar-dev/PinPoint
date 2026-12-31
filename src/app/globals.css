@@ -304,6 +304,9 @@
   }
 }
 
+/* No element gets a margin here (CORE-UI-001): it would add to the gap of
+   every flex and grid container. src/test/unit/text-spacing-standard.test.ts
+   fails if one does. */
 @layer base {
   * {
     @apply border-border;
@@ -322,9 +325,6 @@
   }
   h4 {
     @apply text-xl font-semibold tracking-tight;
-  }
-  p {
-    @apply not-first:mt-4;
   }
   a {
     @apply transition-colors duration-150;

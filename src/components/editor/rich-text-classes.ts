@@ -8,7 +8,8 @@
  * They stay because tests and E2E specs select rendered rich text by `.prose`.
  *
  * - Paragraphs and list items: `leading-normal`, set on each element because a
- *   line height on the container would not reach them.
+ *   line height on the container would not reach them. A paragraph keeps a
+ *   blank line above it, whatever it follows.
  * - Lists: Tailwind's preflight strips markers and indent, which made a
  *   bulleted list read as plain lines.
  * - Headings: the global base rules size `h2`/`h3` for page titles (text-3xl,
@@ -21,7 +22,7 @@
 export const RICH_TEXT_CLASSES = [
   "prose prose-sm prose-invert max-w-none",
   "[&>:first-child]:mt-0",
-  "[&_p]:leading-normal [&_li]:leading-normal",
+  "[&_p:not(:first-child)]:mt-4 [&_p]:leading-normal [&_li]:leading-normal",
   "[&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5",
   "[&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5",
   "[&_li]:my-0.5 [&_li_ol]:my-0.5 [&_li_ul]:my-0.5 [&_ul_ul]:list-[circle]",

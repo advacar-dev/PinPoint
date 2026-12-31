@@ -199,7 +199,7 @@ export function MachineOwnerTransfer({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="font-medium text-foreground">Transfer ownership</p>
-          <p className="text-sm text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             {displayOwnerName
               ? `Owned by ${displayOwnerName}. `
               : "No owner assigned. "}

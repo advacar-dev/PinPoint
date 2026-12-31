@@ -60,7 +60,7 @@ export function EmptyState({
       <p
         className={cn(
           "font-semibold text-balance text-foreground",
-          compact ? "mt-0 text-sm" : "text-base"
+          compact ? "text-sm" : "text-base"
         )}
       >
         {title}

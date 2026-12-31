@@ -79,7 +79,7 @@ function TagTypeSelect({
           </option>
         ))}
       </select>
-      <p className="mt-0 text-xs text-muted-foreground md:col-start-2">
+      <p className="text-xs text-muted-foreground md:col-start-2">
         Only single-choice tag types.
       </p>
     </>

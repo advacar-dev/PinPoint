@@ -49,7 +49,7 @@ export function FieldDrawerHeader({
 }): React.JSX.Element {
   return (
     <DrawerHeader className="flex flex-row items-center justify-between gap-2 px-4 py-0 text-left">
-      <DrawerTitle className="text-base">{title}</DrawerTitle>
+      <DrawerTitle>{title}</DrawerTitle>
       <DrawerDescription className="sr-only">{description}</DrawerDescription>
       <DrawerClose asChild>
         <button

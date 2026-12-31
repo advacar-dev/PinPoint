@@ -124,7 +124,7 @@ function HelpCardGrid({ cards }: { cards: HelpCard[] }): React.JSX.Element {
             <CardHeader>
               <div className="flex items-center gap-3">
                 <card.icon className="size-5 text-muted-foreground" />
-                <CardTitle className="text-base">{card.title}</CardTitle>
+                <CardTitle>{card.title}</CardTitle>
               </div>
               <CardDescription>{card.description}</CardDescription>
             </CardHeader>

@@ -258,11 +258,6 @@ export function PinballmapListingControl({
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
             <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-2">
               <StatusIcon view={view} />
-              {/* A span, not a <p>: globals.css gives every paragraph
-                  `leading-7 not-first:mt-4` for prose, and both are wrong for
-                  one line of UI text sitting beside a 16px icon — the margin
-                  pushed the sentence 16px below the icon it belongs to, and the
-                  28px leading stretched the row past its fixed height (4.1). */}
               <span
                 className="text-sm text-foreground"
                 data-testid="pbm-listing-status"

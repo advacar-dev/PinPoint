@@ -109,7 +109,7 @@ export function RoleTiers(): React.JSX.Element {
         {ACCESS_LEVELS.map((level) => (
           <div key={level} className="rounded-lg border p-4">
             <p className="font-medium">{ACCESS_LEVEL_LABELS[level]}</p>
-            <p className="text-sm text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               {ACCESS_LEVEL_DESCRIPTIONS[level]}
             </p>
           </div>

@@ -96,7 +96,7 @@ export function TopScoresCard({
         data-testid="machine-top-scores-card"
       >
         <div className="flex items-center justify-between gap-2 mb-1">
-          <p className={`m-0 leading-tight ${LABEL}`}>Top scores</p>
+          <p className={`leading-tight ${LABEL}`}>Top scores</p>
           {headerLogo}
         </div>
         <p className="mt-2 text-sm text-muted-foreground leading-snug">
@@ -125,7 +125,7 @@ export function TopScoresCard({
         data-testid="machine-top-scores-card"
       >
         <div className="flex items-center justify-between gap-2 mb-1">
-          <p className={`m-0 leading-tight ${LABEL}`}>Top scores</p>
+          <p className={`leading-tight ${LABEL}`}>Top scores</p>
           {headerLogo}
         </div>
         <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground leading-snug">
@@ -180,7 +180,7 @@ export function TopScoresCard({
       data-testid="machine-top-scores-card"
     >
       <div className="flex items-center justify-between gap-2 mb-1">
-        <p className={`m-0 leading-tight ${LABEL}`}>Top scores</p>
+        <p className={`leading-tight ${LABEL}`}>Top scores</p>
         {headerLogo}
       </div>
 
