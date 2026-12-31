@@ -17,17 +17,16 @@ pr_threads = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(pr_threads)
 
 
-def test_resolve_repo_prefers_flag_then_env_then_gh_repo_view(monkeypatch):
+def test_resolve_repo_prefers_flag_then_env_then_pinpoint(monkeypatch):
     monkeypatch.setenv("GH_REPO", "fork-owner/PinPoint")
     assert pr_threads.resolve_repo("explicit/Repo") == "explicit/Repo"
     assert pr_threads.resolve_repo() == "fork-owner/PinPoint"
 
     monkeypatch.delenv("GH_REPO", raising=False)
-    with patch.object(
-        pr_threads, "run_gh", return_value="detected-fork/PinPoint\n"
-    ) as mock_gh:
-        assert pr_threads.resolve_repo() == "detected-fork/PinPoint"
-    assert mock_gh.call_args.args[:2] == ("repo", "view")
+    # Never the clone's remotes: in a contributor's clone those are the fork.
+    with patch.object(pr_threads, "run_gh") as mock_gh:
+        assert pr_threads.resolve_repo() == "advacar-dev/PinPoint"
+    mock_gh.assert_not_called()
 
 
 def test_list_threads_paginates_threads_and_long_comment_lists():

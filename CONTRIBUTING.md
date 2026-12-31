@@ -50,7 +50,7 @@ git push -u origin fix/short-name
 - Title it like `fix(machines): keep the filter after going back`.
 - Say what changed, why, and how you tested it. For anything visible, add screenshots at the three review viewports: desktop (`1440×900`), large mobile (`430×932`), and small mobile (`320×568`) (`node scripts/workflow/pr-screenshots.mjs`; `pinpoint-design-bible` §4).
 - CI waits for Tim to approve each run.
-- `Claude Review` is skipped on pull requests from forks, and `pinpoint-gate` shows as failing (`action_required`) until Tim approves. Both are normal; there is nothing to fix.
+- `Claude Review` passes on a fork's pull request without reviewing it; Tim's own agent reviews the change instead. `pinpoint-gate` shows as failing (`action_required`) until Tim approves. Both are normal; there is nothing to fix.
 - Reply to or fix every review comment. Add new commits instead of force-pushing.
 - Tim approves and merges. Pushing after approval needs a new approval.
 

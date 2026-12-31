@@ -12,12 +12,25 @@ script by path does not, so the importer inserts its own directory first).
 
 from __future__ import annotations
 
+import os
 import subprocess
 
+# Where PinPoint's pull requests live, whatever remotes this clone has. Left to
+# itself, `gh` picks a repository from the remotes, which in a contributor's
+# clone is their fork.
+REPOSITORY = "advacar-dev/PinPoint"
 
-def run_gh(*args: str, error: type[Exception] = RuntimeError) -> str:
-    """Run a gh CLI command, returning stripped stdout; raise `error` on failure."""
-    result = subprocess.run(["gh", *args], capture_output=True, text=True)
+
+def run_gh(
+    *args: str, error: type[Exception] = RuntimeError, repo: str | None = None
+) -> str:
+    """Run a gh CLI command, returning stripped stdout; raise `error` on failure.
+
+    `repo` (owner/name) is the repository the command acts on, over the clone's
+    remotes and any GH_REPO already set.
+    """
+    env = {**os.environ, "GH_REPO": repo} if repo else None
+    result = subprocess.run(["gh", *args], capture_output=True, text=True, env=env)
     if result.returncode != 0:
         raise error(result.stderr.strip() or f"gh {args[0]} failed")
     return result.stdout.strip()

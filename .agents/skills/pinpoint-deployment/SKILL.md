@@ -59,12 +59,12 @@ PinPoint uses **Drizzle ORM** for schema definition and migrations, plus a **sep
 
 ### Commands
 
-| Command                                   | What it does                                                                   |
-| :---------------------------------------- | :----------------------------------------------------------------------------- |
-| `pnpm run db:generate -- --name <change>` | Generate a migration from the current `schema.ts`                              |
-| `pnpm run db:migrate`                     | Apply pending migrations to the current database                               |
-| `pnpm run db:reset`                       | **DESTRUCTIVE, local only** — restart Supabase, reapply all migrations, reseed |
-| `pnpm run test:_generate-schema`          | Regenerate `src/test/setup/schema.sql` for PGlite integration tests            |
+| Command                                | What it does                                                                   |
+| :------------------------------------- | :----------------------------------------------------------------------------- |
+| `pnpm run db:generate --name <change>` | Generate a migration from the current `schema.ts`; needs no database           |
+| `pnpm run db:migrate`                  | Apply pending migrations to the current database                               |
+| `pnpm run db:reset`                    | **DESTRUCTIVE, local only** — restart Supabase, reapply all migrations, reseed |
+| `pnpm run test:_generate-schema`       | Regenerate `src/test/setup/schema.sql` for PGlite integration tests            |
 
 - **`db:migrate`** is the daily driver locally, and is what CI/CD runs for production updates.
 - **`db:reset`** is local-only, for when you want a clean slate. It wipes all local data.
@@ -83,7 +83,7 @@ A migration ships in its own PR, not on the feature branch. In a contributor's f
 
 1. Branch off main once the spec settles the schema. Claim the next migration number with the merge orchestrator before generating.
 2. Change `schema.ts`, `pnpm exec drizzle-kit generate --name <change>`, `pnpm run test:_generate-schema`, `pnpm run db:reset`. Commit `schema.ts`, the `.sql`, its snapshot, and `_journal.json` together.
-3. Open the PR, get it reviewed, arm auto-merge (`gh pr merge <PR> --auto --squash`), and request Tim's review for `pinpoint-gate` (AGENTS.md §5 "Handing a PR over to merge"). The implementation branch merges main once it lands.
+3. Open the PR, mark it ready, arm auto-merge once its `Claude Review` run shows on the current head, and request Tim's review for `pinpoint-gate` (AGENTS.md §5 "Handing a PR over to merge"). The implementation branch merges main once it lands.
 4. A later schema change for the same feature ships in a new migration PR (record the migration correction on the tracking GitHub Issue rather than editing an already-merged migration).
 
 Destructive changes follow the same steps, after the PR that removes the last reader of the old shape is live.
