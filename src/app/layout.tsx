@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import "./globals.css";
 import { Toaster } from "sonner";
+import { inter, jetbrainsMono } from "~/app/fonts";
 import { ClientLogger } from "~/components/dev/client-logger";
 
 import { CookieConsentBanner } from "~/components/CookieConsentBanner";
@@ -97,7 +98,11 @@ export default async function RootLayout({
   const blobHostname = getBlobStoreHostname();
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${inter.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <link rel="preconnect" href="https://img.opdb.org" />
         {blobHostname !== null && (

@@ -124,7 +124,7 @@ export function MachineTimelineIssueRow({
         {machineLabel ? (
           <MachineAttributionLine machine={machineLabel} />
         ) : null}
-        <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-hidden text-sm">
+        <div className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden text-sm @[320px]:gap-2">
           {/* Line 1 reading order: ID (link) · verb · by Actor · badges
               · ‹spacer› · time. ID is the only link in this line — the
               title link lives on line 2.
