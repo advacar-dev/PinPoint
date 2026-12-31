@@ -5,7 +5,10 @@ import {
   isCloudDatabaseUrl,
   isForceProductionEnabled,
 } from "./scripts/lib/db-target.mjs";
-import { assertNotDrizzlePush } from "./scripts/lib/drizzle-push-guard";
+import {
+  assertNotDrizzlePush,
+  findDrizzleSubcommand,
+} from "./scripts/lib/drizzle-push-guard";
 
 // Safety: `drizzle-kit push` is banned (CORE-ARCH-009). This runs FIRST — before
 // env loading and before any credential is resolved — so a refusal can never
@@ -17,7 +20,11 @@ loadEnvConfig(process.cwd());
 
 const databaseUrl = process.env.POSTGRES_URL;
 
-if (!databaseUrl) {
+// `generate` only compares schema.ts with the snapshots in drizzle/meta, so it
+// runs on a clone with no database. Everything else needs an address.
+const isGenerate = findDrizzleSubcommand(process.argv) === "generate";
+
+if (!databaseUrl && !isGenerate) {
   throw new Error(
     "POSTGRES_URL environment variable is required for Drizzle config."
   );
@@ -45,9 +52,11 @@ function isLikelyPooledPostgresUrl(url: string): boolean {
 // If POSTGRES_URL appears to be pooled, require POSTGRES_URL_NON_POOLING explicitly.
 const directUrl =
   process.env.POSTGRES_URL_NON_POOLING ??
-  (isLikelyPooledPostgresUrl(databaseUrl) ? undefined : databaseUrl);
+  (databaseUrl && isLikelyPooledPostgresUrl(databaseUrl)
+    ? undefined
+    : databaseUrl);
 
-if (!directUrl) {
+if (databaseUrl && !directUrl) {
   throw new Error(
     "POSTGRES_URL_NON_POOLING is required for drizzle-kit migrations when POSTGRES_URL points to a pooled connection. " +
       "Set POSTGRES_URL_NON_POOLING to a direct (non-pooled) PostgreSQL URL (typically port 5432)."
@@ -58,6 +67,7 @@ if (!directUrl) {
 // The host match lives in scripts/lib/db-target.mjs so drizzle-kit and
 // scripts/mark-migration-applied.ts share one copy of it.
 if (
+  directUrl &&
   isCloudDatabaseUrl(directUrl) &&
   !isForceProductionEnabled(process.env.DRIZZLE_FORCE_PRODUCTION)
 ) {
@@ -73,9 +83,7 @@ export default defineConfig({
   schema: "./src/server/db/schema.ts",
   out: "./drizzle",
   dialect: "postgresql",
-  dbCredentials: {
-    url: directUrl,
-  },
+  ...(directUrl ? { dbCredentials: { url: directUrl } } : {}),
   //Prevent Drizzle Kit from parsing Supabase system tables
   tablesFilter: [
     "user_profiles",
