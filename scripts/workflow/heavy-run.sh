@@ -4,7 +4,7 @@
 #
 # Two slot classes, each one named semaphore shared by every checkout:
 #   heavy  pinpoint-heavy, 1 slot (PINPOINT_HEAVY_SLOTS): check, the full unit
-#          suite, coverage, integration, build, smoke, e2e:full, e2e:all,
+#          suite, coverage, integration, build, e2e, preflight's E2E step,
 #          pr-screenshots.mjs.
 #          `check` peaked at 5.0 GB when its typechecks ran in parallel; they
 #          now run one after another (PP-p2ts.6): ~2.5 GB.

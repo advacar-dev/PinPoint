@@ -84,20 +84,20 @@ Terminal JSON schema for `--phase ci` (`stdout`):
 
 `quiet-run.py` keeps child stdout/stderr in a private `0600` log under
 `tmp/validation-logs/` and prints only a bounded verdict (used for `check`, `test`,
-`e2e:all` and `preflight`). On a clean pass the log is deleted; on a warning or
+`test:changed`, `e2e` and `preflight`). On a clean pass the log is deleted; on a warning or
 failure a bounded excerpt is shown and the log is kept.
 
 `preflight.sh` runs the canonical preflight phases in order, printing `== <phase>`
 before each and stopping at the first failure: readiness, `check:human`, `test:human`,
 `db:fast-reset`, `build`, `test:integration`, `test:integration:supabase`,
-chromium-only smoke. `pnpm run preflight` wraps it in `quiet-run.py`;
+chromium-only E2E (every spec). `pnpm run preflight` wraps it in `quiet-run.py`;
 `pnpm run preflight:human` streams it.
 
 ### Host slots
 
 `heavy-run.sh <heavy|dev> <command…>` runs an expensive command in a host-wide GNU `sem`
 slot (PP-p2ts.5): one `pinpoint-heavy` slot for `check`, the full unit suite, coverage,
-integration, build, smoke, `e2e:full`, `e2e:all` and `pr-screenshots.mjs` (which re-runs itself under it), and
+integration, build, `e2e`, preflight's E2E step and `pr-screenshots.mjs` (which re-runs itself under it), and
 two `pinpoint-dev` slots held for each dev server's lifetime. The header of
 `heavy-run.sh` carries the measured footprints behind those counts, the env overrides,
 and the passthrough rules. `agent-load.sh` (`pnpm run agent-load`) lists holders and

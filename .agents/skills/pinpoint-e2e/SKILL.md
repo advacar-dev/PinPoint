@@ -23,8 +23,10 @@ If all five say "E2E is the right layer", write it. Otherwise, the cheapest laye
 
 ## Quick Start
 
-- **Run Smoke Tests**: `pnpm run smoke` (Fast, critical paths)
-- **Run Full Suite**: `pnpm run e2e:full` / `e2e:all` (Comprehensive — CI's job by default; three parallel Chromium workers plus a Supabase stack and a Next server, peaking at several GB)
+- **One Playwright config**: `playwright.config.ts` holds every project. A suite is a spec directory: `e2e/smoke` (fast, critical paths) or `e2e/full`.
+- **Run Smoke Tests**: `crabbox-slot job run smoke`, or locally `pnpm exec playwright test e2e/smoke --project=chromium`
+- **Run Full Suite**: `crabbox-slot job run e2e-full`, or locally `pnpm exec playwright test e2e/full --project=chromium` (CI's job by default; a Supabase stack and a Next server, peaking at several GB)
+- **Query budgets**: `smoke/query-budgets.spec.ts` is its own project that the browser projects ignore: `pnpm exec playwright test --project=query-budgets`
 - **Debug Mode**: `pnpm exec playwright test e2e/path/to/test.spec.ts --debug`
 
 ## Web Server: `next dev` or a Production Build
@@ -55,9 +57,9 @@ Keep each test's data apart from every other worker's:
 
 ### Cross-project failures
 
-Running without `--project=chromium` runs every browser project concurrently against one database, so a spec that mutates a seeded row and never restores it passes in whichever project is scheduled first and fails in the rest. **Read that red as a real bug, not a local-setup artifact.** PP-168u was ten such failures and every one traced to a spec leaking seeded state — a seeded issue reassigned away for good, the seeded guest left promoted to member, a settings set left on a shared machine.
+Running without `--project` runs every project concurrently against one database, so a spec that mutates a seeded row and never restores it passes in whichever project is scheduled first and fails in the rest. **Read that red as a real bug, not a local-setup artifact.** PP-168u was ten such failures and every one traced to a spec leaking seeded state — a seeded issue reassigned away for good, the seeded guest left promoted to member, a settings set left on a shared machine.
 
-The three required PR E2E jobs each run a single project against their own database and so cannot see this class at all; the only job that can is the post-merge `E2E Comprehensive` matrix, whose legs each run chromium + Mobile Chrome + Mobile Safari in **one** Playwright process against **one** database for a set of spec files (`scripts/workflow/e2e-shard-files.py` shards by file so all three browsers of a spec share a leg; a leak that crosses into a spec file on another leg is not caught). It is push-to-main only, so it cannot gate a PR merge — but its `failure` fails the required `CI Gate` check **on the main commit it ran for** (PP-x0ke; main runs one at a time and each run tests every change since the last passing main commit), so a red post-merge full-matrix verdict alarms at merge time instead of hiding behind a green main. On a `pull_request` event it is skipped and passes.
+PR and merge-queue CI (`ci.yml`) run chromium and Mobile Chrome in **one** Playwright process against **one** database, on the selected specs or all of them. The nightly run (`nightly.yml`) runs every spec with Mobile Safari added, in shards split by file (`scripts/workflow/e2e-shard-files.py`), so all three browsers of a spec share a database. Neither catches a leak into a spec that did not run in the same process.
 
 ## Selector Strategy
 
