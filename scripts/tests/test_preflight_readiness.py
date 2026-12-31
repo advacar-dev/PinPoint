@@ -137,7 +137,7 @@ def test_a_psql_failure_is_not_reported_as_unmigrated(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert result.stderr.splitlines() == [
         "FAIL: preflight readiness — could not read migrations at localhost:61234: "
-        "FATAL:  password authentication failed. Run: python3 scripts/worktree_setup.py"
+        "FATAL:  password authentication failed. Run: pnpm supabase:start && pnpm run db:migrate"
     ]
 
 
@@ -147,21 +147,20 @@ def test_only_a_missing_migrations_table_counts_as_unmigrated(tmp_path: Path) ->
     assert result.returncode == 1
     assert result.stderr.splitlines() == [
         "FAIL: preflight readiness — could not read migrations at localhost:61234: "
-        'ERROR:  column "hash" does not exist. Run: python3 scripts/worktree_setup.py'
+        'ERROR:  column "hash" does not exist. Run: pnpm supabase:start && pnpm run db:migrate'
     ]
 
 
-def test_missing_env_file_points_at_worktree_setup(tmp_path: Path) -> None:
+def test_missing_env_file_points_at_supabase_start(tmp_path: Path) -> None:
     result = _run_readiness(tmp_path, "ready", env_local=None)
 
     assert result.returncode == 1
     assert result.stderr.splitlines() == [
-        "FAIL: preflight readiness — .env.local is missing. "
-        "Run: python3 scripts/worktree_setup.py"
+        "FAIL: preflight readiness — .env.local is missing. Run: pnpm supabase:start && pnpm run db:migrate"
     ]
 
 
-def test_missing_key_points_at_worktree_setup(tmp_path: Path) -> None:
+def test_missing_key_points_at_supabase_start(tmp_path: Path) -> None:
     result = _run_readiness(
         tmp_path, "ready", env_local="NEXT_PUBLIC_SUPABASE_URL=http://x\n"
     )
@@ -169,7 +168,7 @@ def test_missing_key_points_at_worktree_setup(tmp_path: Path) -> None:
     assert result.returncode == 1
     assert result.stderr.splitlines() == [
         "FAIL: preflight readiness — .env.local lacks POSTGRES_URL or "
-        "NEXT_PUBLIC_SUPABASE_URL. Run: python3 scripts/worktree_setup.py"
+        "NEXT_PUBLIC_SUPABASE_URL. Run: pnpm supabase:start && pnpm run db:migrate"
     ]
 
 

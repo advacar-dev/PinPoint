@@ -27,50 +27,34 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Generate CI config.toml (ports below the ephemeral range)
+    - name: Set fixed ports (below the ephemeral range)
       shell: bash
       env:
         SETUP_POOLER: ${{ inputs.pooler }}
         USE_POOLER: ${{ inputs.use_pooler }}
-      run: |
+      run: | # zizmor: ignore[github-env] constants only
         if [ "$USE_POOLER" = "true" ] && [ "$SETUP_POOLER" != "true" ]; then
           echo "::error::setup-supabase input use_pooler='true' requires pooler='true'"
           exit 1
         fi
-        # The template's host ports (54320-54329, 54438, 54538) are the local
-        # dev defaults, and they sit inside the runner kernel's ephemeral range
-        # (ip_local_port_range, 32768-60999 on ubuntu-latest). The runner's own
-        # long-lived connections to GitHub are opened before the job's first
-        # step and can hold one of those ports for the whole job, e.g.
+        # supabase/config.toml sets no ports, and turns on the CLI's per-checkout
+        # stack mode. CI runs the classic mode instead, on ports it picks itself:
+        # the CLI's defaults (54320-54329) sit inside the runner kernel's
+        # ephemeral range (ip_local_port_range, 32768-60999 on ubuntu-latest).
+        # The runner's own long-lived connections to GitHub are opened before the
+        # job's first step and can hold one of those ports for the whole job, e.g.
         #   ESTAB 10.1.0.52:54322 -> 140.82.112.21:443 users:(("Runner.Worker"))
-        # (run 35173057533). No in-job step can evict that socket, so CI moves
-        # its ports out of the range instead: 54xxx -> 24xxx, keeping the last
-        # three digits (54322 -> 24322). Only `*port = N` lines are rewritten;
-        # local worktrees keep the template's ports (scripts/worktree_setup.py).
+        # (run 35173057533), and no in-job step can evict that socket.
         # Signature `supabase-port-bind`, PP-3w32.2.
-        sed -E '/^[[:space:]]*[a-z0-9_]*port[[:space:]]*=/ s/\b54([0-9]{3})\b/24\1/' \
-          supabase/config.toml.template > supabase/config.toml
-
-        # Fail closed: every configured host port must be below the kernel's
-        # ephemeral lower bound, or the steal this step exists to prevent is
-        # back (e.g. a new 54xxx port added to the template).
-        read -r eph_low _ < /proc/sys/net/ipv4/ip_local_port_range
-        ports=$(sed -nE 's/^[[:space:]]*[a-z0-9_]*port[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' supabase/config.toml)
-        if [ -z "$ports" ]; then
-          echo "::error::no ports parsed from supabase/config.toml"
-          exit 1
-        fi
-        bad=""
-        for p in $ports; do
-          if [ "$p" -ge "$eph_low" ]; then
-            bad="$bad $p"
-          fi
-        done
-        if [ -n "$bad" ]; then
-          echo "::error::Supabase CI ports inside the ephemeral range (>= ${eph_low}):${bad}. Remap them in .github/actions/setup-supabase (PP-3w32.2)."
-          exit 1
-        fi
-        echo "::notice::Supabase CI ports $(echo "$ports" | tr '\n' ' ')all below ephemeral range start ${eph_low}"
+        {
+          echo "SUPABASE_EXPERIMENTAL_STACK_ENABLED=false"
+          echo "SUPABASE_API_PORT=24321"
+          echo "SUPABASE_DB_PORT=24322"
+          echo "SUPABASE_DB_SHADOW_PORT=24320"
+          echo "SUPABASE_DB_POOLER_PORT=24329"
+          echo "SUPABASE_LOCAL_SMTP_PORT=24324"
+          echo "SUPABASE_LOCAL_SMTP_SMTP_PORT=24325"
+        } >> "$GITHUB_ENV"
 
     - name: Start Supabase (with retry)
       shell: bash
@@ -85,6 +69,21 @@ runs:
           if supabase start -x "$exclude"; then
             echo "::notice::Supabase started successfully (attempt $attempt/3)"
             docker ps --format '{{.Names}}\t{{.Ports}}' 2>/dev/null || true
+            # Fail closed: a published port inside the ephemeral range brings
+            # back the steal the fixed ports prevent (e.g. a new service).
+            read -r eph_low _ < /proc/sys/net/ipv4/ip_local_port_range
+            published=$(docker ps --filter "label=com.supabase.cli.project=pinpoint" --format '{{.Ports}}' \
+              | grep -oE ':[0-9]+->' | tr -d ':>-' | sort -un || true)
+            if [ -z "$published" ]; then
+              echo "::error::no published Supabase ports found"
+              exit 1
+            fi
+            for port in $published; do
+              if [ "$port" -ge "$eph_low" ]; then
+                echo "::error::Supabase port $port is inside the ephemeral range (>= ${eph_low}). Set it in .github/actions/setup-supabase (PP-3w32.2)."
+                exit 1
+              fi
+            done
             exit 0
           fi
           echo "::warning::supabase start failed (attempt $attempt/3)"
@@ -120,7 +119,7 @@ runs:
         # The setting lives in the container's network namespace, so it does
         # NOT survive an auth-container restart. E2E global setup's normal
         # path (db:fast-reset) keeps the container; its full-reset fallback
-        # (`supabase db reset`, or db:reset on a remote backend) restarts it
+        # (`supabase db reset`) restarts it
         # and drops the setting. Global setup warns when that happens.
         auth="supabase_auth_pinpoint"
         image=$(docker inspect --format '{{.Config.Image}}' "$auth") || {
@@ -142,7 +141,7 @@ runs:
       env:
         SETUP_POOLER: ${{ inputs.pooler }}
         USE_POOLER: ${{ inputs.use_pooler }}
-      run: | # zizmor: ignore[github-env] values come from local supabase CLI status and config.toml
+      run: | # zizmor: ignore[github-env] values come from local supabase CLI status and constants
         env_lines=$(supabase status --output json | jq -r '
           "NEXT_PUBLIC_SUPABASE_URL="              + (.API_URL | gsub("127\\.0\\.0\\.1";"localhost")),
           "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="  + .ANON_KEY,
@@ -156,22 +155,9 @@ runs:
         ')
 
         # Supavisor transaction-mode pooler URL is not in `supabase status --output json`;
-        # derive it from [db.pooler].port in config.toml and tenant `pooler-dev` (PP-7whay.2).
+        # build it from the fixed port and tenant `pooler-dev` (PP-7whay.2).
         if [ "$SETUP_POOLER" = "true" ]; then
-          pooler_port=$(awk '
-            /^\[db\.pooler\]/ { in_pooler = 1; next }
-            /^\[/ { in_pooler = 0 }
-            in_pooler && /^[[:space:]]*port[[:space:]]*=/ {
-              sub(/#.*/, "", $0)
-              gsub(/[^0-9]/, "", $0)
-              print $0
-              exit
-            }
-          ' supabase/config.toml)
-          if [ -z "$pooler_port" ]; then
-            echo "::error::could not parse [db.pooler] port from supabase/config.toml"
-            exit 1
-          fi
+          pooler_port="$SUPABASE_DB_POOLER_PORT"
           pooler_url="postgresql://postgres.pooler-dev:postgres@localhost:${pooler_port}/postgres"
           probe_pooler() {
             if command -v psql >/dev/null 2>&1; then
@@ -199,8 +185,7 @@ runs:
           done
           if [ "$pooler_ready" != "true" ]; then
             echo "::error::Supavisor transaction pooler on localhost:${pooler_port} did not accept connections"
-            project_id=$(sed -n 's/^[[:space:]]*project_id[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' supabase/config.toml | head -n 1)
-            docker logs "supabase_pooler_${project_id:-pinpoint}" --tail 40 2>/dev/null || true
+            docker logs supabase_pooler_pinpoint --tail 40 2>/dev/null || true
             exit 1
           fi
           env_lines+=$'\n'"POSTGRES_POOLER_URL=${pooler_url}"
@@ -210,8 +195,8 @@ runs:
           env_lines+=$'\n'"PINPOINT_TEST_USE_POOLER=1"
         fi
 
-        # SMTP port is not in status output — read from config.toml
-        smtp_port=$(grep smtp_port supabase/config.toml | grep -oE '[0-9]+')
+        # SMTP port is not in status output either.
+        smtp_port="$SUPABASE_LOCAL_SMTP_SMTP_PORT"
         env_lines+=$'\n'"MAILPIT_SMTP_PORT=${smtp_port}"
         env_lines+=$'\n'"INBUCKET_SMTP_PORT=${smtp_port}"
         env_lines+=$'\n'"EMAIL_TRANSPORT=smtp"

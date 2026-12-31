@@ -7,12 +7,11 @@ if [ "$branch" = "main" ]; then
   exit 1
 fi
 
-# On multi-worktree hosts (slot manifest present, matching .husky/post-checkout),
+# When the repository has linked worktrees (matching .husky/post-checkout),
 # block any commit in the root checkout (.git is a directory) regardless of
-# branch name or detached HEAD. Plain contributor clones without the manifest
+# branch name or detached HEAD. Plain contributor clones without worktrees
 # can still commit on feature branches.
-if [ -d ".git" ] && [ -n "${HOME:-}" ] \
-  && [ -f "$HOME/.config/pinpoint/worktree-slots.json" ]; then
+if [ -d ".git" ] && [ -n "$(ls -A .git/worktrees 2>/dev/null)" ]; then
   echo "❌ Direct commits in the root checkout are not allowed. Use a linked worktree." >&2
   exit 1
 fi

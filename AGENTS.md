@@ -52,12 +52,12 @@ Before working in an area covered by a skill, read `.agents/skills/<name>/SKILL.
 
 ### Worktrees & ports
 
-Husky's `post-checkout` hook runs `scripts/worktree_setup.py`, allocating an isolated slot (`~/.config/pinpoint/worktree-slots.json`) and generating read-only `supabase/config.toml` and `.env.local`.
+Husky's `post-checkout` hook runs `scripts/worktree_setup.py`, which installs dependencies and gives the worktree its own dev-server port. It creates no `.env.local` and no Supabase stack; `pnpm supabase:start` does that on first use.
 
 - **Create**: `git worktree add --no-track -b <branch> <path> origin/main` (`--no-track` keeps `origin/main` from becoming upstream; `git push -u origin <branch>` sets it).
-- **Cleanup**: `python3 scripts/worktree_cleanup.py <worktree-path>` stops the pinned Supabase project, removes its volumes, prunes the worktree, and releases its slot. Never use plain `git worktree remove` or `rm -rf`.
+- **Cleanup**: `python3 scripts/worktree_cleanup.py <worktree-path>` destroys the worktree's Supabase stack and data, then removes and prunes the worktree. Never use plain `git worktree remove` or `rm -rf`.
 - **Reap after merge**: `python3 scripts/worktree_reap.py --apply --branch <branch>` (dry-run by default; requires positive proof of a clean tree at the merged head).
-- **Ports & pinned `project_id`**: main uses `3000 / 54321 / 54322`; slot N uses `3000+N*10`, `54321+N*100`, `54322+N*100` (CI remaps Supabase to `24xxx`). `project_id` is pinned in `supabase/config.toml` on first setup so later checkouts don't orphan containers. Edit `supabase/config.toml.template`, never the chmod-444 generated file.
+- **Ports**: the dev server uses `3000` in the main checkout and a kept `3010`, `3020`, … in worktrees. Supabase ports are picked by the CLI: read them from `.env.local` or `pnpm supabase:status`, never assume `54321`. CI uses fixed `24xxx` ports. `supabase/config.toml` is shared by every checkout, so never add a port to it.
 
 ### Starting the local stack (self-service)
 
@@ -65,8 +65,8 @@ Husky's `post-checkout` hook runs `scripts/worktree_setup.py`, allocating an iso
 
 Start what you need yourself; leave it running while work is in flight, and stop it after merge.
 
-- **Backend**: `.env.local`'s `PINPOINT_SUPABASE_BACKEND` (`local` or `remote`). Read [docs/runbooks/remote-supabase.md](docs/runbooks/remote-supabase.md) before touching a `remote` stack.
-- **Start / bootstrap**: ensure your local Docker runtime is running; `pnpm supabase:start` (isolated per worktree); fresh DB bootstrap is `pnpm supabase:start && pnpm run db:migrate`. If port collisions or stuck containers block startup, ask the user.
+- **One stack per checkout**, on this machine's Docker, kept across branch switches. Always go through `pnpm supabase:start|stop|status` and `pnpm run db:reset`: a bare `supabase start` or `supabase db reset` picks a stack by branch name and creates an extra, empty one. `pnpm supabase:destroy` deletes the stack and its data.
+- **Start / bootstrap**: ensure your local Docker runtime is running; `pnpm supabase:start`; a new stack is empty, so follow it with `pnpm run db:reset` (tables and sample data). If stuck containers block startup, ask the user.
 
 ### Process safety
 
