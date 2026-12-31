@@ -31,6 +31,7 @@ from supabase_stack import (  # noqa: E402
     StackError,
     destroy_stack,
     list_stacks,
+    may_have_stack,
     stacks_in,
 )
 from worktree_setup import list_worktrees, nested_worktrees  # noqa: E402
@@ -146,14 +147,29 @@ def cleanup_worktree(worktree_path: Path) -> int:
                 "Clean those up first, or move them out with `git worktree move`."
             )
 
+    keeping = "Keeping the worktree; fix that and re-run."
     try:
-        for stack in stacks_in(worktree_path, list_stacks()):
+        stacks = stacks_in(worktree_path, list_stacks())
+    except StackError as exc:
+        if may_have_stack(worktree_path):
+            return fail(
+                f"Refusing to remove {worktree_path}: could not check for its "
+                f"Supabase stack ({exc}). {keeping}"
+            )
+        print(
+            f"Warning: could not check for a Supabase stack ({exc}). No stack was "
+            "ever started in this worktree, so removing it anyway.",
+            file=sys.stderr,
+        )
+        stacks = []
+    try:
+        for stack in stacks:
             print(f"Destroying Supabase stack {stack.id[:12]}...", file=sys.stderr)
             destroy_stack(stack)
     except StackError as exc:
         return fail(
             f"Refusing to remove {worktree_path}: its Supabase stack could not be "
-            f"destroyed ({exc}). Keeping the worktree; fix that and re-run."
+            f"destroyed ({exc}). {keeping}"
         )
 
     if not git_marker.is_file():

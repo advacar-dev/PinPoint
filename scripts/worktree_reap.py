@@ -78,6 +78,9 @@ GH_CONCURRENCY = 12
 #: In a dry run every gh and Supabase CLI call shares this budget.
 REPORT_BUDGET_SECONDS = 20.0
 
+#: Where macOS and Linux mount removable drives.
+MOUNT_PARENTS = frozenset({"/Volumes", "/mnt", "/media", "/run", "/run/media"})
+
 
 def _time_left(deadline: float | None) -> float | None:
     return None if deadline is None else max(0.1, deadline - time.monotonic())
@@ -366,7 +369,8 @@ def orphan_stacks(
 ) -> list[Stack]:
     """PinPoint stacks whose checkout is gone from disk. `protected_paths` are
     the worktrees Git still vouches for, such as a locked one on an unmounted
-    drive; theirs are kept."""
+    drive; theirs are kept. So is any other checkout's, such as a separate clone,
+    while the drive it is on is not mounted."""
     protected = {os.path.realpath(p) for p in protected_paths}
     return sorted(
         (
@@ -374,10 +378,17 @@ def orphan_stacks(
             for s in stacks
             if (s.name == STACK_NAME or _is_within(s.root, main_path))
             and not Path(s.root).exists()
+            and not _on_unmounted_drive(Path(s.root))
             and os.path.realpath(s.root) not in protected
         ),
         key=lambda s: s.root,
     )
+
+
+def _on_unmounted_drive(path: Path) -> bool:
+    """Whether a missing path stops existing right where drives are mounted."""
+    nearest = next(p for p in path.parents if p.exists())
+    return str(nearest) in MOUNT_PARENTS
 
 
 def _is_within(child: str, parent: str) -> bool:

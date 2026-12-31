@@ -41,7 +41,6 @@ from worktree_setup import (  # noqa: E402
 #: project on the machine. The orphan cleanup relies on it.
 STACK_NAME = "pinpoint"
 STACK_MODE_ENV_KEY = "SUPABASE_EXPERIMENTAL_STACK_ENABLED"
-STACK_STATE_DIR = Path.home() / ".supabase" / "stacks"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 #: The first start downloads the service images.
@@ -118,8 +117,6 @@ def run_supabase(
 
 def list_stacks(timeout: float | None = COMMAND_TIMEOUT_SECONDS) -> list[Stack]:
     """Every stack on this machine, running or stopped, for any project."""
-    if not STACK_STATE_DIR.exists():
-        return []  # no stack was ever created here, so the CLI may be absent
     output = run_supabase("stack", "list", timeout=timeout)
     try:
         return [
@@ -136,6 +133,13 @@ def stacks_in(root: Path, stacks: list[Stack]) -> list[Stack]:
     """The stacks that belong to one checkout."""
     target = os.path.realpath(root)
     return [s for s in stacks if os.path.realpath(s.root) == target]
+
+
+def may_have_stack(root: Path) -> bool:
+    """Whether a stack was ever started here, judged by the files a start leaves
+    behind. For callers that could not ask the CLI."""
+    traces = (".env.local", "supabase/supabase.lock")
+    return any((root / trace).exists() for trace in traces)
 
 
 def destroy_stack(stack: Stack) -> None:

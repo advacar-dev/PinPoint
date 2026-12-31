@@ -33,7 +33,6 @@ pytestmark = pytest.mark.integration
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import supabase_stack  # noqa: E402
 import worktree_reap as reap  # noqa: E402
 
 GH_STUB = """#!/usr/bin/env bash
@@ -222,7 +221,6 @@ def world(
     monkeypatch.setenv("GH_STUB_DIR", str(built.gh_data))
     monkeypatch.setenv("GH_STUB_CWDS", str(built.gh_cwds))
     monkeypatch.delenv("GH_STUB_FAIL", raising=False)
-    monkeypatch.setattr(supabase_stack, "STACK_STATE_DIR", tmp_path)
     monkeypatch.setattr(reap, "CLEANUP_SCRIPT", built.cleanup_script)
     # A real /proc scan depends on the host; tests that care patch it back.
     monkeypatch.setattr(reap, "live_process_cwds", lambda: (set(), None))
@@ -564,6 +562,23 @@ def test_a_locked_unmounted_worktree_keeps_its_stack_and_a_deleted_one_does_not(
 
     assert code == reap.EXIT_OK, err
     assert world.destroyed() == ["crashed"]
+
+
+def test_a_clone_on_an_unmounted_drive_keeps_its_stack(
+    world: World, tmp_path: Path
+) -> None:
+    """Git knows nothing of a separate clone, so only the path can tell that its
+    drive is away rather than the clone deleted."""
+    volumes = tmp_path / "Volumes"
+    (volumes / "Mounted").mkdir(parents=True)
+    world.mp.setattr(reap, "MOUNT_PARENTS", {str(volumes)})
+    world.add_stack("unmounted", volumes / "Away/code/PinPoint")
+    world.add_stack("deleted", volumes / "Mounted/code/PinPoint")
+
+    code, _, err = world.run("--orphans-only", "--apply")
+
+    assert code == reap.EXIT_OK, err
+    assert world.destroyed() == ["deleted"]
 
 
 def test_an_unreadable_stack_list_is_unknown_never_zero(world: World) -> None:

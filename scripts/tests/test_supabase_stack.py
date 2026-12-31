@@ -72,7 +72,6 @@ def cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Cli:
     )
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", f"{stub.parent}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setattr(ss, "STACK_STATE_DIR", tmp_path)
     for name in ("DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", ss.STACK_MODE_ENV_KEY):
         monkeypatch.delenv(name, raising=False)
     return Cli(state)
@@ -208,13 +207,23 @@ def test_a_cli_failure_carries_its_message_and_leaves_the_env_file(
     assert not (root / ".env.local").exists()
 
 
-def test_a_machine_that_never_had_a_stack_needs_no_cli(
+def test_a_missing_cli_is_an_error_not_an_empty_list(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ss, "STACK_STATE_DIR", tmp_path / "missing")
-    monkeypatch.setenv("PATH", "")
+    monkeypatch.setenv("PATH", str(tmp_path))
 
-    assert ss.list_stacks() == []
+    with pytest.raises(ss.StackError, match="not installed"):
+        ss.list_stacks()
+
+
+@pytest.mark.parametrize("trace", [".env.local", "supabase/supabase.lock"])
+def test_a_start_leaves_traces_of_the_stack(tmp_path: Path, trace: str) -> None:
+    assert not ss.may_have_stack(tmp_path)
+
+    (tmp_path / trace).parent.mkdir(exist_ok=True)
+    (tmp_path / trace).touch()
+
+    assert ss.may_have_stack(tmp_path)
 
 
 def test_refuses_where_stack_mode_is_off(

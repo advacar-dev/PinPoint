@@ -239,6 +239,22 @@ class TestTeardown:
         assert str(worktree) not in git(repo, "worktree", "list")
         assert f"Cleaned up worktree: {worktree}" in capsys.readouterr().err
 
+    def test_a_worktree_that_never_started_a_stack_needs_no_cli(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        worktree: Path,
+        stacks: Stacks,
+    ) -> None:
+        stacks.list_error = "the Supabase CLI is not installed"
+
+        assert _run_main(monkeypatch, worktree) == cleanup.EXIT_OK
+
+        assert not worktree.exists()
+        assert (
+            "Warning: could not check for a Supabase stack" in capsys.readouterr().err
+        )
+
     @pytest.mark.parametrize("step", ["list_error", "destroy_error"])
     def test_a_stack_that_cant_be_handled_keeps_the_worktree(
         self,
@@ -249,6 +265,8 @@ class TestTeardown:
         step: str,
     ) -> None:
         stacks.add("mine", worktree)
+        if step == "list_error":
+            (worktree / ".env.local").touch()  # written by the stack's first start
         setattr(stacks, step, "Docker is not running")
 
         assert _run_main(monkeypatch, worktree) == cleanup.EXIT_FAILED

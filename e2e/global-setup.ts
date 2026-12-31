@@ -1,5 +1,6 @@
 import { execSync, spawnSync } from "child_process";
-import { existsSync } from "fs";
+import { existsSync, readFileSync } from "fs";
+import { parseEnv } from "util";
 
 import {
   chromium,
@@ -21,6 +22,18 @@ function redactUrl(url: string): string {
   } catch {
     return "(unparseable URL)";
   }
+}
+
+/** The stack addresses in .env.local, which `pnpm supabase:start` writes. */
+function stackAddresses(): string {
+  if (!existsSync(".env.local")) return "";
+  const env = parseEnv(readFileSync(".env.local", "utf8"));
+  return [
+    env["NEXT_PUBLIC_SUPABASE_URL"],
+    env["POSTGRES_URL"],
+    env["POSTGRES_POOLER_URL"],
+    env["MAILPIT_PORT"],
+  ].join(" ");
 }
 
 type BrowserName = "chromium" | "firefox" | "webkit";
@@ -459,7 +472,15 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   // turn the CLI's stack mode off and run a fixed-port stack, which only a bare
   // `supabase db reset` reaches; every other checkout has its own stack.
   if (process.env["SUPABASE_EXPERIMENTAL_STACK_ENABLED"] !== "false") {
+    const before = stackAddresses();
     execSync("pnpm run db:reset", { stdio: "inherit", env: process.env });
+    // The restart keeps a stack's ports unless something took one meanwhile.
+    // This process and the web server already hold the old addresses.
+    if (stackAddresses() !== before) {
+      throw new Error(
+        "The full reset moved this checkout's Supabase stack to new ports. The database is ready: run the tests again."
+      );
+    }
     console.log("✅ Database ready (full reset)");
     return;
   }

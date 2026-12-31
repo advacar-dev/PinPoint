@@ -14,6 +14,9 @@ const spawnSyncMock = vi.fn(
 // (binary present) so non-browser tests are unaffected.
 const existsSyncMock = vi.fn(() => true);
 
+// Reads .env.local around a full reset.
+const readFileSyncMock = vi.fn(() => "");
+
 vi.mock("child_process", () => ({
   execSync: execSyncMock,
   spawnSync: spawnSyncMock,
@@ -22,7 +25,8 @@ vi.mock("child_process", () => ({
 
 vi.mock("fs", () => ({
   existsSync: existsSyncMock,
-  default: { existsSync: existsSyncMock },
+  readFileSync: readFileSyncMock,
+  default: { existsSync: existsSyncMock, readFileSync: readFileSyncMock },
 }));
 
 // The browser-binaries preflight only inspects projects in the config we
@@ -87,6 +91,7 @@ describe("e2e/global-setup", () => {
     execSyncMock.mockReset();
     spawnSyncMock.mockReset().mockReturnValue({ status: 0, error: null });
     existsSyncMock.mockReset().mockReturnValue(true);
+    readFileSyncMock.mockReset().mockReturnValue("");
     launchMock.mockReset().mockResolvedValue(browserRendering(42));
     fetchMock.mockReset().mockResolvedValue({ ok: true });
     sqlTagMock.mockReset().mockResolvedValue([{ "?column?": 1 }]);
@@ -157,6 +162,22 @@ describe("e2e/global-setup", () => {
       stdio: "inherit",
       env: process.env,
     });
+  });
+
+  it("fails when the full reset moved the stack to new ports", async () => {
+    execSyncMock
+      .mockReturnValueOnce(undefined) // db:migrate
+      .mockImplementationOnce(() => {
+        throw new Error("fast reset failed"); // db:fast-reset
+      })
+      .mockReturnValue(undefined);
+    readFileSyncMock
+      .mockReturnValueOnce("NEXT_PUBLIC_SUPABASE_URL=http://localhost:20001")
+      .mockReturnValueOnce("NEXT_PUBLIC_SUPABASE_URL=http://localhost:20002");
+
+    const setup = await loadSetup();
+
+    await expect(setup(EMPTY_CONFIG)).rejects.toThrow("run the tests again");
   });
 
   it("resets the fixed-port stack directly where stack mode is off (CI)", async () => {
