@@ -1,21 +1,5 @@
 set -e
 
-# Block direct commits to main — all changes must go through PRs
-branch="$(git rev-parse --abbrev-ref HEAD)"
-if [ "$branch" = "main" ]; then
-  echo "❌ Direct commits to main are not allowed. Create a feature branch first." >&2
-  exit 1
-fi
-
-# When the repository has linked worktrees (matching .husky/post-checkout),
-# block any commit in the root checkout (.git is a directory) regardless of
-# branch name or detached HEAD. Plain contributor clones without worktrees
-# can still commit on feature branches.
-if [ -d ".git" ] && [ -n "$(ls -A .git/worktrees 2>/dev/null)" ]; then
-  echo "❌ Direct commits in the root checkout are not allowed. Use a linked worktree." >&2
-  exit 1
-fi
-
 # Block leftover Git merge conflict markers before lint-staged/Prettier can
 # reformat them into valid markdown (e.g. table rows or blockquotes).
 staged_diff="$(

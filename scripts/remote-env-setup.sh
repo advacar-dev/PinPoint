@@ -248,22 +248,13 @@ if command -v apt-get >/dev/null 2>&1; then
 fi
 
 # Install pinned, SHA-256-verified mise if absent, then install PinPoint's
-# locked toolchain (ignoring global mise config so unlocked global tools like
-# ratchet do not break `--locked` on repeat runs).
+# locked toolchain (ignoring global mise config so unlocked global tools do not
+# break `--locked`).
 if ! command -v mise >/dev/null 2>&1; then
   install_pinned_mise "$MISE_INSTALL_PATH"
 fi
 mise trust "$REPO_ROOT/mise.toml"
 MISE_IGNORED_CONFIG_PATHS="$MISE_GLOBAL_DIR" mise install --locked
-
-# Tools required by `pnpm run check:linters` / agent workflows outside mise.toml.
-# Run from $HOME so `mise use -g` does not touch the repo's mise.lock.
-if ! command -v ratchet >/dev/null 2>&1; then
-  mise -C "$HOME" use -g aqua:sethvargo/ratchet
-fi
-if ! command -v rg >/dev/null 2>&1; then
-  mise -C "$HOME" use -g ripgrep
-fi
 
 # Python workflow dependencies (pytest, pytest-xdist, pyyaml, yamllint).
 # `mise reshim` exposes pip-installed console scripts (yamllint, pytest) on PATH.

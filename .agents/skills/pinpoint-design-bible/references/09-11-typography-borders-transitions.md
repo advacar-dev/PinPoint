@@ -4,6 +4,10 @@ The type scale, border/divider treatments, and the two canonical transition dura
 
 ## 9. Typography Scale
 
+**Typefaces:** Inter for all text and JetBrains Mono (`font-mono`) for IDs, scores, and code, on every device. `src/app/fonts.ts` self-hosts both and `globals.css` maps them to `font-sans` and `font-mono`, so a component never names a font. The Figma library uses the same two. Apron cards and coin door stickers keep Barlow. Email and the standalone unsubscribe page use system fonts, because they load no app CSS. `src/test/unit/app-fonts.test.ts` fails on any other font.
+
+**Large headings use `tracking-tight`**, which `globals.css` makes tighter as the text gets bigger (about -0.04em at 30px), because Inter runs wide in headings.
+
 | Element                  | Classes                                                                  |
 | :----------------------- | :----------------------------------------------------------------------- |
 | Page title (desktop)     | `text-3xl font-bold`                                                     |

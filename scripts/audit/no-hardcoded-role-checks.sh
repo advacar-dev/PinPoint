@@ -22,7 +22,7 @@ set -euo pipefail
 # the awk filter can decide whether the violation has a paired allow-comment.
 if ! command -v rg >/dev/null 2>&1; then
   echo "ERROR: ripgrep (rg) is required by $(basename "$0")" >&2
-  echo "Install with: brew install ripgrep   (or: apt-get install ripgrep)" >&2
+  echo "Install with: mise install --locked" >&2
   exit 2
 fi
 raw=$(rg -n -B1 -A1 '(\b[A-Za-z_$][A-Za-z0-9_$.]*\s*(===|!==)\s*"(admin|technician|member|guest)"|"(admin|technician|member|guest)"\s*(===|!==)\s*[A-Za-z_$][A-Za-z0-9_$.]*)' src \

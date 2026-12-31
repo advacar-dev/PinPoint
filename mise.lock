@@ -49,6 +49,53 @@ url = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_
 url_api = "https://api.github.com/repos/rhysd/actionlint/releases/assets/384924919"
 provenance = "github-attestations"
 
+[[tools."aqua:sethvargo/ratchet"]]
+version = "0.12.0"
+backend = "aqua:sethvargo/ratchet"
+specifiers = ["0.12.0"]
+
+[tools."aqua:sethvargo/ratchet"."platforms.linux-arm64"]
+checksum = "sha256:15e6f7f00b53dd95001487bf5651d9dcd48d61dc22cfc945df375419c6000b4c"
+url = "https://github.com/sethvargo/ratchet/releases/download/v0.12.0/ratchet_0.12.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/sethvargo/ratchet/releases/assets/480978600"
+provenance = "github-attestations"
+
+[tools."aqua:sethvargo/ratchet"."platforms.linux-arm64-musl"]
+checksum = "sha256:15e6f7f00b53dd95001487bf5651d9dcd48d61dc22cfc945df375419c6000b4c"
+url = "https://github.com/sethvargo/ratchet/releases/download/v0.12.0/ratchet_0.12.0_linux_arm64.tar.gz"
+url_api = "https://api.github.com/repos/sethvargo/ratchet/releases/assets/480978600"
+provenance = "github-attestations"
+
+[tools."aqua:sethvargo/ratchet"."platforms.linux-x64"]
+checksum = "sha256:e1fb026d93d84020cc4354dd3fdc667f6e03f04d017edcc4a2bddfc78c1efb56"
+url = "https://github.com/sethvargo/ratchet/releases/download/v0.12.0/ratchet_0.12.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/sethvargo/ratchet/releases/assets/480978598"
+provenance = "github-attestations"
+
+[tools."aqua:sethvargo/ratchet"."platforms.linux-x64-musl"]
+checksum = "sha256:e1fb026d93d84020cc4354dd3fdc667f6e03f04d017edcc4a2bddfc78c1efb56"
+url = "https://github.com/sethvargo/ratchet/releases/download/v0.12.0/ratchet_0.12.0_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/sethvargo/ratchet/releases/assets/480978598"
+provenance = "github-attestations"
+
+[tools."aqua:sethvargo/ratchet"."platforms.macos-arm64"]
+checksum = "sha256:542889d96cdd7f084314ad5adc7bbe10ac42b56d0668b9714361e5e3a8f3f99a"
+url = "https://github.com/sethvargo/ratchet/releases/download/v0.12.0/ratchet_0.12.0_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/sethvargo/ratchet/releases/assets/480978601"
+provenance = "github-attestations"
+
+[tools."aqua:sethvargo/ratchet"."platforms.macos-x64"]
+checksum = "sha256:466f216e1c886ff59e5e14fa38ff4c8458ea63de10e224a73573d61c6e884ed1"
+url = "https://github.com/sethvargo/ratchet/releases/download/v0.12.0/ratchet_0.12.0_darwin_amd64.tar.gz"
+url_api = "https://api.github.com/repos/sethvargo/ratchet/releases/assets/480978599"
+provenance = "github-attestations"
+
+[tools."aqua:sethvargo/ratchet"."platforms.windows-x64"]
+checksum = "sha256:98658f6a4bf3aef547e8b88133ec57a68edda77fb3f9d49f8666ffe487e9e2cf"
+url = "https://github.com/sethvargo/ratchet/releases/download/v0.12.0/ratchet_0.12.0_windows_amd64.zip"
+url_api = "https://api.github.com/repos/sethvargo/ratchet/releases/assets/480978606"
+provenance = "github-attestations"
+
 [[tools.gitleaks]]
 version = "8.30.1"
 backend = "aqua:gitleaks/gitleaks"
@@ -176,6 +223,53 @@ provenance = "github-attestations"
 [tools.python."platforms.windows-x64"]
 checksum = "sha256:ecd90d78accb906e3d47f6cdb409a610da10475f94d15ebdd8cb2e0561b71df6"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.15.2+20261110-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
+provenance = "github-attestations"
+
+[[tools.ripgrep]]
+version = "16.0.0"
+backend = "aqua:BurntSushi/ripgrep"
+specifiers = ["16.0.0"]
+
+[tools.ripgrep."platforms.linux-arm64"]
+checksum = "sha256:0b0bddcfaf42be1f3c56bf929d70defd1a2d96f2577aecbd7029a3734ddb4740"
+url = "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/BurntSushi/ripgrep/releases/assets/780739969"
+provenance = "github-attestations"
+
+[tools.ripgrep."platforms.linux-arm64-musl"]
+checksum = "sha256:0b0bddcfaf42be1f3c56bf929d70defd1a2d96f2577aecbd7029a3734ddb4740"
+url = "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-aarch64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/BurntSushi/ripgrep/releases/assets/780739969"
+provenance = "github-attestations"
+
+[tools.ripgrep."platforms.linux-x64"]
+checksum = "sha256:165451eaf35f977c0bd6cff1fb93e4fcce0ebd87e90a4b5e976507baf50f4a03"
+url = "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-unknown-linux-gnu.tar.gz"
+url_api = "https://api.github.com/repos/BurntSushi/ripgrep/releases/assets/780739448"
+provenance = "github-attestations"
+
+[tools.ripgrep."platforms.linux-x64-musl"]
+checksum = "sha256:54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0"
+url = "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/BurntSushi/ripgrep/releases/assets/780740424"
+provenance = "github-attestations"
+
+[tools.ripgrep."platforms.macos-arm64"]
+checksum = "sha256:5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1"
+url = "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-aarch64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/BurntSushi/ripgrep/releases/assets/780739338"
+provenance = "github-attestations"
+
+[tools.ripgrep."platforms.macos-x64"]
+checksum = "sha256:aa9183b0e0bfac03c5818895ad18b75001c402d230063898abfe5a58cd413caa"
+url = "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-apple-darwin.tar.gz"
+url_api = "https://api.github.com/repos/BurntSushi/ripgrep/releases/assets/780739975"
+provenance = "github-attestations"
+
+[tools.ripgrep."platforms.windows-x64"]
+checksum = "sha256:f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931"
+url = "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/BurntSushi/ripgrep/releases/assets/780739355"
 provenance = "github-attestations"
 
 [[tools.ruff]]

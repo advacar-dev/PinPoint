@@ -24,11 +24,21 @@ export function SettingsSheetPrint({
 }: SettingsSheetPrintProps): React.JSX.Element {
   const printedRef = useRef(false);
   useEffect(() => {
-    if (printedRef.current) return;
-    printedRef.current = true;
-    requestAnimationFrame(() => {
-      window.print();
+    let left = false;
+    // A sheet printed before its web font loads would use the fallback.
+    const fontsReady =
+      "fonts" in document ? document.fonts.ready : Promise.resolve();
+    void fontsReady.then(() => {
+      requestAnimationFrame(() => {
+        // Leaving before the font loads must not print the next page.
+        if (left || printedRef.current) return;
+        printedRef.current = true;
+        window.print();
+      });
     });
+    return () => {
+      left = true;
+    };
   }, []);
 
   return (

@@ -3,6 +3,7 @@
 import type React from "react";
 import { useEffect } from "react";
 
+import { inter } from "~/app/fonts";
 import { captureBoundaryError } from "~/lib/observability/capture-boundary-error";
 
 /**
@@ -31,7 +32,7 @@ export default function GlobalError({
             alignItems: "center",
             justifyContent: "center",
             padding: "0 1rem",
-            fontFamily: "system-ui, sans-serif",
+            fontFamily: `${inter.style.fontFamily}, system-ui, sans-serif`,
           }}
         >
           <div style={{ textAlign: "center" }}>

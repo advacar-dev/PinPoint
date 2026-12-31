@@ -21,7 +21,7 @@ set -euo pipefail
 
 if ! command -v rg >/dev/null 2>&1; then
   echo "ERROR: ripgrep (rg) is required by $(basename "$0")" >&2
-  echo "Install with: brew install ripgrep   (or: apt-get install ripgrep)" >&2
+  echo "Install with: mise install --locked" >&2
   exit 2
 fi
 

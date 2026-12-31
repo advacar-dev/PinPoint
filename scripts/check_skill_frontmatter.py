@@ -21,8 +21,8 @@ try:
 except ImportError:
     print(
         "Error: PyYAML is not installed for the selected Python runtime.\n\n"
-        "Install declared Python dependencies with:\n"
-        "  mise exec -- python3 -m pip install -r scripts/requirements.txt\n",
+        "Run this check with its packages installed:\n"
+        "  python3 scripts/python_tools.py scripts/check_skill_frontmatter.py\n",
         file=sys.stderr,
     )
     sys.exit(1)
