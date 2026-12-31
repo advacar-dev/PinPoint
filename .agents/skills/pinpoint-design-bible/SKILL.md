@@ -219,6 +219,8 @@ MainLayout provides `px-4 sm:px-8 lg:px-10`. Pages use `max-w-* mx-auto` only --
 | Card grids             | `gap-6`     |
 | Main + sidebar layouts | `gap-8`     |
 
+**The container sets the space between text elements.** Use `gap-*` or `space-y-*` on the parent, or `mt-1` on a description under a title with no such parent. `globals.css` gives no element a margin, because one there adds to every container's own gap (CORE-UI-001). Rich text is the exception: `RICH_TEXT_CLASSES` spaces its paragraphs.
+
 ### Card Padding
 
 Use shadcn defaults: `CardHeader` (px-6 pt-6 pb-3), `CardContent` (px-6 pb-6). Override only with a documented reason. Compact cards use `p-3`.
