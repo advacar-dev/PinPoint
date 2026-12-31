@@ -3,13 +3,12 @@
 
 // Antigravity workflow nudge wrappers (`SessionStart`, `PreInvocation`, `PostToolUse`).
 //
-// Spec: docs/feature-specs/agent-hooks-and-process.md (§3.4–3.6, §6.6, §7.1–7.4, §7.6, §7.8).
+// Spec: docs/feature-specs/agent-hooks-and-process.md (§3.4–3.6, §7.1–7.4, §7.6, §7.8).
 //
 // Modes (passed as process.argv[2]):
 //   - session-start-guard-stack   : guard-stack canary (verify-guard-stack.cjs)
 //   - session-start-prototype     : prototype-mode reminder when `.prototype-mode` exists
 //   - session-start-chores        : weekly chores nag (skips dispatched subagents)
-//   - session-start-worktree-reap : 6-hourly dry-run worktree reap audit (skips subagents)
 //   - pre-invocation              : pending post-commit UI screenshot reminder (any invocationNum)
 //                                   + prototype-mode reminder (invocationNum === 0 only)
 //   - post-tool-ui-reminder       : arms per-conversation UI screenshot reminder after a
@@ -326,32 +325,6 @@ function handleSessionStartChores(payload, options = {}) {
   return buildInjectResult([out]);
 }
 
-function handleSessionStartWorktreeReap(payload, options = {}) {
-  if (isSubagent(payload)) {
-    return {};
-  }
-  const repoRoot = options.repoRoot || REPO_ROOT;
-  const cwd = resolveCwd(payload, repoRoot);
-  const worktreeRoot = resolveWorktreeRoot(cwd, repoRoot);
-  const env = options.env || process.env;
-  const reapScript = path.join(
-    repoRoot,
-    ".claude",
-    "hooks",
-    "session-start-worktree-reap.sh"
-  );
-  if (!fs.existsSync(reapScript)) {
-    return {};
-  }
-  const out = runCommandSafe("bash", [reapScript], {
-    cwd: worktreeRoot,
-    env: { ...env, CLAUDE_PROJECT_DIR: worktreeRoot },
-    timeout: typeof options.timeoutMs === "number" ? options.timeoutMs : 24000,
-    input: "",
-  });
-  return buildInjectResult([out]);
-}
-
 function handlePostToolUiReminder(payload, options = {}) {
   try {
     if (!isPlainObject(payload)) return {};
@@ -454,7 +427,6 @@ const MODE_HANDLERS = {
   "session-start-guard-stack": handleSessionStartGuardStack,
   "session-start-prototype": handleSessionStartPrototype,
   "session-start-chores": handleSessionStartChores,
-  "session-start-worktree-reap": handleSessionStartWorktreeReap,
   "post-tool-ui-reminder": handlePostToolUiReminder,
   "pre-invocation": handlePreInvocation,
 };
@@ -503,6 +475,5 @@ module.exports = {
   handleSessionStartChores,
   handleSessionStartGuardStack,
   handleSessionStartPrototype,
-  handleSessionStartWorktreeReap,
   isSubagent,
 };

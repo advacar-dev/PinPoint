@@ -173,7 +173,7 @@ describe(".agents/hooks.json manifest", () => {
     if (!isRecord(safety) || !isRecord(nudges)) return;
 
     expect(safety.PreToolUse).toHaveLength(3);
-    expect(nudges.SessionStart).toHaveLength(4);
+    expect(nudges.SessionStart).toHaveLength(3);
     expect(nudges.PreInvocation).toHaveLength(1);
     expect(nudges.PostToolUse).toHaveLength(1);
 
@@ -183,7 +183,6 @@ describe(".agents/hooks.json manifest", () => {
         expect.stringContaining("session-start-guard-stack"),
         expect.stringContaining("session-start-prototype"),
         expect.stringContaining("session-start-chores"),
-        expect.stringContaining("session-start-worktree-reap"),
       ])
     );
 
@@ -298,25 +297,6 @@ describe("SessionStart nudges", () => {
       expect(sub.status).toBe(0);
       expect(sub.parsed).toEqual({});
     }
-  });
-
-  it("session-start-worktree-reap skips dispatched subagents and fails open cleanly", () => {
-    const cacheDir = makeTempDir("agy-reap-cache-");
-    const sub = runNudge(
-      "session-start-worktree-reap",
-      {
-        hookEventName: "SessionStart",
-        cwd: repoRoot,
-        transcriptPath: "/tmp/x/subagents/worker.jsonl",
-      },
-      { XDG_CACHE_HOME: cacheDir }
-    );
-    expect(sub.status).toBe(0);
-    expect(sub.parsed).toEqual({});
-    // Throttle file was never touched because subagent exited early.
-    expect(
-      fs.existsSync(path.join(cacheDir, "pinpoint", "last-worktree-reap"))
-    ).toBe(false);
   });
 });
 
