@@ -28,6 +28,11 @@ MISE_PIN_VERSION="v2026.12.21"
 MISE_SHA256_LINUX_X64="2faaf2ca717f18a97600f3801a168ac8d8de44f0190e529937e0b917b874f132"
 MISE_SHA256_LINUX_ARM64="ecc1d979f75d7d055c3416231582c9322f8327f3597f66a352ce5b240dcfc44d"
 
+# Pinned timothyfroehlich/agent-skills commit and SHA-256 digest for
+# skills/spec-driven-development/SKILL.md (bump together when updating the skill).
+SPEC_SKILL_PIN_COMMIT="096d6c5c28a00fc5ede09e701a0d203298cd839a"
+SPEC_SKILL_SHA256="2020aa567471ee95969daa058691fd64376eb57ad43485dac060b72a03617e06"
+
 IS_ROOT=0
 if [ "$(id -u)" -eq 0 ]; then
   IS_ROOT=1
@@ -107,8 +112,9 @@ install_pinned_mise() {
 }
 
 # Install the shared `spec-driven-development` skill from timothyfroehlich/agent-skills
-# into the target user's ~/.agents/skills/ (and symlink into ~/.claude/skills/ when
-# distinct). Best-effort and idempotent so restricted-egress environments never abort.
+# (pinned to SPEC_SKILL_PIN_COMMIT + SPEC_SKILL_SHA256) into the target user's
+# ~/.agents/skills/ (and symlink into ~/.claude/skills/ when distinct).
+# Best-effort and idempotent so restricted-egress environments never abort.
 install_spec_driven_skill() {
   local target_home="$1"
   local target_uid="${2:-}"
@@ -120,6 +126,7 @@ install_spec_driven_skill() {
   local claude_link="$claude_skills_dir/spec-driven-development"
   local installed=0
   local tmp_skill=""
+  local actual_sha=""
   local p=""
 
   if [ -z "$target_home" ] || [ ! -d "$target_home" ]; then
@@ -134,7 +141,7 @@ install_spec_driven_skill() {
     installed=1
   elif command -v gh >/dev/null 2>&1 \
     && gh auth status >/dev/null 2>&1 \
-    && gh skill install timothyfroehlich/agent-skills skills/spec-driven-development --dir "$skills_dir" --force >/dev/null 2>&1 \
+    && gh skill install timothyfroehlich/agent-skills skills/spec-driven-development --pin "$SPEC_SKILL_PIN_COMMIT" --dir "$skills_dir" --force >/dev/null 2>&1 \
     && [ -s "$skill_md" ]; then
     installed=1
   else
@@ -142,12 +149,23 @@ install_spec_driven_skill() {
       && tmp_skill="$(mktemp "$skill_dir/.SKILL.md.XXXXXX" 2>/dev/null)" \
       && command -v curl >/dev/null 2>&1 \
       && curl -fsSL --connect-timeout 15 --max-time 60 \
-        "https://raw.githubusercontent.com/timothyfroehlich/agent-skills/main/skills/spec-driven-development/SKILL.md" \
+        "https://raw.githubusercontent.com/timothyfroehlich/agent-skills/${SPEC_SKILL_PIN_COMMIT}/skills/spec-driven-development/SKILL.md" \
         -o "$tmp_skill" \
       && [ -s "$tmp_skill" ]; then
-      chmod 644 "$tmp_skill"
-      mv -f "$tmp_skill" "$skill_md"
-      installed=1
+      if command -v sha256sum >/dev/null 2>&1; then
+        actual_sha="$(sha256sum "$tmp_skill" | awk '{print $1}')"
+      elif command -v shasum >/dev/null 2>&1; then
+        actual_sha="$(shasum -a 256 "$tmp_skill" | awk '{print $1}')"
+      fi
+      if [ "$actual_sha" = "$SPEC_SKILL_SHA256" ]; then
+        chmod 644 "$tmp_skill"
+        mv -f "$tmp_skill" "$skill_md"
+        installed=1
+      else
+        rm -f "$tmp_skill"
+        rmdir "$skill_dir" 2>/dev/null || true
+        echo "remote-env-setup: WARNING: SHA-256 mismatch for spec-driven-development SKILL.md (expected $SPEC_SKILL_SHA256, got ${actual_sha:-unavailable}) — continuing" >&2
+      fi
     else
       [ -n "$tmp_skill" ] && rm -f "$tmp_skill"
       rmdir "$skill_dir" 2>/dev/null || true
