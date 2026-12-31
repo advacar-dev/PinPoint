@@ -184,6 +184,25 @@ export class MailpitClient {
     }
     return decodeHtmlEntities(match[1]);
   }
+
+  /**
+   * Extract the link Supabase Auth emailed. The subject depends on whether the
+   * stack confirms addresses, so match the link and not the subject.
+   */
+  async getAuthLink(email: string): Promise<string> {
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
+      for (const message of await this.getMessages(email)) {
+        const detail = await this.getMessage(email, message.ID);
+        const match = /href="([^"]*\/auth\/v1\/verify\?[^"]*)"/i.exec(
+          detail.HTML ?? ""
+        );
+        if (match?.[1]) return decodeHtmlEntities(match[1]);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    }
+    throw new Error(`No sign-in link emailed to ${email}`);
+  }
 }
 
 const decodeHtmlEntities = (text: string): string =>
@@ -198,3 +217,6 @@ const mailpitClient = new MailpitClient();
 
 export const getSignupLink = async (email: string): Promise<string> =>
   mailpitClient.getSignupLink(email);
+
+export const getAuthLink = async (email: string): Promise<string> =>
+  mailpitClient.getAuthLink(email);
