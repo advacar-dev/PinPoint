@@ -464,7 +464,6 @@ def test_front_door_pr_author_and_fork_guard(ci_workflow: dict) -> None:
     for trusted in (
         "timothyfroehlich",
         "timothyfroehlich-agent",
-        "pinpoint-agent[bot]",
         "dependabot[bot]",
         "renovate[bot]",
         "claude[bot]",
@@ -487,6 +486,7 @@ def test_front_door_pr_author_and_fork_guard(ci_workflow: dict) -> None:
         ("advacar-dev/PinPoint", "timothyfroehlich-agent", True),
         ("advacar-dev/PinPoint", "dependabot[bot]", True),
         ("advacar-dev/PinPoint", "someone-else", False),
+        ("advacar-dev/PinPoint", "pinpoint-agent[bot]", False),
         ("Advacar-Dev/pinpoint", "someone-else", False),  # same repo, other case
         ("someone-else/PinPoint", "someone-else", True),
         ("", "someone-else", False),  # deleted fork: head.repo is null

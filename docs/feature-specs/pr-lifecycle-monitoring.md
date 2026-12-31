@@ -149,9 +149,7 @@
 
 ## Known divergences
 
-| Spec | Code today | Resolution |
-| :-- | :-- | :-- |
-| §8.35 allowlist leaves out `pinpoint-agent[bot]` | The `ci.yml` front-door guard still allows it | PR #2896 |
+_None — the current implementation matches this spec._
 
 ---
 
