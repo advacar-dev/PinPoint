@@ -81,7 +81,7 @@ jobs:
           fi
           author_lc=$(printf '%s' "$PR_AUTHOR" | tr '[:upper:]' '[:lower:]')
           case "$author_lc" in
-            timothyfroehlich|'pinpoint-agent[bot]'|'dependabot[bot]'|'renovate[bot]'|'claude[bot]'|'github-actions[bot]')
+            timothyfroehlich|timothyfroehlich-agent|'pinpoint-agent[bot]'|'dependabot[bot]'|'renovate[bot]'|'claude[bot]'|'github-actions[bot]')
               echo "Authorized PR author: $PR_AUTHOR"
               ;;
             *)

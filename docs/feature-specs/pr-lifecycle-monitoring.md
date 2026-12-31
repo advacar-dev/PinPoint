@@ -161,6 +161,7 @@
 | 8.3, 8.21–8.22 | Batched merge queue, agent auto-merge on ready PRs, retire base-branch auto-sync | Merge queue is unbatched; agents wait for explicit merge requests | Setup B, Wave 2A, PR 4B |
 | 8.27–8.28 | Transitive major and `0.x` minor bumps wait for the owner only when newer than 72 hours or of unknown age; the pull request description never affects the decision | The gate holds every transitive major and `0.x` minor bump, and treats a routine update as a security update when its description mentions a CVE, GHSA, or security update | PP-gj2jx |
 | 8.30–8.31 | Dedicated `pinpoint-agent` GitHub App identity for PR writes via GitHub MCP, excluded from admin/workflows/owner approvals | Agents currently use the owner's personal GitHub credentials via `gh` and personal MCP tokens | Setup A, PR 4B, 4C |
+| 8.35 | Trusted same-repo PR author allowlist names `@timothyfroehlich` and five `[bot]` apps | `ci.yml` and `scripts/bazzite-runner/supervisor.py` also allow `timothyfroehlich-agent` (the dedicated machine user for local/cloud Antigravity and Claude Code sessions) alongside `pinpoint-agent[bot]` during migration off custom GitHub MCP servers | Amend §8.30–8.31 and §8.35 after Tim approves the spec diff |
 
 ---
 

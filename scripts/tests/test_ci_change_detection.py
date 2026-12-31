@@ -475,6 +475,7 @@ def test_front_door_pr_author_and_fork_guard(ci_workflow: dict) -> None:
     assert "${{" not in guard["run"]
     for trusted in (
         "timothyfroehlich",
+        "timothyfroehlich-agent",
         "pinpoint-agent[bot]",
         "dependabot[bot]",
         "renovate[bot]",
@@ -495,6 +496,7 @@ def test_front_door_pr_author_and_fork_guard(ci_workflow: dict) -> None:
     [
         ("advacar-dev/PinPoint", "timothyfroehlich", True),
         ("advacar-dev/PinPoint", "TimothyFroehlich", True),
+        ("advacar-dev/PinPoint", "timothyfroehlich-agent", True),
         ("advacar-dev/PinPoint", "dependabot[bot]", True),
         ("advacar-dev/PinPoint", "someone-else", False),
         ("Advacar-Dev/pinpoint", "someone-else", False),  # same repo, other case
