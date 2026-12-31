@@ -128,7 +128,7 @@ The first start downloads the Supabase images and writes `.env.local` with the a
 The schema lives in `src/server/db/schema.ts` and changes through Drizzle migrations. After editing it, create the migration:
 
 ```bash
-pnpm run db:generate -- --name <change-name>
+pnpm run db:generate --name <change-name>
 ```
 
 `dev:lite` applies new migrations when it starts. On the full stack, run `pnpm run db:migrate`. `pnpm run db:reset` wipes the full stack's data and builds it again, and `pnpm run db:studio` opens Drizzle Studio to browse it.
