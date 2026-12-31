@@ -17,8 +17,8 @@ yet, so a worktree is reaped only on positive proof that nothing can be lost:
 - REVIEW — commits without a merged PR, commits after the merge, a dirty tree
   (untracked files and prototype work count, gitignored files don't), or a PR
   state `gh` could not report. Never touched.
-- KEEP — an open PR, a young empty worktree, or a live process (this one too)
-  whose cwd is inside it.
+- KEEP — an open PR, a young empty worktree, a live process (this one too)
+  whose cwd is inside it, or another worktree inside it.
 
 **Orphans** of worktrees whose directory is gone: slot-manifest entries, and
 Supabase containers, networks and volumes whose project_id no live worktree
@@ -43,9 +43,9 @@ after its PR merges.
 containers, networks, and volumes whose worktree directory no longer exists on
 disk — never inspecting or deleting any live worktree still on disk (mutually
 exclusive with `--branch`).
-`--quiet` prints one nudge line (the SessionStart hook). A dry run gives all
+`--quiet` prints one summary line. A dry run gives all
 its gh/docker calls a shared time budget, so an unreachable remote daemon reads
-as UNKNOWN instead of stalling the hook or the briefing; `--apply` has none, so
+as UNKNOWN instead of stalling the briefing; `--apply` has none, so
 a removal is never cut off halfway.
 """
 
@@ -71,6 +71,7 @@ from worktree_setup import (  # noqa: E402
     derive_project_id,
     is_main_worktree,
     load_slots,
+    nested_worktrees,
     read_config_project_id,
     read_stored_backend,
     run_docker,
@@ -89,9 +90,8 @@ TIER_REAP, TIER_REVIEW, TIER_KEEP = "REAP", "REVIEW", "KEEP"
 #: An empty worktree younger than this may be an agent that has not committed.
 EMPTY_MIN_AGE_HOURS = 24
 GH_CONCURRENCY = 12
-#: In a dry run every gh/docker call shares this budget, so the SessionStart
-#: hook (hard cap 23s inside its 25s settings.json timeout) and the briefing
-#: get a report even when the remote daemon is asleep.
+#: In a dry run every gh/docker call shares this budget, so the briefing gets a
+#: report even when the remote daemon is asleep.
 REPORT_BUDGET_SECONDS = 20.0
 
 PROJECT_LABEL = "com.supabase.cli.project"
@@ -271,6 +271,7 @@ def classify(
     git: GitState,
     live_cwds: set[str],
     self_cwd: Path,
+    nested: list[str],
 ) -> Verdict:
     """Decide one worktree's tier. Pure — every input is already gathered."""
 
@@ -283,6 +284,8 @@ def classify(
     occupied = sorted(c for c in live_cwds if _contains(resolved, Path(c)))
     if occupied:
         return verdict(TIER_KEEP, f"live process cwd: {occupied[0]}")
+    if nested:
+        return verdict(TIER_KEEP, f"contains another worktree: {nested[0]}")
     if git.settled_empty:
         return verdict(TIER_REAP, "empty")
     if lookup.unknown_reason:
@@ -320,7 +323,11 @@ def classify(
 
 
 def classify_worktrees(
-    candidates: dict[str, str], repo_dir: Path, deadline: float | None, quiet: bool
+    candidates: dict[str, str],
+    worktrees: dict[str, str],
+    repo_dir: Path,
+    deadline: float | None,
+    quiet: bool,
 ) -> tuple[list[Verdict], list[str]]:
     """Verdicts, plus the branches whose PR state is UNKNOWN. Local git first,
     so `gh` is asked (in parallel) only about worktrees it could still decide."""
@@ -342,7 +349,15 @@ def classify_worktrees(
         print(f"Note: live-process cwd guard off ({scan_problem}).", file=sys.stderr)
     self_cwd = Path.cwd().resolve()
     verdicts = [
-        classify(p, b, lookups.get(b, PrLookup()), git_states[p], live_cwds, self_cwd)
+        classify(
+            p,
+            b,
+            lookups.get(b, PrLookup()),
+            git_states[p],
+            live_cwds,
+            self_cwd,
+            nested_worktrees(Path(p), worktrees),
+        )
         for p, b in sorted(candidates.items())
     ]
     return verdicts, [b for b, lookup in lookups.items() if lookup.unknown_reason]
@@ -616,7 +631,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--quiet",
         action="store_true",
-        help="One nudge line when something is reclaimable or UNKNOWN, plus failures.",
+        help="One summary line when something is reclaimable or UNKNOWN, plus failures.",
     )
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument("--branch", help="Only this branch's worktree; no orphans.")
@@ -668,7 +683,7 @@ def main() -> int:
             if not is_main_worktree(path) and args.branch in (None, branch)
         }
         verdicts, unknown_prs = classify_worktrees(
-            candidates, repo_dir, deadline, quiet
+            candidates, worktrees, repo_dir, deadline, quiet
         )
         reapable = [v for v in verdicts if v.tier == TIER_REAP]
         merged = sum(v.reason == "merged" for v in reapable)
@@ -684,7 +699,7 @@ def main() -> int:
                 "REVIEW — unmerged commits, a dirty tree, or UNKNOWN PR state",
                 TIER_REVIEW,
             ),
-            ("KEEP — open PR, young, or in use", TIER_KEEP),
+            ("KEEP — open PR, young, in use, or holding a worktree", TIER_KEEP),
         ):
             group = [v for v in verdicts if v.tier == tier]
             log(f"{title}: {len(group)}")

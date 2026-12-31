@@ -398,6 +398,12 @@ def own_cwd(w: World) -> None:
     w.mp.chdir(w.add_worktree("worktree-self"))
 
 
+def holds_another_worktree(w: World) -> None:
+    outer = w.add_worktree("worktree-outer")
+    (w.repo / ".git" / "info" / "exclude").write_text("nested/\n")
+    git("worktree", "add", "-b", "worktree-inner", "nested/inner", cwd=outer)
+
+
 Setup = Callable[[World], None]
 SCENARIOS: list[tuple[Setup, str, str, str]] = [
     (squash_merged, "feat/squashed", reap.TIER_REAP, "[merged]"),
@@ -416,6 +422,12 @@ SCENARIOS: list[tuple[Setup, str, str, str]] = [
     (detached_empty, "(detached)", reap.TIER_REAP, "[empty]"),
     (live_process, "worktree-busy", reap.TIER_KEEP, "live process cwd"),
     (own_cwd, "worktree-self", reap.TIER_KEEP, "invoking process's cwd"),
+    (
+        holds_another_worktree,
+        "worktree-outer",
+        reap.TIER_KEEP,
+        "contains another worktree",
+    ),
 ]
 
 
@@ -482,7 +494,7 @@ def test_gh_is_asked_from_the_repo_and_only_when_it_could_matter(world: World) -
 
 def test_an_unreachable_gh_reaps_nothing_that_needed_it(world: World) -> None:
     """Unknown is never mergedness. The dry run still exits 0 so callers
-    (such as briefings and SessionStart hooks) render its full report."""
+    (such as briefings) render its full report."""
     landed = world.add_worktree("feat/landed")
     world.set_prs("feat/landed", merged(30, world.commit_in(landed, "a.py", "1\n")))
     idle = world.add_worktree("worktree-idle")
@@ -842,12 +854,12 @@ def test_an_unreadable_slot_manifest_is_unknown_never_zero(world: World) -> None
     assert world.manifest.read_text() == "{not json"
 
 
-@pytest.mark.parametrize("flags", [("--quiet",), ()], ids=["session-start", "briefing"])
+@pytest.mark.parametrize("flags", [("--quiet",), ()], ids=["quiet", "briefing"])
 def test_a_dry_run_bounds_every_docker_call(
     world: World, flags: tuple[str, ...]
 ) -> None:
-    """A hung remote daemon must read as UNKNOWN before the SessionStart hook's
-    cap, and must not stall the briefing's plain dry run either."""
+    """A hung remote daemon must read as UNKNOWN within the report budget, so it
+    never stalls a dry run."""
     world.mp.setattr(reap, "REPORT_BUDGET_SECONDS", 1.0)
     world.mp.setenv("PINPOINT_REMOTE_DOCKER_HOST", REMOTE)
     world.daemon(REMOTE)["sleep"] = 30
