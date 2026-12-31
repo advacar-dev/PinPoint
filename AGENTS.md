@@ -32,9 +32,9 @@
 3. **Don't kill processes you didn't start** — see §4 Process safety.
 4. **Sync with merge, never rebase** — see §5 Branches.
 5. **Root checkout is read-only.** It stays on `main`. All work — including planning docs — happens in a linked worktree.
-6. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. Perform GitHub PR and issue writes via `gh` CLI (`scripts/workflow/pr-threads.py` for review-thread replies/resolutions; `gh pr merge --auto --squash` to arm auto-merge into the merge queue); agents run without `Admin` privileges (ruleset `6326455`) and must never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels. Arm auto-merge when marking a PR ready (§5 "Handing a PR over to merge"): low-risk PRs auto-merge once CI, `Claude Review`, and threads are clean; when `pinpoint-gate` holds UI or sensitive paths, request Tim's review (§5 "Getting a PR reviewed") and report the PR ready so his single native GitHub `Approve` review immediately queues and merges it.
+6. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. Write to GitHub PRs and issues only via `gh` CLI (`scripts/workflow/pr-threads.py` for review threads) as `timothyfroehlich-agent`, never Tim's account. Merge only through auto-merge (§5 "Handing a PR over to merge"): agents have no `Admin` privileges (ruleset `6326455`) and must never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels.
 7. **Issue tracking:** Track durable work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) via `gh issue` / `gh project` (default to zero sub-issues; link PRs with `Fixes #N` so issues close only on merge). `advacar-dev/PinPoint` is **public** — never include unpatched security vulnerabilities, secrets, member emails/UUIDs, billing figures, or private prod logs/ops in its Issues or PRs (report vulnerabilities privately per `SECURITY.md`; file sensitive security/billing/ops work in private `advacar-dev/pinpoint-ops` via `gh issue create --repo advacar-dev/pinpoint-ops` or private GitHub Security Advisories). See `docs/agents/issue-tracker.md`.
-8. **Early UI review gate (pre-E2E):** For non-trivial UI changes (new layouts, altered components, modified flows), get Tim's visual sign-off on rendered screenshots at desktop (`1440×900`), large mobile (`430×932`), and small mobile (`320×568`) (`pinpoint-design-bible` §4, `node scripts/workflow/pr-screenshots.mjs`) _before_ authoring or updating E2E tests. Enforced by `pinpoint-gate` via Tim's native GitHub `Approve` review; see §5 "Getting a PR reviewed".
+8. **Early UI review gate (pre-E2E):** a non-trivial UI change needs Tim's visual sign-off before E2E work (§5 "Getting a PR reviewed").
 
 ## 3. Agent Skills
 
@@ -114,7 +114,7 @@ Try reproducing targeted failures locally first — seconds vs minutes, full dev
 ### CI
 
 - **Check conflicts first**: `gh pr view <PR> --json mergeable,mergeStateStatus`. `DIRTY`/`CONFLICTING` skips CI until resolved.
-- **Merge gates** (ruleset `6326455`): required checks (`CI Gate`, `Claude Review`, `pinpoint-gate`), all review threads resolved, and merging through the **merge queue** (`gh pr merge <PR> --auto --squash`). A branch behind `main` needs no update unless conflicting; merge `origin/main` locally (never `--rebase`).
+- A branch behind `main` needs no update unless conflicting; then sync it (see "Branches").
 
 ### Migration conflicts
 
@@ -122,22 +122,26 @@ Never resolve `drizzle/meta` conflicts manually — hand edits corrupt the `prev
 
 ### Getting a PR reviewed
 
-Open every agent-created PR as a **draft** (`gh pr create --draft`). For UI-touching PRs, capture screenshots at the three review viewports (`1440×900`, `430×932`, `320×568` via `node scripts/workflow/pr-screenshots.mjs`) and show them to Tim while still a draft before E2E work, then mark ready (`gh pr ready <PR>`) and arm auto-merge (`gh pr merge <PR> --auto --squash`). `pinpoint-gate` holds UI and sensitive-path PRs until Tim submits a native GitHub `Approve` review; once CI, `Claude Review`, and threads are clean, provide a plain-language risk/UI summary and request his review (`gh pr edit <PR> --add-reviewer timothyfroehlich`).
+The PR lifecycle is agent-owned: drive every step from here through "Review comments". Full spec: `docs/feature-specs/pr-lifecycle-monitoring.md`.
 
-The required reviewer is **`Claude Review`** (`.github/workflows/claude-review.yaml`), which runs when marked ready and incrementally on every subsequent push (`/claude-review` re-runs on the current head). It skips fork PRs, which an agent reviews before Tim approves. Adjudicate every finding and resolve every thread. Local `/code-review` is optional. Full spec: `docs/feature-specs/pr-lifecycle-monitoring.md`.
+1. **Open every PR as a draft**: `gh pr create --draft`.
+2. **Early UI review gate**: for a UI-touching PR, capture screenshots at desktop (`1440×900`), large mobile (`430×932`), and small mobile (`320×568`) (`node scripts/workflow/pr-screenshots.mjs`, `pinpoint-design-bible` §4) and show them to Tim while still a draft, before E2E work. Non-trivial UI changes (new layouts, altered components, modified flows) need his visual sign-off before you author or update E2E tests.
+3. **Mark it ready**: `gh pr ready <PR>`. This starts the required reviewer, **`Claude Review`** (`.github/workflows/claude-review.yaml`), which also reviews each later push (`/claude-review` re-runs it on the current head). It skips fork PRs, which an agent reviews before Tim approves. Local `/code-review` is optional.
 
 ### Handing a PR over to merge
 
-Arm auto-merge (`gh pr merge <PR> --auto --squash`) when marking a PR ready. Low-risk PRs enqueue and squash-merge automatically once CI, `Claude Review`, and every thread are clean; for PRs held by `pinpoint-gate`, request Tim's review and report the PR ready with its URL, `gh pr checks <PR> --required` output, and risk/UI summary so his native GitHub `Approve` review triggers the merge. After merge, stop any worktree dev/Supabase services you started and reap the worktree (`python3 scripts/worktree_reap.py --apply --branch <branch>`).
+1. **Arm auto-merge**: `gh pr merge <PR> --auto --squash`, once `gh pr checks <PR>` lists `Claude Review` on the ready PR's current head (a draft only lists `Claude Review (skipped on draft)`); it need not have finished.
+2. **Clear the merge gates** (ruleset `6326455`): `CI Gate`, `Claude Review`, and `pinpoint-gate` green, every review thread resolved. Low-risk PRs then squash-merge through the merge queue automatically.
+3. **If `pinpoint-gate` holds the PR** (UI or sensitive paths), it waits for Tim's native GitHub `Approve` review. Once the other gates are clear, request it (`gh pr edit <PR> --add-reviewer timothyfroehlich`) and report the PR ready with its URL, `gh pr checks <PR> --required` output, and a plain-language risk/UI summary. His approval queues and merges it.
+4. **After merge**, stop any dev/Supabase services you started and reap the worktree (§4 "Worktrees & ports").
 
 ### Review comments
 
-Canonical rubric: `REVIEW.md` at the repo root. For every review comment (Tim, Claude Review, or another agent): fix the code, OR decline with a one-sentence reply via `python3 scripts/workflow/pr-threads.py reply <PR> <comment-id> --body "<reply>"` and resolve the thread (`python3 scripts/workflow/pr-threads.py resolve <PRRT_...>`). Sign replies (`—Claude`, `—Antigravity`). No silent ignores.
+Canonical rubric: `REVIEW.md`. For every review comment (Tim, Claude Review, or another agent): fix the code, OR decline with a one-sentence reply; then resolve the thread. No silent ignores. Sign replies (`—Claude`, `—Antigravity`). Commands: `python3 scripts/workflow/pr-threads.py reply <PR> <comment-id> --body "<reply>"` and `… resolve <PRRT_...>`.
 
 ## 6. Working style
 
 - **Don't make my calls for me.** Wait for Tim's answer on multi-option questions before acting, even in autonomous mode. Autonomous mode covers _operational_ calls (continuing work, tool choices, cleanup), **not** taste decisions (layout, color, copy, IA, scope tradeoffs).
-- **PR lifecycle is agent-owned.** Drive PRs through CI, `pinpoint-gate` screenshots/summary, marking ready, and Claude Review thread adjudication via `gh` CLI and `scripts/workflow/pr-threads.py`.
 - **"Shipped" means live in production — deployed, nothing less.** Match the word to the rung: _implemented_ (code written, local checks green), _PR opened / in review_, _merged_ (on `main`), _shipped_ (live in prod).
 - **Polish before shipping — no "fast follow."** Slice large work into smaller _complete_ features rather than shipping half-done work with promised follow-ups.
 
