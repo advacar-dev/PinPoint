@@ -398,6 +398,12 @@ def own_cwd(w: World) -> None:
     w.mp.chdir(w.add_worktree("worktree-self"))
 
 
+def holds_another_worktree(w: World) -> None:
+    outer = w.add_worktree("worktree-outer")
+    (w.repo / ".git" / "info" / "exclude").write_text("nested/\n")
+    git("worktree", "add", "-b", "worktree-inner", "nested/inner", cwd=outer)
+
+
 Setup = Callable[[World], None]
 SCENARIOS: list[tuple[Setup, str, str, str]] = [
     (squash_merged, "feat/squashed", reap.TIER_REAP, "[merged]"),
@@ -416,6 +422,12 @@ SCENARIOS: list[tuple[Setup, str, str, str]] = [
     (detached_empty, "(detached)", reap.TIER_REAP, "[empty]"),
     (live_process, "worktree-busy", reap.TIER_KEEP, "live process cwd"),
     (own_cwd, "worktree-self", reap.TIER_KEEP, "invoking process's cwd"),
+    (
+        holds_another_worktree,
+        "worktree-outer",
+        reap.TIER_KEEP,
+        "contains another worktree",
+    ),
 ]
 
 

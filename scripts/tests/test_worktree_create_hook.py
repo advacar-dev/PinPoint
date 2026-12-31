@@ -592,3 +592,30 @@ esac
     # Verify worktree_cleanup.py was invoked
     assert cleanup_log.exists()
     assert ".claude/worktrees/agent-empty-dir" in cleanup_log.read_text()
+
+
+@pytest.mark.parametrize("payload_path", [False, True])
+def test_hook_never_nests_a_worktree_in_the_session_worktree(
+    tmp_path: Path, payload_path: bool
+) -> None:
+    """A session inside a worktree gets its new one under the main checkout."""
+    repo = tmp_path / "repo"
+    session = repo / ".claude" / "worktrees" / "session"
+    git_env = {**os.environ, "HUSKY": "0"}
+    identity = ["-c", "user.email=test@example.invalid", "-c", "user.name=Test"]
+    for args in (
+        ["init", "-q", "-b", "main", str(repo)],
+        ["-C", str(repo), *identity, "commit", "-q", "--allow-empty", "-m", "base"],
+        ["-C", str(repo), "worktree", "add", "-q", "-b", "session", str(session)],
+    ):
+        subprocess.run(["git", *args], env=git_env, check=True, capture_output=True)
+
+    payload = {"cwd": str(session), "name": "agent-inner"}
+    if payload_path:
+        payload["worktree_path"] = str(session / ".claude/worktrees/agent-inner")
+    return_code, stdout, stderr = run_hook(payload, tmp_path, {"HUSKY": "0"})
+
+    assert return_code == 0, stderr
+    created = Path(stdout.strip())
+    assert created == repo.resolve() / ".claude" / "worktrees" / "agent-inner"
+    assert (created / ".git").is_file()

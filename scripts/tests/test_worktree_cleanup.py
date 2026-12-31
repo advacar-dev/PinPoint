@@ -957,6 +957,63 @@ class TestMainTeardown:
         assert stub.calls == []
         assert deallocated == []
 
+    def test_a_worktree_containing_another_is_refused_before_any_teardown(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        fake_worktree: Path,
+        deallocated: list[str],
+    ) -> None:
+        inner = fake_worktree / ".claude" / "worktrees" / "inner"
+        inner.mkdir(parents=True)
+        listing = f"worktree /repo\nworktree {fake_worktree}\nworktree {inner}\n"
+        stub = install(monkeypatch, RunStub(worktree_list=(0, listing, "")))
+
+        exit_code = _run_main(monkeypatch, fake_worktree)
+
+        assert exit_code == cleanup.EXIT_FAILED
+        assert str(inner) in capsys.readouterr().err
+        assert {_kind(call) for call in stub.calls} == {"worktree_list"}
+        assert deallocated == []
+
+    def test_unreadable_worktree_list_refuses_before_any_teardown(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+        fake_worktree: Path,
+        deallocated: list[str],
+    ) -> None:
+        stub = install(
+            monkeypatch, RunStub(worktree_list=(128, "", "fatal: bad config"))
+        )
+
+        exit_code = _run_main(monkeypatch, fake_worktree)
+
+        assert exit_code == cleanup.EXIT_FAILED
+        assert "could not check for worktrees nested" in capsys.readouterr().err
+        assert {_kind(call) for call in stub.calls} == {"worktree_list"}
+        assert deallocated == []
+
+    def test_siblings_and_already_deleted_nested_worktrees_do_not_block(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        fake_worktree: Path,
+        deallocated: list[str],
+    ) -> None:
+        sibling = fake_worktree.with_name(f"{fake_worktree.name}-2")
+        sibling.mkdir()
+        listing = (
+            f"worktree /repo\nworktree {fake_worktree}\nworktree {sibling}\n"
+            f"worktree {fake_worktree}/gone\nprunable\n"
+        )
+        install(
+            monkeypatch,
+            RunStub(rev_parse=(0, f"{BRANCH}\n", ""), worktree_list=(0, listing, "")),
+        )
+
+        assert _run_main(monkeypatch, fake_worktree) == cleanup.EXIT_OK
+        assert deallocated == [str(fake_worktree)]
+
     def test_missing_argument_is_a_usage_error(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
