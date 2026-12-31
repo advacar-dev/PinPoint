@@ -1,6 +1,6 @@
 # Machine View query baseline
 
-Measured 2026-09-22 on Bazzite using PGlite and the branch's real `loadMachineViewFromDatabase` pipeline. Each fixture had 100 or 500 on-floor machines, two open issues and two qualifying service events per machine. The Machines preset displayed its four default fields, and the result was limited to the first 25 rows. Timings are the median of three warm calls; fixture insertion and `EXPLAIN` are excluded.
+Measured 2026-09-22 on a Linux workstation using PGlite and the branch's real `loadMachineViewFromDatabase` pipeline. Each fixture had 100 or 500 on-floor machines, two open issues and two qualifying service events per machine. The Machines preset displayed its four default fields, and the result was limited to the first 25 rows. Timings are the median of three warm calls; fixture insertion and `EXPLAIN` are excluded.
 
 | Machines | Open issues | Service events | Median loader time |
 | -------: | ----------: | -------------: | -----------------: |

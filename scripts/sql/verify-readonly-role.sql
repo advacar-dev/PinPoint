@@ -6,8 +6,8 @@
 --
 --   psql "$POSTGRES_URL_ADMIN" -f scripts/sql/verify-readonly-role.sql
 --
--- For the recurring drift check (scripts/check-readonly-role.mjs, the weekly
--- pinpoint-chores item), it is instead run AS pinpoint_readonly itself, over
+-- For the recurring drift check (scripts/check-readonly-role.mjs),
+-- it is instead run AS pinpoint_readonly itself, over
 -- POSTGRES_URL_READONLY. That's deliberate, not an oversight: every check below
 -- is a catalog fact reachable by any connected role about any other role
 -- (has_table_privilege, has_schema_privilege, pg_roles, ...), so pinpoint_readonly

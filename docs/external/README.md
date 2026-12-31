@@ -103,8 +103,7 @@ read before touching the PinballMap integration (`src/lib/pinballmap/`).
 
 1. **Compliance is a moving target.** These copies must stay **byte-identical**
    to what PBM serves, or our conduct posture silently drifts from the current
-   policy. The weekly chores routine
-   (`.agents/skills/pinpoint-chores/SKILL.md`) diffs the live `llms.txt` and
+   policy. Periodic maintenance diffs the live `llms.txt` and
    `robots.txt` against the vendored copies here and refreshes them on drift —
    there is no automated drift GHA. Do not edit these by hand; refresh from
    source.

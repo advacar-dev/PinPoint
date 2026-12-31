@@ -18,7 +18,7 @@
  * a slow mount is rescued by a longer wait, a dropped click is not.
  *
  * Evidence it is one mechanism and not four bugs, from the Mobile Chrome full
- * suite on the Bazzite runner: serial `--workers=1` passes 92/92,
+ * suite on a Linux runner: serial `--workers=1` passes 92/92,
  * `--workers=3` fails about one spec per run, every victim passes in isolation,
  * and the victim rotates. Mobile Chrome is the only project affected because
  * the E2E `webServer` runs `pnpm run dev` — routes compile on first request —

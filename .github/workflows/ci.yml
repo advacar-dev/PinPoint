@@ -53,14 +53,13 @@ jobs:
           egress-policy: audit
 
       # Front-door PR author & fork guard (§2.11), BEFORE checking out PR code or
-      # starting any downstream/Bazzite job. A same-repo PR needs an allowlisted
-      # author. A fork PR passes: GitHub starts its run only after the owner clicks
-      # "Approve and run", it gets no secrets and a read-only token, every
-      # `runs-on` below sends it to ubuntu-latest, and `pinpoint-gate` holds it for
-      # the owner's review. A fork can edit its own copy of this file; the Bazzite
-      # supervisor cancels a fork run that asks for one of its runners
-      # (scripts/bazzite-runner/README.md, Security). A missing head repo fails.
-      # merge_group passes through.
+      # starting any downstream/self-hosted runner job. A same-repo PR needs an
+      # allowlisted author. A fork PR passes: GitHub starts its run only after the
+      # owner clicks "Approve and run", it gets no secrets and a read-only token,
+      # every `runs-on` below sends it to ubuntu-latest, and `pinpoint-gate` holds
+      # it for the owner's review. A fork can edit its own copy of this file; the
+      # self-hosted runner supervisor cancels any fork run that asks for one of its
+      # runners. A missing head repo fails. merge_group passes through.
       - name: Guard PR author and fork
         if: github.event_name == 'pull_request'
         env:
@@ -114,7 +113,6 @@ jobs:
               - '!.codex/**'
               - '!.husky/**'
               - '!.vscode/**'
-              - '!pinpoint.code-workspace'
               - '!LICENSE'
               - '!.gitignore'
               - '!.gitattributes'
@@ -411,13 +409,13 @@ jobs:
       && ((github.event_name == 'merge_group'
       && (endsWith(github.event.merge_group.head_commit.timestamp, 'Z')
       || endsWith(github.event.merge_group.head_commit.timestamp, '+00:00'))
-      && vars.BAZZITE_LEASE > github.event.merge_group.head_commit.timestamp)
+      && (vars.SELF_HOSTED_LEASE || vars.BAZZITE_LEASE) > github.event.merge_group.head_commit.timestamp)
       || (github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.user.login == 'timothyfroehlich'
       && github.actor == 'timothyfroehlich'
       && github.triggering_actor == 'timothyfroehlich'
-      && vars.BAZZITE_PR_LEASE > github.event.pull_request.updated_at))
+      && (vars.SELF_HOSTED_PR_LEASE || vars.BAZZITE_PR_LEASE) > github.event.pull_request.updated_at))
       && format('pinpoint-run-{0}-l', github.run_id) || 'ubuntu-latest' }}
     needs: changes
     if: needs.changes.outputs.code == 'true' || needs.changes.outputs.deps == 'true'
@@ -505,13 +503,13 @@ jobs:
       && ((github.event_name == 'merge_group'
       && (endsWith(github.event.merge_group.head_commit.timestamp, 'Z')
       || endsWith(github.event.merge_group.head_commit.timestamp, '+00:00'))
-      && vars.BAZZITE_LEASE > github.event.merge_group.head_commit.timestamp)
+      && (vars.SELF_HOSTED_LEASE || vars.BAZZITE_LEASE) > github.event.merge_group.head_commit.timestamp)
       || (github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.user.login == 'timothyfroehlich'
       && github.actor == 'timothyfroehlich'
       && github.triggering_actor == 'timothyfroehlich'
-      && vars.BAZZITE_PR_LEASE > github.event.pull_request.updated_at))
+      && (vars.SELF_HOSTED_PR_LEASE || vars.BAZZITE_PR_LEASE) > github.event.pull_request.updated_at))
       && format('pinpoint-run-{0}-l', github.run_id) || 'ubuntu-latest' }}
     needs: changes
     if: needs.changes.outputs.code == 'true' || needs.changes.outputs.deps == 'true'
@@ -579,13 +577,13 @@ jobs:
       && ((github.event_name == 'merge_group'
       && (endsWith(github.event.merge_group.head_commit.timestamp, 'Z')
       || endsWith(github.event.merge_group.head_commit.timestamp, '+00:00'))
-      && vars.BAZZITE_LEASE > github.event.merge_group.head_commit.timestamp)
+      && (vars.SELF_HOSTED_LEASE || vars.BAZZITE_LEASE) > github.event.merge_group.head_commit.timestamp)
       || (github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.user.login == 'timothyfroehlich'
       && github.actor == 'timothyfroehlich'
       && github.triggering_actor == 'timothyfroehlich'
-      && vars.BAZZITE_PR_LEASE > github.event.pull_request.updated_at))
+      && (vars.SELF_HOSTED_PR_LEASE || vars.BAZZITE_PR_LEASE) > github.event.pull_request.updated_at))
       && format('pinpoint-run-{0}-l', github.run_id) || 'ubuntu-latest' }}
     needs: [changes, static]
     if: >-

@@ -31,13 +31,13 @@ Fork the repo, then follow the [README](README.md) with your fork's URL.
 ## Pull requests
 
 - Title it like `fix(machines): keep the filter after going back`.
-- Say what changed, why, and how you tested it. Add screenshots for anything visible.
+- Say what changed, why, and how you tested it. For anything visible, add screenshots at the three review viewports: desktop (`1440×900`), large mobile (`430×932`), and small mobile (`320×568`) (`node scripts/workflow/pr-screenshots.mjs`; `pinpoint-design-bible` §4).
 - CI waits for Tim to approve each run.
 - Reply to or fix every review comment. Add new commits instead of force-pushing.
 - Tim approves and merges. Pushing after approval needs a new approval.
 
 ## Using a coding agent
 
-`AGENTS.md` also covers Tim's own setup. In a fork, ignore its rules on worktrees, issue tracking, other machines, GitHub tools, and merging. `PP-1234` ids are from a private tracker.
+In a fork, this file replaces `AGENTS.md`'s rules on worktrees, issue tracking, pull requests, and merging. Historical `PP-1234` IDs in comments or commit messages are from a retired tracker.
 
 When working on features covered by `docs/feature-specs/`, install the shared feature-spec skill with `gh skill install timothyfroehlich/agent-skills skills/spec-driven-development --dir ~/.agents/skills`.

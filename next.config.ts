@@ -69,7 +69,7 @@ assertVercelDeploymentEnv();
 
 // Comma-separated hostnames/IPs allowed to reach the dev server's HMR/dev
 // resources when a browser hits it from a non-localhost origin (e.g. reaching a
-// Bazzite-hosted dev server from another tailnet machine). Dev-server-only —
+// remote dev server from another LAN/VPN machine). Dev-server-only —
 // `next build`/Vercel ignore `allowedDevOrigins`. Set per-machine in the
 // gitignored `.env.development.local`; empty/unset in normal local dev.
 const ownerMachinesPresence = NOT_REMOVED_PRESENCE_STATUSES.join(",");
@@ -243,7 +243,7 @@ const nextConfig: NextConfig = {
 // PP-8mmji: the E2E web server (playwright.config.ts) turns Turbopack's
 // persistent dev cache off with PINPOINT_DISABLE_DEV_CACHE=1. On a long-lived
 // runner `.next/dev/cache` outlives every run and grows without bound (5.5 GB
-// on the Bazzite crabbox slot); a run that restored it sometimes entered a
+// on a persistent Linux test runner); a run that restored it sometimes entered a
 // loop of empty "Compiled in 1ms" cycles that never built `/login`, so auth
 // setup timed out on hydration, then the next run passed, and so on. A cold
 // compile costs about 4% of a smoke run (150s with the cache off vs 153s warm).

@@ -155,10 +155,10 @@ def test_recent_non_website_prs_bypass_tests(
             "scripts/tests/test_pytest_output_policy.py",
         ],
         "PR #2070 tooling subset (without TS unit tests)": [
-            ".agents/skills/pinpoint-pr-workflow/SKILL.md",
-            ".claude/hooks/verify-guard-stack.cjs",
+            ".agents/skills/pinpoint-testing/SKILL.md",
+            ".claude/hooks/worktree-create.sh",
             ".claude/settings.json",
-            "scripts/tests/test_node_hook_paths.py",
+            "scripts/tests/test_worktree_create_hook.py",
         ],
         "PR #2055 (fix: hide pytest locals)": [
             "pytest.ini",
@@ -166,13 +166,11 @@ def test_recent_non_website_prs_bypass_tests(
             "scripts/tests/test_pytest_output_policy.py",
         ],
         "PR #2053 (feat: delegate PR watcher)": [
-            ".agents/skills/pinpoint-pr-workflow/SKILL.md",
             "scripts/tests/test_pr_watch.py",
             "scripts/workflow/AGENTS.md",
             "scripts/workflow/pr-watch.py",
         ],
         "PR #2046 (chore: tag bot PRs)": [
-            ".agents/skills/pinpoint-pr-workflow/SKILL.md",
             ".github/dependabot.yml",
             ".github/renovate.json",
             ".github/workflows/ownerless-renovate-issues.yaml",
@@ -280,8 +278,8 @@ def test_ts_unit_tests_trigger_ci_tests(
     paths_filter: PathsFilterSimulator,
 ) -> None:
     """TypeScript/Vitest unit tests under src/test/unit/** must trigger the path-filtered CI jobs."""
-    pr_2070_ts_tests = ["src/test/unit/hooks/verify-guard-stack.test.ts"]
-    has_code, _ = paths_filter.evaluate(pr_2070_ts_tests)
+    sample_ts_tests = ["src/test/unit/scripts/query-readonly.test.ts"]
+    has_code, _ = paths_filter.evaluate(sample_ts_tests)
     assert has_code, (
         "TypeScript unit test changes must trigger CI tests (has_code=True)"
     )

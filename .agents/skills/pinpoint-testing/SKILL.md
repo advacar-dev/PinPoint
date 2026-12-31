@@ -140,7 +140,7 @@ Reach for these before writing a local `signIn` helper or a run of `db.insert(..
 
 ## Host / environment gotchas
 
-- **`localStorage is undefined` in unit tests** (`TypeError: Cannot read properties of undefined (reading 'clear')`, green in CI but red on some Fedora/Bazzite hosts) is a jsdom-per-host quirk, not your change. `src/test/setup.ts` installs an in-memory `localStorage` (via `src/test/memory-storage.ts`) only when jsdom fails to supply one, so this should no longer bite — but if it resurfaces, that's the seam to widen (e.g. `sessionStorage`), not the suite to distrust. (PP-2s37.)
+- **`localStorage is undefined` in unit tests** (`TypeError: Cannot read properties of undefined (reading 'clear')`, green in CI but red on some Fedora/Linux hosts) is a jsdom-per-host quirk, not your change. `src/test/setup.ts` installs an in-memory `localStorage` (via `src/test/memory-storage.ts`) only when jsdom fails to supply one, so this should no longer bite — but if it resurfaces, that's the seam to widen (e.g. `sessionStorage`), not the suite to distrust. (PP-2s37.)
 
 ## Elsewhere
 
