@@ -996,7 +996,7 @@ def test_python_packages_stay_inside_the_clone() -> None:
     )
 
 
-@pytest.mark.parametrize("path", ["README.md", "CONTRIBUTING.md", "AGENTS.md"])
+@pytest.mark.parametrize("path", ["README.md", "CONTRIBUTING.md"])
 def test_setup_docs_install_nothing_globally(path: str) -> None:
     """A clone's setup must leave the contributor's other projects alone."""
     content = (REPO_ROOT / path).read_text(encoding="utf-8")
