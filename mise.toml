@@ -32,7 +32,7 @@ shellcheck = "0.12.0"
 # and production migration ownership are all deliberately out of mise's scope.
 # Bump under the weekly Supabase cooldown + Bazzite rootless-podman/SELinux
 # compatibility check (see pinpoint-chores; PP-9mg0).
-supabase = "3.0.0"
+supabase = "3.8.0"
 
 [settings]
 idiomatic_version_file_enable_tools = ["pnpm"]
