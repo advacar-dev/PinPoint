@@ -110,7 +110,7 @@ Closes #N (if applicable)
 
 ## Phase 3: Review (CI, `pinpoint-gate`, Claude Review, threads)
 
-The order: push → CI (3.1) → while still a draft, Tim's visual feedback on UI screenshots if the diff touches a UI path (3.5) → mark ready → `Claude Review` (3.4) + adjudicate every thread via `scripts/workflow/pr-threads.py` (3.2–3.3) → when `pinpoint-gate` holds UI or sensitive paths, request Tim's review and wait for his native GitHub `Approve` (3.5). Each later push repeats CI and `Claude Review` on the new commits.
+The order: push → CI (3.1) → while still a draft, Tim's visual feedback on UI screenshots if the diff touches a UI path (3.5) → mark ready and arm auto-merge (`gh pr merge <PR> --auto --squash`, 3.4 & 4.1) → `Claude Review` (3.4) + adjudicate every thread via `scripts/workflow/pr-threads.py` (3.2–3.3) → when `pinpoint-gate` holds UI or sensitive paths, request Tim's review so his single native GitHub `Approve` review triggers the merge (3.5). Each later push repeats CI and `Claude Review` on the new commits.
 
 ### Waiting on CI
 
@@ -157,7 +157,7 @@ Every unresolved thread counts, whoever opened it — `Claude Review`'s findings
 
 The reviewer is the required `Claude Review` check (`.github/workflows/claude-review.yaml`, spec `docs/feature-specs/pr-lifecycle-monitoring.md`). It reads `REVIEW.md` from `main`, so a PR cannot rescope its own review.
 
-1. **Mark ready.** With current-head CI green and any draft UI screenshot feedback addressed (3.5), mark the PR ready via `gh pr ready <PR>`. `Claude Review` runs on that event with a full review of the PR. On a draft its job is skipped.
+1. **Mark ready and arm auto-merge.** With current-head CI green and any draft UI screenshot feedback addressed (3.5), mark the PR ready via `gh pr ready <PR>` and enable auto-merge via `gh pr merge <PR> --auto --squash` (`docs/feature-specs/pr-lifecycle-monitoring.md` §8.6, §8.21). `Claude Review` runs on the ready event with a full review of the PR. On a draft its job is skipped.
 2. **Wait for it.** After marking ready, run the 3.1 watch again on the same head: on a ready PR it waits for `Claude Review` as well as `CI Gate`, and its verdict counts the unresolved threads.
 3. **Adjudicate every finding.** Findings arrive as inline review comments: fix each, or decline it with a one-sentence signed reply via `pr-threads.py reply`, then resolve the thread with `pr-threads.py resolve` (3.3). A finding re-raised after a decline gets the same reply and is resolved again.
 4. **Every push is reviewed.** Each later push gets an incremental review of its new commits (main's changes left out), with fresh CI. A PR comment starting with `/claude-review` (posted via `gh pr comment <PR> --body "/claude-review"` as `timothyfroehlich-agent` or by Tim) re-runs the latest run on the current head for a run that failed or never ran.
@@ -223,12 +223,10 @@ GitHub's ruleset `6326455` enforces every merge gate natively: required checks *
 
 Use `gh pr merge <PR> --auto --squash` (running as `timothyfroehlich-agent`) to arm auto-merge / enqueue into the merge queue:
 
-- **When to enqueue:** only after Tim's explicit merge request when owner sign-off is required, or automatically for spec PRs and low-risk PRs per `docs/feature-specs/pr-lifecycle-monitoring.md` §8.21.
+- **When to arm auto-merge:** enable auto-merge whenever marking a pull request ready (`docs/feature-specs/pr-lifecycle-monitoring.md` §8.6, §8.21). Low-risk PRs (including spec PRs) auto-pass `pinpoint-gate` and squash-merge through the merge queue once `CI Gate`, `Claude Review`, and every review thread are clean. UI and sensitive-path PRs remain held by `pinpoint-gate`, so Tim's single native GitHub `Approve` review satisfies the gate and immediately triggers the merge queue without another round-trip.
 - **Jump-queue priority:** Move a PR to the front of the merge queue **only on Tim's explicit request** (§8.32).
 
-**Reporting ready (when waiting on Tim):** request his review first (3.5), then include the PR URL, the output of `gh pr checks <PR> --required`, and (for sensitive-path or UI PRs) the plain-language risk/UI summary so Tim can submit his native GitHub `Approve` review. Add prose only for what the checks cannot say (why a finding was declined, what to watch on deploy).
-
-**Spec PRs merge without asking.** When every changed file is under `docs/feature-specs/` or `.agents/skills/pinpoint-design-bible/`, Tim has already approved the requirement edits before the PR opened, so once the required checks pass and every thread is resolved, enqueue via `gh pr merge <PR> --auto --squash`, watch the queue, and report the merge in one line.
+**Reporting ready (when held by `pinpoint-gate`):** with auto-merge armed, `CI Gate` and `Claude Review` green, and every thread resolved, request Tim's review first (3.5), then include the PR URL, the output of `gh pr checks <PR> --required`, and the plain-language risk/UI summary so Tim can submit his native GitHub `Approve` review to trigger the merge. Add prose only for what the checks cannot say (why a finding was declined, what to watch on deploy).
 
 Say "merged" only on the queue watch's `merged` verdict; a PR armed or waiting in the queue is "queued to merge".
 

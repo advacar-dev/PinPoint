@@ -83,7 +83,7 @@ A migration ships in its own PR, not on the feature branch.
 
 1. Branch off main once the spec settles the schema. Claim the next migration number with the merge orchestrator before generating.
 2. Change `schema.ts`, `pnpm exec drizzle-kit generate --name <change>`, `pnpm run test:_generate-schema`, `pnpm run db:reset`. Commit `schema.ts`, the `.sql`, its snapshot, and `_journal.json` together.
-3. Open the PR, get it reviewed, and report it ready for Tim to merge (AGENTS.md §5 "Handing a PR over to merge"). The implementation branch merges main once it lands.
+3. Open the PR, get it reviewed, arm auto-merge (`gh pr merge <PR> --auto --squash`), and request Tim's review for `pinpoint-gate` (AGENTS.md §5 "Handing a PR over to merge"). The implementation branch merges main once it lands.
 4. A later schema change for the same feature ships in a new migration PR (record the migration correction on the tracking GitHub Issue rather than editing an already-merged migration).
 
 Destructive changes follow the same steps, after the PR that removes the last reader of the old shape is live.

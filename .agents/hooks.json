@@ -42,11 +42,6 @@
       },
       {
         "type": "command",
-        "command": "node ../scripts/hooks/antigravity-nudges.cjs session-start-prototype",
-        "timeout": 5
-      },
-      {
-        "type": "command",
         "command": "node ../scripts/hooks/antigravity-nudges.cjs session-start-chores",
         "timeout": 10
       }

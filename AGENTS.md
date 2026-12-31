@@ -32,9 +32,9 @@
 3. **Don't kill processes you didn't start** — see §4 Process safety.
 4. **Sync with merge, never rebase** — see §5 Branches.
 5. **Root checkout is read-only.** It stays on `main`. All work — including planning docs — happens in a linked worktree.
-6. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. **GitHub PR & issue writes run as `timothyfroehlich-agent` via `gh` CLI** (`scripts/workflow/pr-threads.py` for review-thread replies/resolutions; `gh pr merge --auto --squash` to enqueue into the merge queue); never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels. When Tim's sign-off is required (`pinpoint-gate`), request his review (`pinpoint-pr-workflow` §3.5), wait for his native GitHub `Approve` review, and report the PR ready (§5 "Handing a PR over to merge"). Full merge rules and the spec-PR standing exception live in `pinpoint-pr-workflow` Phase 4 and the `spec-driven-development` skill.
+6. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. **GitHub PR & issue writes run as `timothyfroehlich-agent` via `gh` CLI** (`scripts/workflow/pr-threads.py` for review-thread replies/resolutions; `gh pr merge --auto --squash` to arm auto-merge into the merge queue); never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels. Arm auto-merge when marking a PR ready (`pinpoint-pr-workflow` Phase 3.4 & 4.1): low-risk PRs auto-merge once CI, `Claude Review`, and threads are clean; when `pinpoint-gate` holds UI or sensitive paths, request Tim's review (`pinpoint-pr-workflow` §3.5) and report the PR ready so his single native GitHub `Approve` review immediately queues and merges it.
 7. **Issue tracking:** Track durable work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) via `gh issue` / `gh project` as `timothyfroehlich-agent` (default to zero sub-issues; link PRs with `Fixes #N` so issues close only on merge). `advacar-dev/PinPoint` is **public** — never include unpatched security vulnerabilities, secrets, member emails/UUIDs, billing figures, or private prod logs/ops in its Issues or PRs; file sensitive security/billing/ops work in private `advacar-dev/pinpoint-ops` (`gh issue create --repo advacar-dev/pinpoint-ops`) or private GitHub Security Advisories. See `docs/agents/issue-tracker.md`.
-8. **Early UI review gate (pre-E2E):** For non-trivial UI changes (new layouts, altered components, modified flows), get Tim's visual sign-off on rendered screenshots at desktop, large mobile (430px), and small mobile (320px) (`pinpoint-design-bible` §4) _before_ authoring or updating E2E tests. Enforced by `pinpoint-gate` via Tim's native GitHub `Approve` review; see `pinpoint-pr-workflow` §3.5 (for disposable presentation exploration, see §5 Prototype mode).
+8. **Early UI review gate (pre-E2E):** For non-trivial UI changes (new layouts, altered components, modified flows), get Tim's visual sign-off on rendered screenshots at desktop, large mobile (430px), and small mobile (320px) (`pinpoint-design-bible` §4) _before_ authoring or updating E2E tests. Enforced by `pinpoint-gate` via Tim's native GitHub `Approve` review; see `pinpoint-pr-workflow` §3.5.
 
 ## 3. Agent Skills
 
@@ -48,7 +48,6 @@ Before working in an area covered by a skill, read `.agents/skills/<name>/SKILL.
 ### Host prerequisites
 
 - **`mise`** (≥ `2026.11.7`): `mise.toml` pins Node, Python, Ruff, zizmor, actionlint, and Supabase CLI; `package.json#packageManager` pins pnpm; `mise.lock` records resolved artifacts. Run `mise install --locked`. Keep project commands in `package.json#scripts` (not mise tasks). In pnpm 11+, `overrides`, `peerDependencyRules`, and package settings live in `pnpm-workspace.yaml` (never `package.json`). Keep pnpm self-switching off (`pmOnFail: ignore`): environment documents in `pnpm-lock.yaml` hide packages from GitHub's dependency graph.
-- **`GNU parallel`**: provides `sem` for host-wide `heavy-run.sh` slots (`pnpm run agent-load`).
 - **`pytest`**: install into the mise-selected Python (`mise exec -- python3 -m pip install -r scripts/requirements.txt`) for `pnpm run check:python`.
 
 ### Worktrees & ports
@@ -92,11 +91,6 @@ Compact output by default (`:human` variants stream); compact failure logs live 
 - `pnpm run dev:status` — worktree-port-aware Next.js / Supabase / Postgres health check (use instead of ad-hoc `curl`).
 - `pnpm run dev:stop` — stop this worktree's Next.js server and children safely (use instead of `kill`).
 - `pnpm run clean:next` — delete worktree `.next` cache after stopping the dev server (use instead of `rm -rf .next`).
-- `pnpm run agent-load` — inspect macOS `heavy-run.sh` slot holders (1 heavy slot, 2 dev slots; exits 75 after 5m wait — offload heavy runs to Crabbox or CI rather than retrying).
-
-### Prototype mode (rapid iteration)
-
-Only when the user explicitly asks for "prototype mode" / "rapid iteration" / "just explore" **for UI/UX work**, load `pinpoint-prototype-mode`. Scoped strictly to **presentation only** — never backend, data layer, auth, permissions, or migrations. Full rigor is the default; never self-elect.
 
 ### Which tests to run
 
@@ -129,7 +123,7 @@ Never resolve `drizzle/meta` conflicts manually — hand edits corrupt the `prev
 
 ### Getting a PR reviewed
 
-Open every agent-created PR as a **draft** (`gh pr create --draft`, running as `timothyfroehlich-agent`). For UI-touching PRs, show Tim screenshots while still a draft before E2E work (`pinpoint-pr-workflow` §3.5), then mark ready (`gh pr ready <PR>`). `pinpoint-gate` holds UI and sensitive-path PRs until Tim submits a native GitHub `Approve` review; request his review once the PR is ready for it (`pinpoint-pr-workflow` §3.5).
+Open every agent-created PR as a **draft** (`gh pr create --draft`, running as `timothyfroehlich-agent`). For UI-touching PRs, show Tim screenshots while still a draft before E2E work (`pinpoint-pr-workflow` §3.5), then mark ready (`gh pr ready <PR>`) and arm auto-merge (`gh pr merge <PR> --auto --squash`). `pinpoint-gate` holds UI and sensitive-path PRs until Tim submits a native GitHub `Approve` review; request his review once CI, `Claude Review`, and threads are clean (`pinpoint-pr-workflow` §3.5).
 
 The required reviewer is **`Claude Review`** (`.github/workflows/claude-review.yaml`), which runs when marked ready and incrementally on every subsequent push (`/claude-review` re-runs on the current head). It skips fork PRs, which an agent reviews before Tim approves (`pinpoint-pr-workflow` Phase 3.4). Adjudicate every finding and resolve every thread. Local `/code-review` is optional. Full flow: `pinpoint-pr-workflow` Phase 3 and `docs/feature-specs/pr-lifecycle-monitoring.md`.
 
@@ -139,7 +133,7 @@ Unattended bots (scheduled cloud routines, Dependabot, Renovate) apply `ownerles
 
 ### Handing a PR over to merge
 
-Without Tim's explicit merge request, report the PR ready with its URL and `gh pr checks <PR> --required` output (spec-PR exception: `pinpoint-pr-workflow` Phase 4.1). After merge, reap the worktree (`python3 scripts/worktree_reap.py --apply --branch <branch>`) and run `pinpoint-pr-workflow` Phase 5 cleanup.
+Arm auto-merge (`gh pr merge <PR> --auto --squash`) when marking a PR ready (`pinpoint-pr-workflow` Phase 4.1). Low-risk PRs enqueue and squash-merge automatically once CI, `Claude Review`, and every thread are clean; for PRs held by `pinpoint-gate`, request Tim's review and report the PR ready with its URL, `gh pr checks <PR> --required` output, and risk/UI summary so his native GitHub `Approve` review triggers the merge. After merge, reap the worktree (`python3 scripts/worktree_reap.py --apply --branch <branch>`) and run `pinpoint-pr-workflow` Phase 5 cleanup.
 
 ### Review comments
 

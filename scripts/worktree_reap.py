@@ -15,8 +15,8 @@ yet, so a worktree is reaped only on positive proof that nothing can be lost:
   Nothing unique is on it, so no PR state could change that and `gh` is not
   asked. The age floor keeps an agent's brand-new worktree safe.
 - REVIEW — commits without a merged PR, commits after the merge, a dirty tree
-  (untracked files and prototype work count, gitignored files don't), or a PR
-  state `gh` could not report. Never touched.
+  (untracked files count, gitignored files don't), or a PR state `gh` could not
+  report. Never touched.
 - KEEP — an open PR, a young empty worktree, a live process (this one too)
   whose cwd is inside it, or another worktree inside it.
 
@@ -79,9 +79,6 @@ from worktree_setup import (  # noqa: E402
 )
 
 CLEANUP_SCRIPT = Path(__file__).resolve().parent / "worktree_cleanup.py"
-PROTOTYPE_MARKER = ".prototype-mode"
-PROTOTYPE_ROOT = Path("src/app/(dev)/prototype")
-PROTOTYPE_PERMANENT_FILES = frozenset({"layout.tsx"})
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -199,9 +196,9 @@ def read_git_state(worktree: Path) -> GitState:
         count = git("rev-list", "--count", "origin/main..HEAD")
     except OSError:
         return GitState()
-    head, dirty = None, _prototype_state(worktree)
-    if status.returncode != 0 or dirty is None:
+    if status.returncode != 0:
         return GitState()
+    head, dirty = None, False
     for line in status.stdout.splitlines():
         if line.startswith("# branch.oid "):
             oid = line.removeprefix("# branch.oid ").strip()
@@ -216,21 +213,6 @@ def worktree_age_hours(worktree: Path) -> float | None:
     """Hours since `git worktree add` wrote the worktree's `.git` file."""
     try:
         return (time.time() - (worktree / ".git").stat().st_mtime) / 3600
-    except OSError:
-        return None
-
-
-def _prototype_state(worktree: Path) -> bool | None:
-    """Whether ignored prototype work exists, or `None` when it cannot be read."""
-    if os.path.lexists(worktree / PROTOTYPE_MARKER):
-        return True
-    root = worktree / PROTOTYPE_ROOT
-    if not os.path.lexists(root):
-        return False
-    if not root.is_dir():
-        return True
-    try:
-        return any(c.name not in PROTOTYPE_PERMANENT_FILES for c in root.iterdir())
     except OSError:
         return None
 

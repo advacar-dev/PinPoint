@@ -27,14 +27,11 @@
 // Browser selection (env var):
 //   PR_SHOTS_BROWSER=chromium|firefox  Force a specific renderer. When unset,
 //   the default is Chromium with automatic fallback to Firefox if Chromium's
-//   renderer crashes. Playwright's bundled Chromium segfaults mid-render on
-//   OSes it doesn't officially support (e.g. Fedora Atomic / Bazzite — top-level
-//   libs resolve so it launches, but a subtle ABI mismatch SIGSEGVs the renderer
-//   on complex pages); Firefox is tolerant there. CI (Ubuntu) keeps Chromium.
-//   (PP-rsy3.)
-//
-// Memory: the run takes the host-wide heavy slot (scripts/workflow/heavy-run.sh;
-// `pnpm run agent-load`) and exits 75 if it stays busy for 5 minutes.
+//   renderer crashes. Playwright's bundled Chromium can segfault mid-render on
+//   Linux distributions it doesn't officially target (e.g. Fedora Atomic —
+//   top-level libs resolve so it launches, but an ABI mismatch SIGSEGVs the
+//   renderer on complex pages); Firefox is tolerant there. CI (Ubuntu) keeps
+//   Chromium. (PP-rsy3.)
 //
 // Preconditions (best-effort, not auto-provisioned by this script):
 //   - Local dev server running at http://localhost:<PORT> (`pnpm run dev`).
@@ -209,9 +206,9 @@ const BROWSERS = { chromium, firefox };
 /**
  * Capture every page×viewport with the given browser type. Returns the captured
  * shots plus a `crashed` flag — the renderer segfaulting (Playwright's bundled
- * Chromium does this on OSes it doesn't officially support, e.g. Fedora Atomic /
- * Bazzite) surfaces as a page "crash" event or a "crash"-worded goto error, which
- * the caller uses to decide whether to fall back to another browser.
+ * Chromium can do this on Linux distributions it doesn't officially target,
+ * e.g. Fedora Atomic) surfaces as a page "crash" event or a "crash"-worded
+ * goto error, which the caller uses to decide whether to fall back to Firefox.
  */
 async function captureScreenshots(browserType, baseUrl, pages, workDir) {
   const rolesNeeded = [...new Set(pages.map((p) => p.authRole))];
@@ -304,8 +301,8 @@ async function captureWithFallback(baseUrl, pages, workDir) {
     const hasNext = i < order.length - 1;
     if (crashed && hasNext) {
       console.error(
-        `⚠️  ${name} renderer crashed (known on OSes Playwright doesn't officially ` +
-          `support, e.g. Fedora Atomic / Bazzite) — retrying with ${order[i + 1]}.`
+        `⚠️  ${name} renderer crashed (known on Linux distributions Playwright doesn't ` +
+          `officially target, e.g. Fedora Atomic) — retrying with ${order[i + 1]}.`
       );
       continue;
     }
@@ -318,30 +315,8 @@ function git(args, opts = {}) {
   return execFileSync("git", args, { encoding: "utf8", ...opts }).trim();
 }
 
-// Take the host-wide heavy slot (scripts/workflow/heavy-run.sh, PP-p2ts.5)
-// before launching a browser: when no ancestor holds one, re-run this script
-// under heavy-run.sh, which sets PINPOINT_HOST_SLOT_HELD for the child, and
-// exit with its status. heavy-run.sh writes only to stderr, so stdout stays
-// the PNG list.
-function runInHeavySlot() {
-  if (process.env["PINPOINT_HOST_SLOT_HELD"] === "heavy") return;
-  const result = spawnSync(
-    "bash",
-    [
-      join(__dirname, "heavy-run.sh"),
-      "heavy",
-      process.execPath,
-      fileURLToPath(import.meta.url),
-      ...process.argv.slice(2),
-    ],
-    { stdio: "inherit" }
-  );
-  process.exit(result.status ?? 1);
-}
-
 async function main() {
   const { pagesFilter, outDir, forceAuth } = parseArgs(process.argv.slice(2));
-  runInHeavySlot();
 
   const headSha = git(["rev-parse", "--short", "HEAD"], { cwd: REPO_ROOT });
   // The dev server renders the working tree, so uncommitted edits would appear in

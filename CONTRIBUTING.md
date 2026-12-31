@@ -39,3 +39,5 @@ Fork the repo, then follow the [README](README.md) with your fork's URL.
 ## Using a coding agent
 
 `AGENTS.md` also covers Tim's own setup. In a fork, ignore its rules on worktrees, issue tracking, other machines, GitHub tools, and merging. `PP-1234` ids are from a private tracker.
+
+When working on features covered by `docs/feature-specs/`, install the shared feature-spec skill with `gh skill install timothyfroehlich/agent-skills skills/spec-driven-development --dir ~/.agents/skills`.

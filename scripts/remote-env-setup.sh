@@ -7,11 +7,11 @@
 #       bash "$(ls -d ~/PinPoint /home/*/PinPoint /root/PinPoint 2>/dev/null | head -1)/scripts/remote-env-setup.sh"
 #
 # Installs the locked PinPoint toolchain (mise, Node, Python, pnpm, Supabase CLI,
-# linters), Python workflow deps, pnpm packages, system tools (psql, GNU parallel,
-# libatomic1 — best-effort on restricted networks), and a default .env.local for
-# plain clones. When run as root (e.g. Claude Code cloud provisioning), installs
-# mise system-wide under /usr/local so both root and non-root agent shells can
-# use the shims.
+# linters), Python workflow deps, pnpm packages, system tools (psql, libatomic1,
+# iproute2 — best-effort on restricted networks), shared external skills
+# (spec-driven-development), and a default .env.local for plain clones. When run
+# as root (e.g. Claude Code cloud provisioning), installs mise system-wide under
+# /usr/local so both root and non-root agent shells can use the shims.
 #
 # Playwright browser binaries are intentionally omitted to keep cold boot fast;
 # run `pnpm exec playwright install chromium` on demand when a task runs E2E.
@@ -27,6 +27,11 @@ cd "$REPO_ROOT"
 MISE_PIN_VERSION="v2026.12.21"
 MISE_SHA256_LINUX_X64="2faaf2ca717f18a97600f3801a168ac8d8de44f0190e529937e0b917b874f132"
 MISE_SHA256_LINUX_ARM64="ecc1d979f75d7d055c3416231582c9322f8327f3597f66a352ce5b240dcfc44d"
+
+# Pinned timothyfroehlich/agent-skills commit and SHA-256 digest for
+# skills/spec-driven-development/SKILL.md (bump together when updating the skill).
+SPEC_SKILL_PIN_COMMIT="096d6c5c28a00fc5ede09e701a0d203298cd839a"
+SPEC_SKILL_SHA256="2020aa567471ee95969daa058691fd64376eb57ad43485dac060b72a03617e06"
 
 IS_ROOT=0
 if [ "$(id -u)" -eq 0 ]; then
@@ -106,6 +111,89 @@ install_pinned_mise() {
   rm -rf "$work_dir"
 }
 
+# Install the shared `spec-driven-development` skill from timothyfroehlich/agent-skills
+# (pinned to SPEC_SKILL_PIN_COMMIT + SPEC_SKILL_SHA256) into the target user's
+# ~/.agents/skills/ (and symlink into ~/.claude/skills/ when distinct).
+# Best-effort and idempotent so restricted-egress environments never abort.
+install_spec_driven_skill() {
+  local target_home="$1"
+  local target_uid="${2:-}"
+  local target_gid="${3:-}"
+  local skills_dir="$target_home/.agents/skills"
+  local skill_dir="$skills_dir/spec-driven-development"
+  local skill_md="$skill_dir/SKILL.md"
+  local claude_skills_dir="$target_home/.claude/skills"
+  local claude_link="$claude_skills_dir/spec-driven-development"
+  local installed=0
+  local tmp_skill=""
+  local actual_sha=""
+  local p=""
+
+  if [ -z "$target_home" ] || [ ! -d "$target_home" ]; then
+    return 0
+  fi
+  if ! mkdir -p "$skills_dir" 2>/dev/null; then
+    echo "remote-env-setup: WARNING: could not create $skills_dir — continuing" >&2
+    return 0
+  fi
+
+  if [ -s "$skill_md" ]; then
+    installed=1
+  elif command -v gh >/dev/null 2>&1 \
+    && gh auth status >/dev/null 2>&1 \
+    && gh skill install timothyfroehlich/agent-skills skills/spec-driven-development --pin "$SPEC_SKILL_PIN_COMMIT" --dir "$skills_dir" --force >/dev/null 2>&1 \
+    && [ -s "$skill_md" ]; then
+    installed=1
+  else
+    if mkdir -p "$skill_dir" 2>/dev/null \
+      && tmp_skill="$(mktemp "$skill_dir/.SKILL.md.XXXXXX" 2>/dev/null)" \
+      && command -v curl >/dev/null 2>&1 \
+      && curl -fsSL --connect-timeout 15 --max-time 60 \
+        "https://raw.githubusercontent.com/timothyfroehlich/agent-skills/${SPEC_SKILL_PIN_COMMIT}/skills/spec-driven-development/SKILL.md" \
+        -o "$tmp_skill" \
+      && [ -s "$tmp_skill" ]; then
+      if command -v sha256sum >/dev/null 2>&1; then
+        actual_sha="$(sha256sum "$tmp_skill" | awk '{print $1}')"
+      elif command -v shasum >/dev/null 2>&1; then
+        actual_sha="$(shasum -a 256 "$tmp_skill" | awk '{print $1}')"
+      fi
+      if [ "$actual_sha" = "$SPEC_SKILL_SHA256" ]; then
+        chmod 644 "$tmp_skill"
+        mv -f "$tmp_skill" "$skill_md"
+        installed=1
+      else
+        rm -f "$tmp_skill"
+        rmdir "$skill_dir" 2>/dev/null || true
+        echo "remote-env-setup: WARNING: SHA-256 mismatch for spec-driven-development SKILL.md (expected $SPEC_SKILL_SHA256, got ${actual_sha:-unavailable}) — continuing" >&2
+      fi
+    else
+      [ -n "$tmp_skill" ] && rm -f "$tmp_skill"
+      rmdir "$skill_dir" 2>/dev/null || true
+      echo "remote-env-setup: WARNING: could not install spec-driven-development skill — continuing" >&2
+    fi
+  fi
+
+  if [ "$installed" -eq 1 ] && mkdir -p "$claude_skills_dir" 2>/dev/null; then
+    if [ ! "$claude_skills_dir" -ef "$skills_dir" ] && { [ ! -e "$claude_link" ] || [ -L "$claude_link" ]; }; then
+      ln -sfn "../../.agents/skills/spec-driven-development" "$claude_link"
+    fi
+  fi
+
+  if [ "$IS_ROOT" -eq 1 ] && [ -n "$target_uid" ] && [ "$target_uid" != "0" ]; then
+    for p in "$target_home/.agents" "$skills_dir" "$target_home/.claude" "$claude_skills_dir"; do
+      if [ -e "$p" ]; then
+        chown "${target_uid}:${target_gid}" "$p"
+      fi
+    done
+    if [ -d "$skill_dir" ]; then
+      chown -R "${target_uid}:${target_gid}" "$skill_dir"
+    fi
+    if [ -L "$claude_link" ]; then
+      chown -h "${target_uid}:${target_gid}" "$claude_link"
+    fi
+  fi
+}
+
 if [ "$IS_ROOT" -eq 1 ]; then
   # System-wide paths so non-root agent shells can traverse and execute tools
   # installed during root container provisioning (/root is typically 0700).
@@ -130,16 +218,13 @@ else
 fi
 
 # System packages required by PinPoint on Debian/Ubuntu (psql for db:reset/seeds,
-# GNU parallel for scripts/tests/test_heavy_run.py, libatomic1 for Node on Linux,
-# iproute2/ss for scripts/dev-stop.sh and scripts/tests/test_dev_stop.py).
-# Best-effort so restricted-egress environments (e.g. Claude Code Limited network)
-# still complete bootstrap for dev:lite, check, unit, and PGlite tests.
+# libatomic1 for Node on Linux, iproute2/ss for scripts/dev-stop.sh and
+# scripts/tests/test_dev_stop.py). Best-effort so restricted-egress environments
+# (e.g. Claude Code Limited network) still complete bootstrap for dev:lite,
+# check, unit, and PGlite tests.
 if command -v apt-get >/dev/null 2>&1; then
   apt_pkgs=()
   command -v psql >/dev/null 2>&1 || apt_pkgs+=(postgresql-client)
-  if ! command -v sem >/dev/null 2>&1 || ! grep -q '^GNU parallel' < <(sem --version 2>/dev/null); then
-    apt_pkgs+=(parallel)
-  fi
   if command -v dpkg >/dev/null 2>&1 && ! dpkg -s libatomic1 >/dev/null 2>&1; then
     apt_pkgs+=(libatomic1)
   fi
@@ -233,8 +318,16 @@ if [ "$IS_ROOT" -eq 1 ]; then
   append_line_once "/etc/bash.bashrc" "$source_line"
   prepend_line_once "/root/.bashrc" "$source_line"
 
+  skill_home="${HOME:-/root}"
+  skill_uid=""
+  skill_gid=""
   if [ -n "$repo_uid" ] && [ "$repo_uid" != "0" ]; then
     owner_home="$(awk -F: -v uid="$repo_uid" '$3 == uid {print $6; exit}' /etc/passwd || true)"
+    if [ -n "$owner_home" ] && [ -d "$owner_home" ]; then
+      skill_home="$owner_home"
+      skill_uid="$repo_uid"
+      skill_gid="$repo_gid"
+    fi
     if [ -n "$owner_home" ] && [ -f "$owner_home/.bashrc" ]; then
       prepend_line_once "$owner_home/.bashrc" "$source_line"
     fi
@@ -252,4 +345,7 @@ if [ "$IS_ROOT" -eq 1 ]; then
       chown "${repo_uid}:${repo_gid}" "$REPO_ROOT/.env.local"
     fi
   fi
+  install_spec_driven_skill "$skill_home" "$skill_uid" "$skill_gid"
+else
+  install_spec_driven_skill "$HOME"
 fi
