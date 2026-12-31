@@ -311,17 +311,8 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   checkBrowserBinaries(config);
   await checkBrowsersRenderText(config);
 
-  // A remote Supabase backend runs on another host's Docker
-  // (scripts/supabase-stack.sh); the Supabase health check below covers it.
-  const remoteSupabase = process.env["PINPOINT_SUPABASE_BACKEND"] === "remote";
-  if (remoteSupabase) {
-    console.log(
-      "⏭️  Remote Supabase backend, skipping the local Docker check."
-    );
-  } else {
-    console.log("🔍 Checking Docker daemon...");
-    checkDocker();
-  }
+  console.log("🔍 Checking Docker daemon...");
+  checkDocker();
 
   if (process.env["SKIP_SUPABASE_RESET"] === "true") {
     console.log("⏭️  SKIP_SUPABASE_RESET=true, skipping database setup.");
@@ -335,8 +326,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   const postgresUrl =
     process.env["POSTGRES_URL_NON_POOLING"] ?? process.env["POSTGRES_URL"];
 
-  // A stopped local stack refuses at once, so these probe timeouts only bound
-  // a slow answer: a remote backend over a high-latency link needs seconds.
+  // A stopped stack refuses at once, so these timeouts only bound a slow answer.
   const probeTimeoutSeconds = 10;
 
   // 1. Supabase API health
@@ -362,7 +352,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   if (!postgresUrl) {
     throw new Error(
       "POSTGRES_URL is not set. Check your .env.local file.\n" +
-        `  Check your .env.local or switch branches to regenerate it.`
+        `  Create it with: pnpm supabase:start`
     );
   }
   console.log("🔍 Checking Postgres...");
@@ -389,7 +379,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
     if (!poolerUrl) {
       throw new Error(
         "PINPOINT_TEST_USE_POOLER=1 requires POSTGRES_POOLER_URL to be set.\n" +
-          "  Regenerate .env.local with: python3 scripts/worktree_setup.py"
+          "  Write it to .env.local with: pnpm supabase:start"
       );
     }
     console.log("🔍 Checking Supavisor transaction pooler...");
@@ -465,10 +455,10 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
     }
   }
 
-  // 5. Full reset fallback (fresh checkout with empty database). A remote
-  // backend needs the backend-aware restart in pnpm run db:reset; a bare
-  // `supabase db reset` would target this machine's Docker.
-  if (remoteSupabase) {
+  // 5. Full reset fallback (fresh checkout with empty database). CI and Crabbox
+  // turn the CLI's stack mode off and run a fixed-port stack, which only a bare
+  // `supabase db reset` reaches; every other checkout has its own stack.
+  if (process.env["SUPABASE_EXPERIMENTAL_STACK_ENABLED"] !== "false") {
     execSync("pnpm run db:reset", { stdio: "inherit", env: process.env });
     console.log("✅ Database ready (full reset)");
     return;

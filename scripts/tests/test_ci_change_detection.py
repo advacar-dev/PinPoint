@@ -305,7 +305,7 @@ WEBSITE_SAMPLE_FILES = [
     "vercel.json",
     "drizzle/0071_location_stamps.sql",
     "drizzle.config.ts",
-    "supabase/config.toml.template",
+    "supabase/config.toml",
     "supabase/migrations/20260824000000_schema.sql",
     "e2e/smoke/auth.spec.ts",
     "e2e/full/issues-crud.spec.ts",
@@ -438,7 +438,7 @@ def test_db_bucket_enables_premerge_supavisor_pooler(ci_workflow: dict) -> None:
     for path in (
         "src/server/db/index.ts",
         "drizzle/0080_test.sql",
-        "supabase/config.toml.template",
+        "supabase/config.toml",
         "pnpm-lock.yaml",
     ):
         assert any(_glob_to_regex(pat).match(path) for pat in db_patterns), (

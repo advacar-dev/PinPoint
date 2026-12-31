@@ -55,7 +55,7 @@ python3 scripts/worktree_reap.py
 gh api repos/advacar-dev/PinPoint/dependabot/alerts --jq '[.[] | select(.state=="open")] | length'
 ```
 
-Covers: open PRs (including any `ownerless` PRs needing adoption), the location-agnostic `worktree_reap.py` dry-run (finished worktrees, plus orphan slots and Supabase stacks), and open Dependabot alerts. The output template's "Open PRs" and "Worktree Health" sections are filled from this group.
+Covers: open PRs (including any `ownerless` PRs needing adoption), the location-agnostic `worktree_reap.py` dry-run (finished worktrees, plus orphan Supabase stacks), and open Dependabot alerts. The output template's "Open PRs" and "Worktree Health" sections are filled from this group.
 
 **Deriving the Open PRs table (`CI | Review | Gate | Merge`) from `statusCheckRollup`:**
 

@@ -225,12 +225,9 @@ export function isDeployGateMigrateEnabled(value: string | undefined): boolean {
   return value?.trim() === "1";
 }
 
-function isLocalTarget(
-  connectionString: string,
-  env: Readonly<Record<string, string | undefined>>
-): boolean {
+function isLocalTarget(connectionString: string): boolean {
   try {
-    return isLocalDatabaseUrl(connectionString, env);
+    return isLocalDatabaseUrl(connectionString);
   } catch {
     return false;
   }
@@ -280,7 +277,7 @@ export function resolveMigrationConnection(
   }
 
   if (
-    !isLocalTarget(connectionString, env) &&
+    !isLocalTarget(connectionString) &&
     !isDeployGateMigrateEnabled(env["DEPLOY_GATE_MIGRATE"])
   ) {
     return {

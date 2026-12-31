@@ -41,10 +41,8 @@ export async function confirmTestUserEmail(
 }
 
 /**
- * Asserts that a Supabase URL points at a local dev stack before a test writes
- * to it: loopback, or a remote dev-stack host listed in PINPOINT_DEV_DB_HOSTS
- * (docs/runbooks/remote-supabase.md). Same rule as the destructive-script
- * guard in scripts/assert-local-db.mjs.
+ * Asserts that a Supabase URL points at this machine before a test writes to
+ * it. Same rule as the destructive-script guard in scripts/assert-local-db.mjs.
  */
 export function expectLocalSupabaseUrl(url: string): void {
   expect(

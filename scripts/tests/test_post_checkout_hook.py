@@ -35,8 +35,6 @@ def untrusted_mise_worktree(tmp_path: Path) -> dict[str, Path | dict[str, str]]:
 
     (worktree / ".git").write_text("gitdir: ../main-worktree/.git/worktrees/test\n")
     (worktree / "mise.toml").write_text('[tools]\nnode = "24.16.0"\n')
-    (worktree / "supabase").mkdir()
-    (worktree / "supabase" / "config.toml.template").write_text("")
 
     setup_log = tmp_path / "setup.log"
     mise_log = tmp_path / "mise.log"
@@ -188,7 +186,6 @@ def test_real_untrusted_dependency_empty_worktree_uses_project_pins(
 
     (main_worktree / ".husky").mkdir()
     (main_worktree / "scripts").mkdir()
-    (main_worktree / "supabase").mkdir()
     shutil.copy2(HOOK_PATH, main_worktree / ".husky" / "post-checkout")
     shutil.copy2(
         REPO_ROOT / "scripts" / "worktree_setup.py",
@@ -225,9 +222,6 @@ def test_real_untrusted_dependency_empty_worktree_uses_project_pins(
         "    resolution: {directory: fixture-dep, type: directory}\n"
         "snapshots:\n"
         "  fixture-dep@file:fixture-dep: {}\n"
-    )
-    (main_worktree / "supabase" / "config.toml.template").write_text(
-        'project_id = "pinpoint"\n[api]\nport = 54321\n'
     )
 
     base_path = os.environ["PATH"]

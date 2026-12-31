@@ -3,50 +3,29 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { parseEnv } from "node:util";
 
+const read = (path: string): string =>
+  readFileSync(join(process.cwd(), path), "utf-8");
+
 describe("Configuration Validation", () => {
-  it("should have default port redirect URLs in config.toml.template", () => {
-    // Template uses default port 3000. Worktree-specific ports are
-    // substituted by scripts/worktree_setup.py at post-checkout time.
-    const configPath = join(process.cwd(), "supabase/config.toml.template");
-    const configContent = readFileSync(configPath, "utf-8");
+  it("shares one Supabase config that fixes no ports", () => {
+    const config = read("supabase/config.toml");
 
-    const redirectMatch = /additional_redirect_urls = \[([\s\S]*?)\]/.exec(
-      configContent
-    );
-    expect(redirectMatch).toBeTruthy();
-
-    const redirectStr = redirectMatch?.[1] ?? "";
-
-    expect(redirectStr).toContain('http://localhost:3000"');
-    expect(redirectStr).toContain("http://localhost:3000/*");
-    expect(redirectStr).toContain("http://localhost:3000/auth/callback");
+    // Every checkout runs its own stack from this file; one fixed port would
+    // make the second one fail to start.
+    expect(config).not.toMatch(/^[a-z0-9_]*port\s*=/m);
+    expect(config).toMatch(/\[experimental\.stack\]\nenabled = true/);
+    expect(config).toContain('"http://localhost:*/**"');
   });
 
-  it("should point .env.example at the ports in config.toml.template", () => {
-    // The README copies .env.example to .env.local unedited, and a plain clone
-    // starts Supabase from the template, so the two must agree.
-    const read = (path: string): string =>
-      readFileSync(join(process.cwd(), path), "utf-8");
+  it("leaves the stack's addresses out of .env.example", () => {
+    // `pnpm supabase:start` writes them, and a stale default would point the
+    // app at a port nothing listens on.
     const env = parseEnv(read(".env.example"));
-    const config = read("supabase/config.toml.template");
-    const port = (section: string, key = "port"): string | undefined =>
-      new RegExp(
-        `^\\[${section}\\]\\n(?:(?!\\[).*\\n)*?${key} = (\\d+)$`,
-        "m"
-      ).exec(config)?.[1];
 
-    expect(env.NEXT_PUBLIC_SUPABASE_URL).toBe(
-      `http://localhost:${port("api")}`
+    expect(env.POSTGRES_URL).toBeUndefined();
+    expect(env.NEXT_PUBLIC_SUPABASE_URL).toBeUndefined();
+    expect(read("supabase/config.toml")).toContain(
+      `site_url = "${env.NEXT_PUBLIC_SITE_URL}"`
     );
-    const db = `postgresql://postgres:postgres@localhost:${port("db")}/postgres`;
-    expect(env.POSTGRES_URL).toBe(db);
-    expect(env.POSTGRES_URL_NON_POOLING).toBe(db);
-    expect(env.POSTGRES_POOLER_URL).toContain(
-      `@localhost:${port("db\\.pooler")}/`
-    );
-    expect(env.MAILPIT_PORT).toBe(port("local_smtp"));
-    expect(env.MAILPIT_SMTP_PORT).toBe(port("local_smtp", "smtp_port"));
-    expect(config).toContain(`site_url = "${env.NEXT_PUBLIC_SITE_URL}"`);
-    expect(env.PORT).toBe("3000");
   });
 });

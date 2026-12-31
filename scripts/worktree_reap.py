@@ -20,63 +20,48 @@ yet, so a worktree is reaped only on positive proof that nothing can be lost:
 - KEEP — an open PR, a young empty worktree, a live process (this one too)
   whose cwd is inside it, or another worktree inside it.
 
-**Orphans** of worktrees whose directory is gone: slot-manifest entries, and
-Supabase containers, networks and volumes whose project_id no live worktree
-claims, and whose worktree directory is gone. The local Docker daemon runs
-only this machine's stacks. With the remote backend
-(docs/runbooks/remote-supabase.md) the remote daemon is read too, keeping only
-projects whose containers' workdir label is a worktree this machine created
-(a live one, or one still in its slot manifest); Crabbox runner projects are
-never considered. A slot is released only once no stack references its path
-and its ports are free.
+**Orphan stacks**: Supabase stacks whose worktree directory is gone and that Git
+no longer protects (a locked worktree may sit on an unmounted drive). `supabase
+stack list` covers every project on the machine, so only stacks named `pinpoint`
+or located under this repository's main checkout count. Crabbox's runner stacks
+use the CLI's classic mode and never appear in that list.
 
-**Unknown is never zero.** A failed `gh` or Docker query, an unreadable slot
-manifest, or a live worktree whose config.toml has no readable project_id
-makes that part UNKNOWN: it is printed and nothing is removed on its strength. A dry run exits
-0 so callers (such as briefings and hooks) still render its report; `--apply` exits 1 when a removal
-failed or anything it would have acted on was UNKNOWN.
+**Unknown is never zero.** A failed `gh` query or `supabase stack list` makes
+that part UNKNOWN: it is printed and nothing is removed on its strength. A dry
+run exits 0 so callers (such as briefings) still render its report; `--apply`
+exits 1 when a removal failed or anything it would have acted on was UNKNOWN.
 
 `--branch` limits the run to one worktree and skips orphans: the post-merge step
 (`python3 scripts/worktree_reap.py --apply --branch <branch>`) the agent runs
 after its PR merges.
-`--orphans-only` limits the run to orphaned slot entries and Supabase
-containers, networks, and volumes whose worktree directory no longer exists on
-disk — never inspecting or deleting any live worktree still on disk (mutually
-exclusive with `--branch`).
+`--orphans-only` limits the run to orphan stacks — never inspecting or deleting
+any live worktree still on disk (mutually exclusive with `--branch`).
 `--quiet` prints one summary line. A dry run gives all
-its gh/docker calls a shared time budget, so an unreachable remote daemon reads
-as UNKNOWN instead of stalling the briefing; `--apply` has none, so
-a removal is never cut off halfway.
+its gh and Supabase CLI calls a shared time budget, so a slow answer reads as
+UNKNOWN instead of stalling the briefing; `--apply` has none, so a removal is
+never cut off halfway.
 """
 
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import worktree_cleanup  # noqa: E402
-from worktree_setup import (  # noqa: E402
-    BACKEND_ENV_KEY,
-    REMOTE_HOST_ENV_KEY,
-    DockerNotInstalledError,
-    DockerUnavailableError,
-    derive_project_id,
-    is_main_worktree,
-    load_slots,
-    nested_worktrees,
-    read_config_project_id,
-    read_stored_backend,
-    run_docker,
-    slot_ports_in_use,
+from supabase_stack import (  # noqa: E402
+    STACK_NAME,
+    Stack,
+    StackError,
+    destroy_stack,
+    list_stacks,
 )
+from worktree_setup import is_main_worktree, nested_worktrees  # noqa: E402
 
 CLEANUP_SCRIPT = Path(__file__).resolve().parent / "worktree_cleanup.py"
 PROTOTYPE_MARKER = ".prototype-mode"
@@ -90,22 +75,8 @@ TIER_REAP, TIER_REVIEW, TIER_KEEP = "REAP", "REVIEW", "KEEP"
 #: An empty worktree younger than this may be an agent that has not committed.
 EMPTY_MIN_AGE_HOURS = 24
 GH_CONCURRENCY = 12
-#: In a dry run every gh/docker call shares this budget, so the briefing gets a
-#: report even when the remote daemon is asleep.
+#: In a dry run every gh and Supabase CLI call shares this budget.
 REPORT_BUDGET_SECONDS = 20.0
-
-PROJECT_LABEL = "com.supabase.cli.project"
-REMOTE_DOCKER_HOST_ENV = "PINPOINT_REMOTE_DOCKER_HOST"
-#: The remote host's own stacks for Crabbox runners; never ours.
-CRABBOX_PROJECT_PREFIX = "pinpoint-runner-crabbox"
-# `volume ls --format '{{.Label ...}}'` exits 125 on Podman (PP-5o7b), so
-# volumes are listed by label filter and their labels read with `inspect`.
-VOLUME_FORMAT = '{{.Name}}|{{index .Labels "' + PROJECT_LABEL + '"}}'
-CONTAINER_FORMAT = (
-    '{{.Names}}|{{.Label "' + PROJECT_LABEL + '"}}|'
-    '{{.Label "com.supabase.cli.workdir"}}'
-)
-NETWORK_GONE = re.compile(r"not found|no such network", re.IGNORECASE)
 
 
 def _time_left(deadline: float | None) -> float | None:
@@ -390,163 +361,28 @@ def run_cleanup(path: str, quiet: bool) -> bool:
 # --- Orphans -----------------------------------------------------------------
 
 
-@dataclass
-class Project:
-    """One Supabase project on one daemon. Only containers carry the workdir
-    label, so a stopped stack (volumes only) has no workdir."""
-
-    containers: list[str] = field(default_factory=list)
-    volumes: list[str] = field(default_factory=list)
-    workdirs: set[str] = field(default_factory=set)
-
-
-@dataclass
-class Daemon:
-    """A Docker daemon's PinPoint Supabase projects, or why it can't be read."""
-
-    label: str
-    remote: bool
-    deadline: float | None
-    env: dict[str, str] | None = None
-    projects: dict[str, Project] = field(default_factory=dict)
-    unknown_reason: str | None = None
-
-    def docker(self, *args: str) -> str:
-        return run_docker(["docker", *args], self.env, _time_left(self.deadline))
-
-
-def read_daemon(daemon: Daemon, owned: set[str] | None = None) -> Daemon:
-    """Fill `daemon.projects`; any failed query makes the whole daemon
-    UNKNOWN, since half an answer is a false count. On a remote daemon, only
-    projects whose workdirs are all in `owned` (worktrees this machine created)
-    are kept: it also runs other machines' stacks, and paths alone can't tell
-    them apart."""
-    label_filter = f"label={PROJECT_LABEL}"
-    try:
-        names = daemon.docker("volume", "ls", "--filter", label_filter, "-q").split()
-        volumes = names and daemon.docker(
-            "volume", "inspect", "--format", VOLUME_FORMAT, *names
-        )
-        containers = daemon.docker(
-            "ps", "-a", "--filter", label_filter, "--format", CONTAINER_FORMAT
-        )
-    except DockerNotInstalledError as exc:
-        if daemon.remote:  # the remote host's stacks exist whatever is local
-            daemon.unknown_reason = str(exc)
-        return daemon
-    except DockerUnavailableError as exc:
-        daemon.unknown_reason = str(exc)
-        return daemon
-    for kind, rows in (("volumes", volumes or ""), ("containers", containers)):
-        for line in rows.splitlines():
-            name, _, rest = line.strip().partition("|")
-            project, _, workdir = rest.partition("|")
-            if project.startswith("pinpoint-") and not project.startswith(
-                CRABBOX_PROJECT_PREFIX
-            ):
-                entry = daemon.projects.setdefault(project, Project())
-                getattr(entry, kind).append(name)
-                entry.workdirs.update({workdir} - {""})
-    if daemon.remote:
-        daemon.projects = {
-            pid: p
-            for pid, p in daemon.projects.items()
-            if all(os.path.realpath(w) in (owned or set()) for w in p.workdirs)
-        }
-    return daemon
-
-
-def read_remote_daemon(
-    worktrees: dict[str, str], deadline: float | None
-) -> Daemon | None:
-    """The remote daemon, when anything says this machine uses the remote
-    backend: a remote setting in the shell, or a live worktree's .env.local."""
-    host = os.environ.get(REMOTE_DOCKER_HOST_ENV, "").strip()
-    if not (
-        host
-        or os.environ.get(REMOTE_HOST_ENV_KEY, "").strip()
-        or os.environ.get(BACKEND_ENV_KEY, "").strip() == "remote"
-        or any(read_stored_backend(Path(p)) in ("remote", None) for p in worktrees)
-    ):
-        return None
-    if not host:
-        return Daemon(
-            f"remote Docker ({REMOTE_DOCKER_HOST_ENV} unset)",
-            remote=True,
-            deadline=deadline,
-            unknown_reason="this machine uses the remote Supabase backend but "
-            f"{REMOTE_DOCKER_HOST_ENV} is unset",
-        )
-    # Ownership is positive: a worktree this machine has, or still has a slot
-    # manifest entry for (kept while a stack references it). An unreadable
-    # manifest hides the deleted worktrees, so ownership is unknown, not empty.
-    manifest = worktree_cleanup.slot_manifest_paths()
-    if manifest is None:
-        return Daemon(
-            host,
-            remote=True,
-            deadline=deadline,
-            unknown_reason="the slot manifest can't be read, so its stacks "
-            "can't be attributed to this machine",
-        )
-    env = {**os.environ, "DOCKER_HOST": host}  # as scripts/supabase-stack.sh does
-    env.pop("DOCKER_CONTEXT", None)
-    owned = {os.path.realpath(p) for p in worktrees} | manifest
-    return read_daemon(Daemon(host, remote=True, deadline=deadline, env=env), owned)
+def orphan_stacks(
+    stacks: list[Stack], protected_paths: set[str], main_path: str
+) -> list[Stack]:
+    """PinPoint stacks whose checkout is gone from disk. `protected_paths` are
+    the worktrees Git still vouches for, such as a locked one on an unmounted
+    drive; theirs are kept."""
+    protected = {os.path.realpath(p) for p in protected_paths}
+    return sorted(
+        (
+            s
+            for s in stacks
+            if (s.name == STACK_NAME or _is_within(s.root, main_path))
+            and not Path(s.root).exists()
+            and os.path.realpath(s.root) not in protected
+        ),
+        key=lambda s: s.root,
+    )
 
 
 def _is_within(child: str, parent: str) -> bool:
     child, parent = os.path.realpath(child), os.path.realpath(parent)
     return child == parent or child.startswith(parent.rstrip("/") + "/")
-
-
-def orphan_projects(
-    daemon: Daemon, active_ids: set[str]
-) -> tuple[dict[str, Project], dict[str, Project]]:
-    """(orphans, report-only). An orphan is a project_id no live worktree
-    claims — never "a volume with no container", which is every stopped stack.
-    A remote one must also be attributable: its workdir is a gone path here. A
-    remote project with volumes only has no workdir, so it is only reported."""
-    orphans: dict[str, Project] = {}
-    report_only: dict[str, Project] = {}
-    for pid, project in sorted(daemon.projects.items()):
-        if pid in active_ids or any(Path(w).exists() for w in project.workdirs):
-            continue  # claimed by a live worktree, or its directory is still here
-        if daemon.remote and not project.workdirs:
-            report_only[pid] = project
-        else:
-            orphans[pid] = project
-    return orphans, report_only
-
-
-def remove_project(pid: str, project: Project, daemon: Daemon, quiet: bool) -> bool:
-    """Containers, then `supabase_network_<pid>` (which `docker rm` leaves
-    behind), then volumes — by name, never by prune. True when all went."""
-    ok = True
-    for kind, argv, names in (
-        ("container", ["rm", "-f"], project.containers),
-        ("network", ["network", "rm"], [f"supabase_network_{pid}"]),
-        ("volume", ["volume", "rm"], project.volumes),
-    ):
-        if not names:
-            continue
-        try:
-            daemon.docker(*argv, *names)
-        except (DockerNotInstalledError, DockerUnavailableError) as exc:
-            if kind == "network" and NETWORK_GONE.search(str(exc)):
-                continue  # stopped properly, or the stack used a shared network
-            ok = False
-            print(
-                f"  FAILED removing {pid}'s {kind}(s) on {daemon.label}: {exc}",
-                file=sys.stderr,
-            )
-            if kind == "container":
-                print(f"  kept {pid}'s network and volumes", file=sys.stderr)
-                return False
-            continue
-        if not quiet:
-            print(f"  removed {len(names)} {kind}(s) of {pid}", file=sys.stderr)
-    return ok
 
 
 def list_worktree_inventory(repo_dir: Path) -> tuple[dict[str, str], set[str]]:
@@ -555,7 +391,7 @@ def list_worktree_inventory(repo_dir: Path) -> tuple[dict[str, str], set[str]]:
     Git marks a missing worktree `prunable` only when it is not locked (e.g., a
     temporarily unmounted volume kept via `git worktree lock` carries `locked`,
     not `prunable`). Only `prunable` entries whose directory is gone from disk
-    stop protecting their Supabase stack and slot.
+    stop protecting their Supabase stack.
     """
     result = subprocess.run(
         ["git", "-C", str(repo_dir), "worktree", "list", "--porcelain"],
@@ -575,47 +411,6 @@ def list_worktree_inventory(repo_dir: Path) -> tuple[dict[str, str], set[str]]:
         elif (line == "prunable" or line.startswith("prunable ")) and current:
             prunable.add(current)
     return worktrees, prunable
-
-
-def gone_slots(protected_paths: set[str] | None = None) -> dict[str, int] | None:
-    """Manifest entries whose worktree directory (or its `.git`) is gone, or
-    None when the manifest can't be read (unknown, not zero).
-
-    Paths in `protected_paths` (non-prunable git-registered worktrees, such as
-    locked/temporarily unmounted paths) are never reported as gone.
-    """
-    slots = load_slots(worktree_cleanup.MANIFEST_PATH)
-    if slots is None:
-        return None
-    protected = {os.path.realpath(p) for p in (protected_paths or set())}
-    return {
-        path: slot
-        for path, slot in sorted(slots.items())
-        if isinstance(slot, int)
-        and os.path.realpath(path) not in protected
-        and not (Path(path) / ".git").exists()
-    }
-
-
-def slot_hold_reason(
-    path: str, slot: int, daemons: list[Daemon], removed: set[tuple[str, str]]
-) -> str | None:
-    """Why a gone worktree's slot must stay allocated, or None to release it."""
-    unknown = [d.label for d in daemons if d.unknown_reason]
-    if unknown:
-        return f"Docker state UNKNOWN on {', '.join(unknown)}"
-    holders = sorted(
-        pid
-        for d in daemons
-        for pid, p in d.projects.items()
-        if (d.label, pid) not in removed
-        and any(_is_within(w, path) for w in p.workdirs)
-    )
-    if holders:
-        return f"stack {', '.join(holders)} still references it"
-    if slot_ports_in_use(slot):
-        return "its Supabase ports are still open"
-    return None
 
 
 # --- Command -----------------------------------------------------------------
@@ -639,8 +434,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--orphans-only",
         action="store_true",
         help=(
-            "Only orphan stacks and slots of deleted worktrees; never inspect "
-            "or remove live worktrees."
+            "Only stacks of deleted worktrees; never inspect or remove live worktrees."
         ),
     )
     parser.add_argument(
@@ -706,128 +500,56 @@ def main() -> int:
             for v in group:
                 log(f"  - {v.branch or '(detached)'} [{v.reason}]\n      {v.path}")
 
-    # Orphans; --branch (the post-merge step) is about one worktree only.
-    daemons: list[Daemon] = []
-    orphans: list[tuple[Daemon, str, Project]] = []
-    slots: dict[str, int] = {}
-    slots_unknown = False
+    # Orphan stacks; --branch (the post-merge step) is about one worktree only.
+    orphans: list[Stack] = []
+    stacks_unknown = False
     if args.branch is None:
-        active_ids: set[str] = set()
-        unreadable_ids: list[str] = []
-        protected_paths: set[str] = set()
-        for p, b in worktrees.items():
-            if p in prunable and not Path(p).exists():
-                # Git marked this worktree prunable and its directory is gone
-                # from disk, so it no longer claims a stack. Locked/temporarily
-                # unmounted worktrees are NOT marked prunable and keep
-                # protecting their stack and slot.
-                continue
-            protected_paths.add(p)
-            pid = read_config_project_id(Path(p))
-            if pid is None and (Path(p) / "supabase" / "config.toml").exists():
-                unreadable_ids.append(p)
-            active_ids.add(pid or derive_project_id(Path(p), b or "HEAD"))
-        daemons = [read_daemon(Daemon("local Docker", remote=False, deadline=deadline))]
-        daemons += filter(None, [read_remote_daemon(worktrees, deadline)])
-        if unreadable_ids:
-            # A guessed id can miss that worktree's stopped stack (volumes only,
-            # no workdir label), which would then look orphaned.
-            for daemon in daemons:
-                daemon.unknown_reason = daemon.unknown_reason or (
-                    "no project_id can be read from the supabase/config.toml of "
-                    f"{', '.join(unreadable_ids)}, so its stack can't be told "
-                    "from an orphan"
-                )
-        log(
-            "Orphans of deleted worktrees"
-            if orphans_only
-            else "\nOrphans of deleted worktrees"
-        )
-        for daemon in daemons:
-            if daemon.unknown_reason:
-                log(
-                    f"Supabase stacks on {daemon.label}: UNKNOWN, not zero — "
-                    f"{daemon.unknown_reason}. Nothing there is counted or removed."
-                )
-                continue
-            found, report_only = orphan_projects(daemon, active_ids)
-            orphans += [(daemon, pid, p) for pid, p in found.items()]
-            log(f"Supabase stacks on {daemon.label}: {len(found)} orphan(s)")
-            for pid, p in found.items():
-                log(
-                    f"  - {pid}: {len(p.containers)} container(s), "
-                    f"{len(p.volumes)} volume(s)"
-                )
-            for pid, p in report_only.items():
-                log(
-                    f"  - {pid}: {len(p.volumes)} volume(s) with no workdir label; "
-                    "not attributable to this machine, never removed — check by hand"
-                )
-        found_slots = gone_slots(protected_paths)
-        slots_unknown = found_slots is None
-        slots = found_slots or {}
-        log(
-            "Slots of deleted worktrees: UNKNOWN, not zero — the slot manifest "
-            "can't be read. Nothing there is counted or released."
-            if slots_unknown
-            else f"Slots of deleted worktrees: {len(slots)}"
-        )
+        # A prunable entry whose directory is gone no longer claims a stack.
+        # Locked or temporarily unmounted worktrees are not marked prunable.
+        protected = {p for p in worktrees if p not in prunable or Path(p).exists()}
+        log("Orphan Supabase stacks" if orphans_only else "\nOrphan Supabase stacks")
+        try:
+            stacks = list_stacks(timeout=_time_left(deadline))
+        except StackError as exc:
+            stacks_unknown = True
+            log(f"UNKNOWN, not zero — {exc}. Nothing is counted or removed.")
+        else:
+            orphans = orphan_stacks(stacks, protected, next(iter(worktrees)))
+            log(f"{len(orphans)} orphan(s)")
+            for stack in orphans:
+                log(f"  - {stack.id[:12]} {stack.root}")
 
-    # Act: finished worktrees (never under --orphans-only), orphan stacks, then
-    # the slots they held.
-    reap_failed = stack_failed = slot_failed = 0
-    removed: set[tuple[str, str]] = set()
+    # Act: finished worktrees (never under --orphans-only), then orphan stacks.
+    reap_failed = stack_failed = 0
     if apply:
         if not orphans_only:
             reap_failed = sum(not run_cleanup(v.path, quiet) for v in reapable)
-        for daemon, pid, project in orphans:
-            if remove_project(pid, project, daemon, quiet):
-                removed.add((daemon.label, pid))
-            else:
-                stack_failed += 1
-    free = 0
-    for path, slot in slots.items():
-        held = slot_hold_reason(path, slot, daemons, removed)
-        if held is None and apply:
+        for stack in orphans:
             try:
-                worktree_cleanup.deallocate_slot(path)
-            except OSError as exc:
-                held, slot_failed = f"release FAILED: {exc}", slot_failed + 1
-                print(f"  slot {slot} {path}: {held}", file=sys.stderr)
-        free += held is None
-        status = f"held — {held}" if held else "released" if apply else "reclaimable"
-        log(f"  - slot {slot} {path}: {status}")
+                destroy_stack(stack)
+            except StackError as exc:
+                stack_failed += 1
+                print(f"  FAILED removing {stack.id[:12]}: {exc}", file=sys.stderr)
 
     # Summarise.
-    unknown = [f"Supabase stacks on {d.label}" for d in daemons if d.unknown_reason]
-    if slots_unknown:
-        unknown.append("slots of deleted worktrees")
+    unknown = ["Supabase stacks"] if stacks_unknown else []
     if unknown_prs:
         unknown.insert(0, f"PR state of {len(unknown_prs)} branch(es)")
-    counts = (
-        f"{len(orphans)} orphan stack(s) and {free} orphan slot(s)"
-        if orphans_only
-        else (
-            f"{len(reapable)} finished worktree(s), {len(orphans)} orphan stack(s) "
-            f"and {free} orphan slot(s)"
-        )
-    )
+    counts = f"{len(orphans)} orphan stack(s)"
+    if not orphans_only:
+        counts = f"{len(reapable)} finished worktree(s) and {counts}"
     if apply:
-        if orphans_only:
-            log(
-                f"\nRemoved {len(removed)} of {len(orphans)} orphan stack(s), "
-                f"released {free} of {len(slots)} slot(s)."
-            )
-        else:
-            log(
-                f"\nReaped {len(reapable) - reap_failed} of {len(reapable)} worktree(s), "
-                f"removed {len(removed)} of {len(orphans)} orphan stack(s), "
-                f"released {free} of {len(slots)} slot(s)."
-            )
+        removed = (
+            f"removed {len(orphans) - stack_failed} of {len(orphans)} orphan stack(s)."
+        )
+        if not orphans_only:
+            done = len(reapable) - reap_failed
+            removed = f"reaped {done} of {len(reapable)} worktree(s), {removed}"
+        log(f"\n{removed.capitalize()}")
     else:
         flag = "--orphans-only --apply" if orphans_only else "--apply"
         log(f"\nDry-run; re-run with {flag} to reclaim {counts}.")
-    reclaimable = not apply and bool(reapable or orphans or free)
+    reclaimable = not apply and bool(reapable or orphans)
     if quiet and (unknown or reclaimable):
         parts = [f"{counts} reclaimable (dry-run)"] if reclaimable else []
         parts += [f"UNKNOWN, not zero: {', '.join(unknown)}"] if unknown else []
@@ -842,7 +564,7 @@ def main() -> int:
             f" for the report, {apply_hint} to reclaim.",
             file=sys.stderr,
         )
-    failed = reap_failed or stack_failed or slot_failed or unknown
+    failed = reap_failed or stack_failed or unknown
     return EXIT_FAILED if apply and failed else EXIT_OK
 
 

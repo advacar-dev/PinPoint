@@ -1,28 +1,26 @@
 #!/usr/bin/env python3
 """
-Worktree port setup — run by .husky/post-checkout on every branch checkout.
+Worktree setup — run by .husky/post-checkout on every branch checkout in a
+linked worktree. Installs the locked dependencies and writes
+.claude/launch.json with the worktree's own dev-server port. It creates no
+Supabase stack and no .env.local: `pnpm supabase:start` does that when the full
+stack is first needed (scripts/supabase_stack.py).
 
-Detects fresh worktrees and configures them with unique Supabase ports.
-Existing worktrees get their configs regenerated on branch switch. Also run
-directly as `python3 scripts/worktree_setup.py` (scripts/supabase-stack.sh
-does, to switch backends); it takes no arguments and operates on $PWD.
-
-Also holds the helpers worktree_cleanup.py and worktree_reap.py share.
+Takes no arguments and operates on $PWD. Also holds the Git, port and dotenv
+helpers the other worktree scripts share.
 """
 
+from __future__ import annotations
+
 import fcntl
-import hashlib
 import json
 import os
 import platform
 import re
 import shlex
 import shutil
-import socket
-import stat
 import subprocess
 import sys
-import time
 import tomllib
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -41,691 +39,112 @@ FAILURE_CLASS_TOOLCHAIN_CONFIG = "toolchain-config"
 # Exit codes for worktree_setup.py
 EXIT_READY = 0
 
-BASE_PORT_NEXTJS = 3000
-BASE_PORT_API = 54321
-BASE_PORT_DB = 54322
-BASE_PORT_SHADOW = 54320
-BASE_PORT_POOLER = 54329
-BASE_PORT_INBUCKET = 54324
-BASE_PORT_SMTP = 54325
-BASE_PORT_POP3 = 54326
-# Brainstorm server port: slot 1 → 49001, slot 96 → 49096. Uses high, non-privileged ports.
+#: The main checkout's port, and a plain clone's.
+MAIN_DEV_PORT = 3000
+#: Linked worktrees get 3010, 3020, ... 3990. The other local servers' ports are
+#: derived from it, so they are just as stable.
+WORKTREE_DEV_PORTS = range(3010, 4000, 10)
+LITE_PORT_OFFSET = 1000
 BASE_PORT_BRAINSTORM = 49000
-
-MANIFEST_PATH = Path.home() / ".config" / "pinpoint" / "worktree-slots.json"
-
-# Local Supabase uses static demo keys (same across all instances)
-LOCAL_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH"
-LOCAL_SUPABASE_SERVICE_ROLE_KEY = (
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
-    "eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0."
-    "EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU"
-)
-
-# Where the worktree's Supabase stack runs. "local" is this machine's Docker;
-# "remote" is another host's Docker reached over the network, with the same
-# ports published on PINPOINT_REMOTE_SUPABASE_HOST
-# (docs/runbooks/remote-supabase.md). The choice is stored in .env.local and
-# survives branch switches. PINPOINT_SUPABASE_BACKEND in the environment is
-# only the default for a worktree that has no stored choice yet;
-# PINPOINT_SET_SUPABASE_BACKEND replaces the stored choice
-# (scripts/supabase-stack.sh use).
-SUPABASE_BACKENDS = ("local", "remote")
-BACKEND_ENV_KEY = "PINPOINT_SUPABASE_BACKEND"
-BACKEND_SWITCH_ENV_KEY = "PINPOINT_SET_SUPABASE_BACKEND"
-REMOTE_HOST_ENV_KEY = "PINPOINT_REMOTE_SUPABASE_HOST"
-
-# Keys that this script manages (port-dependent and local dev defaults)
-MANAGED_ENV_KEYS = {
-    BACKEND_ENV_KEY,
-    "NEXT_PUBLIC_SUPABASE_URL",
-    "POSTGRES_URL",
-    "POSTGRES_URL_NON_POOLING",
-    "POSTGRES_POOLER_URL",
-    "PORT",
-    "NEXT_PUBLIC_SITE_URL",
-    "EMAIL_TRANSPORT",
-    "MAILPIT_HOST",
-    "MAILPIT_PORT",
-    "MAILPIT_SMTP_PORT",
-    "INBUCKET_PORT",
-    "INBUCKET_SMTP_PORT",
-    "DEV_AUTOLOGIN_ENABLED",
-    "DEV_AUTOLOGIN_EMAIL",
-    "DEV_AUTOLOGIN_PASSWORD",
-    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
-    "SUPABASE_SERVICE_ROLE_KEY",
-    "UNSUBSCRIBE_SIGNING_SECRET",
-}
-
-CONFIG_HEADER = """\
-# ⚠️ AUTO-GENERATED — DO NOT EDIT ⚠️
-# Managed by: scripts/worktree_setup.py (via post-checkout hook)
-# To modify: edit supabase/config.toml.template, then switch branches to regenerate
-#
-# project_id is pinned on first setup and preserved across branch switches —
-# it names the Supabase containers/volumes, so changing it would orphan a
-# running stack (PP-4936).
-#
-"""
-
-ENV_HEADER = """\
-# ⚠️ PORTS MANAGED BY worktree_setup.py — other keys preserved ⚠️
-# Port-related keys are auto-updated on branch switch. Custom keys are preserved.
-# To add custom vars: chmod +w .env.local, edit, then switch branches to regenerate.
-#
-"""
+#: Kept in the worktree's private Git directory, so it goes away with it.
+DEV_PORT_FILE = "pinpoint-dev-port"
 
 
 # =============================================================================
-# PortConfig
+# Dev-server port
 # =============================================================================
 
 
-@dataclass
-class PortConfig:
-    """All ports for a worktree, derived from a single slot number."""
-
-    slot: int
-    project_id: str
-    name: str
-
-    @property
-    def nextjs_port(self) -> int:
-        return BASE_PORT_NEXTJS + self.slot * 10
-
-    @property
-    def _offset(self) -> int:
-        return self.slot * 100
-
-    @property
-    def api_port(self) -> int:
-        return BASE_PORT_API + self._offset
-
-    @property
-    def db_port(self) -> int:
-        return BASE_PORT_DB + self._offset
-
-    @property
-    def shadow_port(self) -> int:
-        return BASE_PORT_SHADOW + self._offset
-
-    @property
-    def pooler_port(self) -> int:
-        return BASE_PORT_POOLER + self._offset
-
-    @property
-    def inbucket_port(self) -> int:
-        return BASE_PORT_INBUCKET + self._offset
-
-    @property
-    def smtp_port(self) -> int:
-        return BASE_PORT_SMTP + self._offset
-
-    @property
-    def pop3_port(self) -> int:
-        return BASE_PORT_POP3 + self._offset
-
-    @property
-    def brainstorm_port(self) -> int:
-        return BASE_PORT_BRAINSTORM + self.slot
-
-    @property
-    def site_url(self) -> str:
-        return f"http://localhost:{self.nextjs_port}"
+def _git_path(worktree: Path, flag: str) -> Path:
+    result = subprocess.run(
+        ["git", "-C", str(worktree), "rev-parse", "--path-format=absolute", flag],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return Path(result.stdout.strip())
 
 
-# =============================================================================
-# Manifest (port slot allocation)
-# =============================================================================
+def parse_env_text(text: str) -> dict[str, str]:
+    """{key: value} from dotenv text. Values are as written, quotes included."""
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        match = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)", line)
+        if match:
+            values[match.group(1)] = match.group(2).strip()
+    return values
 
 
-def slot_ports_in_use(slot: int, timeout: float = 1.0) -> bool:
-    """Whether the slot's Supabase API or DB port may still be in use.
-
-    Checks this machine and, when PINPOINT_REMOTE_SUPABASE_HOST is set, the
-    remote host, which publishes a remote-backend stack's ports on its own
-    address. Only a refused connection proves a port free; a timeout or an
-    unreachable host counts as in use, so a slot is never handed out on a guess.
-    """
-    ports = PortConfig(slot=slot, project_id="", name="")
-    hosts = ["127.0.0.1"]
-    remote_host = os.environ.get(REMOTE_HOST_ENV_KEY, "").strip()
-    if remote_host:
-        hosts.append(remote_host)
-    for host in hosts:
-        for port in (ports.api_port, ports.db_port, ports.pooler_port):
-            try:
-                with socket.create_connection((host, port), timeout=timeout):
-                    return True
-            except ConnectionRefusedError:
-                continue
-            except OSError:
-                return True
-    return False
+def _port_or_none(text: str) -> int | None:
+    text = text.strip().strip("\"'")
+    return int(text) if text.isdecimal() else None
 
 
-#: allocate_slot probes gone worktrees' ports while it holds the manifest lock,
-#: so the probing is capped; an entry there was no time to probe is kept.
-PRUNE_PROBE_BUDGET_SECONDS = 3.0
-
-
-def prune_manifest(slots: dict[str, int]) -> dict[str, int]:
-    """Drop entries whose worktree is gone and whose Supabase ports are free.
-
-    A worktree removed without the cleanup hook (`rm -rf`), or one whose stack
-    runs on the remote host, can leave a stack holding the slot's ports. Handing
-    that slot to a new worktree would make its `supabase start` fail on busy
-    ports, so the entry stays until worktree_reap.py reclaims the stack.
-    """
-    deadline = time.monotonic() + PRUNE_PROBE_BUDGET_SECONDS
-    kept: dict[str, int] = {}
-    for path, slot in slots.items():
-        left = deadline - time.monotonic()
-        if (
-            Path(path).is_dir()
-            or left <= 0
-            or slot_ports_in_use(slot, timeout=min(1.0, left))
-        ):
-            kept[path] = slot
-    return kept
-
-
-MAX_SLOT = 96  # slot 96 → offset 9600 → max port 63921 (within integration test range)
-
-
-def _read_manifest_locked(f: object) -> dict[str, int]:
-    """Read and parse manifest from a locked file handle, tolerating corruption."""
+def _env_file_port(checkout: Path) -> int | None:
     try:
-        data = json.loads(f.read())  # type: ignore[union-attr]
-        return data.get("slots", {})
-    except (json.JSONDecodeError, KeyError):
-        return {}
-
-
-def load_slots(path: Path | None = None) -> dict[str, int] | None:
-    """Read-only view of the slot manifest, taken under a shared lock.
-
-    `{}` when there is no manifest; None when it exists but can't be read or
-    parsed. None means *unknown*, not empty: callers that act on a missing entry
-    (cleanup, reap) must not read an unparseable manifest as "no entries".
-    `path` defaults to the live MANIFEST_PATH (looked up at call time so a test
-    can redirect it); a caller that keeps its own reference passes that.
-    """
-    manifest = MANIFEST_PATH if path is None else path
-    try:
-        with open(manifest) as f:
-            fcntl.flock(f.fileno(), fcntl.LOCK_SH)
-            slots = json.loads(f.read()).get("slots", {})
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError, AttributeError):
-        return None
-    if not isinstance(slots, dict):
-        return None
-    return slots
-
-
-def _write_manifest_locked(f: object, slots: dict[str, int]) -> None:
-    """Rewrite the manifest file from a locked file handle."""
-    f.seek(0)  # type: ignore[union-attr]
-    f.truncate()  # type: ignore[union-attr]
-    f.write(json.dumps({"version": 1, "slots": slots}, indent=2) + "\n")  # type: ignore[union-attr]
-
-
-def reserved_slots() -> set[int]:
-    """Slots new worktrees must not take, from PINPOINT_RESERVED_SLOTS.
-
-    A remote Supabase host can also run stacks this machine's manifest does
-    not know about (Crabbox's runner stacks on Bazzite). Its Docker refuses a
-    port number already published there, even on a different address, so
-    those slots' ports are off limits here. Comma-separated; junk is ignored.
-    """
-    raw = os.environ.get("PINPOINT_RESERVED_SLOTS", "")
-    return {int(part) for part in raw.split(",") if part.strip().isdigit()}
-
-
-def allocate_slot(worktree_path: str) -> int:
-    """Return the worktree's slot, allocating the lowest free one if it has none."""
-    MANIFEST_PATH.parent.mkdir(parents=True, exist_ok=True)
-
-    if not MANIFEST_PATH.exists():
-        MANIFEST_PATH.write_text(json.dumps({"version": 1, "slots": {}}, indent=2))
-
-    with open(MANIFEST_PATH, "r+") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
-        try:
-            slots = _read_manifest_locked(f)
-            if worktree_path in slots:
-                return slots[worktree_path]
-
-            # Prune only when allocating: it may probe ports on gone entries.
-            slots = prune_manifest(slots)
-            used = set(slots.values()) | reserved_slots()
-            for candidate in range(1, MAX_SLOT + 1):
-                if candidate not in used:
-                    slots[worktree_path] = candidate
-                    _write_manifest_locked(f, slots)
-                    return candidate
-
-            raise RuntimeError(f"No free port slots (all {MAX_SLOT} in use)")
-        finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
-
-
-# =============================================================================
-# Config generation
-# =============================================================================
-
-
-# Supabase container names follow `supabase_<service>_<project_id>` and must
-# fit Docker's 63-char container name limit. The longest active service prefix
-# observed in practice is `supabase_inbucket_` (18 chars); `supabase_edge_runtime_`
-# (22 chars) is a future risk. Capping project_id at 40 leaves headroom for
-# either.
-#
-# For short branches whose sanitized form fits in 40 chars, the whole readable
-# name is preserved (e.g., "pinpoint-main"). For long branches, the readable
-# portion is truncated to MAX_READABLE_LEN (31) and an 8-char hash is appended;
-# of those 31 chars the leading "pinpoint-" consumes 9, leaving up to 22 chars
-# of branch text (potentially fewer after rstrip("-") trims a truncation that
-# landed on a hyphen).
-MAX_PROJECT_ID_LEN = 40
-HASH_SUFFIX_LEN = 8
-# +1 for the "-" separator joining the readable part to the hash.
-MAX_READABLE_LEN = MAX_PROJECT_ID_LEN - HASH_SUFFIX_LEN - 1
-
-
-def branch_to_project_id(branch_name: str) -> str:
-    """Convert a branch name to a valid Supabase project ID.
-
-    Short branches keep their full readable name (e.g., "main" → "pinpoint-main").
-    Long branches are truncated and suffixed with an 8-char sha256 hash of the
-    original branch name, preserving uniqueness across worktrees on different
-    long branches that share a common prefix.
-
-    Cap is 40 chars; see MAX_PROJECT_ID_LEN comment above for why.
-    """
-    sanitized = re.sub(r"[^a-z0-9-]", "-", branch_name.lower())
-    full = re.sub(r"-+", "-", f"pinpoint-{sanitized}").strip("-")
-    if len(full) <= MAX_PROJECT_ID_LEN:
-        return full
-    digest = hashlib.sha256(branch_name.encode("utf-8")).hexdigest()[:HASH_SUFFIX_LEN]
-    readable = full[:MAX_READABLE_LEN].rstrip("-")
-    return f"{readable}-{digest}"
-
-
-def derive_project_id(worktree_path: Path, branch: str) -> str:
-    """The project id a worktree gets when config.toml has none pinned yet.
-
-    Named branches use branch_to_project_id. A detached HEAD reports its branch
-    as "HEAD", which would give every detached worktree the same stack, so it
-    uses the worktree path instead: up to 20 characters of the directory name
-    plus a hash of the full path (Codex worktrees all end in /PinPoint).
-    """
-    if branch != "HEAD":
-        return branch_to_project_id(branch)
-    path = str(worktree_path.resolve())
-    name = re.sub(r"-+", "-", re.sub(r"[^a-z0-9-]", "-", worktree_path.name.lower()))
-    name = name.strip("-")[:20].rstrip("-")
-    digest = hashlib.sha256(path.encode("utf-8")).hexdigest()[:HASH_SUFFIX_LEN]
-    return f"pinpoint-{name}-{digest}" if name else f"pinpoint-{digest}"
-
-
-# A worktree's project id is pinned on first setup and reused from then on,
-# rather than re-derived from the branch on every checkout. Supabase names its
-# containers and labels its volumes after the project id, so re-deriving it
-# after `git checkout -b` inside a live worktree renames the stack out from
-# under itself: `supabase stop` targets an id that matches nothing, the old
-# containers keep the slot's ports bound (so `supabase start` fails with
-# "address already in use"), and every cleanup path that looks resources up by
-# the new id leaves the old ones behind. (PP-4936.)
-_PINNED_PROJECT_ID_RE = re.compile(r'^project_id\s*=\s*"([^"]+)"', re.MULTILINE)
-
-# A pinned id is only honored when it has the shape derive_project_id emits.
-# worktree_reap.py identifies PinPoint-owned Supabase resources by the
-# "pinpoint-" prefix, so honoring a hand-written id outside that shape would
-# make the worktree's containers invisible to its orphan section. This also rejects the
-# template's bare `project_id = "pinpoint"`, so a config.toml copied straight
-# from the template still gets a real per-worktree id. Matched with fullmatch:
-# `$` would accept a trailing newline, which would corrupt the id we write back.
-_PINNABLE_PROJECT_ID_RE = re.compile(r"pinpoint-[a-z0-9-]*")
-
-
-def read_config_project_id(worktree_path: Path) -> str | None:
-    """The project_id line of the worktree's config.toml, as written, or None.
-
-    None when the file is absent, unreadable or has no project_id. Unlike
-    read_pinned_project_id this does not check the id's shape: worktree_reap.py
-    must protect whatever id a running stack was started under.
-    """
-    try:
-        content = (worktree_path / "supabase" / "config.toml").read_text()
+        text = (checkout / ".env.local").read_text()
     except (OSError, UnicodeDecodeError):
         return None
-    match = _PINNED_PROJECT_ID_RE.search(content)
-    return match.group(1) if match else None
+    return _port_or_none(parse_env_text(text).get("PORT", ""))
 
 
-def read_pinned_project_id(worktree_path: Path) -> str | None:
-    """Return the project_id already recorded in this worktree's config.toml.
-
-    The generated `supabase/config.toml` is the file the Supabase CLI itself
-    reads, so it is the authoritative record of the id the worktree's stack was
-    started under — the same assumption worktree_reap.py makes.
-
-    Returns None when the file is absent (fresh worktree — nothing to preserve),
-    unreadable, has no project_id, or carries an id that doesn't match the shape
-    this script generates. Never raises: this runs from the post-checkout hook,
-    where an exception would skip the rest of the worktree's config generation.
-    """
-    candidate = read_config_project_id(worktree_path)
-    if candidate is None:
+def _recorded_port(git_dir: Path) -> int | None:
+    try:
+        return _port_or_none((git_dir / DEV_PORT_FILE).read_text())
+    except (OSError, UnicodeDecodeError):
         return None
-    if len(candidate) > MAX_PROJECT_ID_LEN:
-        return None
-    if not _PINNABLE_PROJECT_ID_RE.fullmatch(candidate):
-        return None
-    return candidate
 
 
-def resolve_project_id(worktree_path: Path, branch: str) -> str:
-    """Pick the Supabase project id for a worktree — a pinned id always wins.
-
-    Falls back to derive_project_id for a fresh worktree (or a config.toml we
-    can't read an id out of). Logs when the two disagree, since that means the
-    branch was renamed after the worktree was set up. Setup and cleanup both
-    call this, so teardown targets the same containers and volumes setup named.
-    """
-    derived = derive_project_id(worktree_path, branch)
-    pinned = read_pinned_project_id(worktree_path)
-    if pinned is None:
-        return derived
-    if pinned != derived:
-        print(
-            f"Note: using the pinned Supabase project_id '{pinned}' from "
-            f"{worktree_path / 'supabase' / 'config.toml'} — branch '{branch}' "
-            f"would derive '{derived}', but the stack's containers and volumes "
-            "carry the pinned id.",
-            file=sys.stderr,
-        )
-    return pinned
-
-
-def generate_config_toml(worktree_path: Path, port_config: PortConfig) -> str:
-    """Generate config.toml from template with port substitutions."""
-    template_path = worktree_path / "supabase" / "config.toml.template"
-    if not template_path.exists():
-        raise FileNotFoundError(f"Template not found: {template_path}")
-
-    content = template_path.read_text()
-
-    # Replace project_id
-    content = re.sub(
-        r'^project_id = ".*"',
-        f'project_id = "{port_config.project_id}"',
-        content,
-        flags=re.MULTILINE,
-    )
-
-    # Replace ports using word-boundary matching (each base port is unique)
-    port_map = {
-        BASE_PORT_API: port_config.api_port,
-        BASE_PORT_DB: port_config.db_port,
-        BASE_PORT_SHADOW: port_config.shadow_port,
-        BASE_PORT_POOLER: port_config.pooler_port,
-        BASE_PORT_INBUCKET: port_config.inbucket_port,
-        BASE_PORT_SMTP: port_config.smtp_port,
-        BASE_PORT_POP3: port_config.pop3_port,
-    }
-    for old_port, new_port in port_map.items():
-        if old_port != new_port:
-            content = re.sub(rf"\b{old_port}\b", str(new_port), content)
-
-    # Replace site_url and redirect URLs (port 3000 → worktree's port)
-    if port_config.nextjs_port != BASE_PORT_NEXTJS:
-        content = content.replace(
-            f"localhost:{BASE_PORT_NEXTJS}", f"localhost:{port_config.nextjs_port}"
-        )
-
-    return CONFIG_HEADER + content
-
-
-def parse_env_file(path: Path) -> dict[str, str]:
-    """Parse .env file into dict, ignoring comments and blank lines."""
-    result: dict[str, str] = {}
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
+def _ports_of_other_worktrees(common_dir: Path, git_dir: Path) -> set[int]:
+    """Ports the repository's other linked worktrees use. One that has not
+    recorded a port yet (set up by an older version) is read from .env.local."""
+    ports: set[int] = set()
+    for other in (common_dir / "worktrees").glob("*"):
+        if other.resolve() == git_dir.resolve():
             continue
-        if "=" in line:
-            key, _, value = line.partition("=")
-            result[key.strip()] = value.strip()
-    return result
+        port = _recorded_port(other)
+        if port is None:
+            try:
+                checkout = Path((other / "gitdir").read_text().strip()).parent
+            except (OSError, UnicodeDecodeError):
+                continue
+            port = _env_file_port(checkout)
+        if port is not None:
+            ports.add(port)
+    return ports
 
 
-def format_env_file(
-    managed_values: dict[str, str], user_values: dict[str, str], port_config: PortConfig
-) -> str:
-    """Format environment variables into organized .env file content."""
-    lines = [
-        ENV_HEADER.rstrip(),
-        f"# Worktree: {port_config.name} (slot {port_config.slot})",
-        f"# Ports: Next.js={port_config.nextjs_port}, Supabase API={port_config.api_port}, DB={port_config.db_port}, Pooler={port_config.pooler_port}",
-        "",
-        "# === Managed by worktree_setup.py (do not edit) ===",
-        "# Supabase backend: local or remote. Switch with `pnpm supabase:use <backend>`.",
-        f"{BACKEND_ENV_KEY}={managed_values[BACKEND_ENV_KEY]}",
-        f"NEXT_PUBLIC_SUPABASE_URL={managed_values['NEXT_PUBLIC_SUPABASE_URL']}",
-        f"POSTGRES_URL={managed_values['POSTGRES_URL']}",
-        f"POSTGRES_URL_NON_POOLING={managed_values['POSTGRES_URL_NON_POOLING']}",
-        f"POSTGRES_POOLER_URL={managed_values['POSTGRES_POOLER_URL']}",
-        f"PORT={managed_values['PORT']}",
-        f"NEXT_PUBLIC_SITE_URL={managed_values['NEXT_PUBLIC_SITE_URL']}",
-        "",
-        "# Email Configuration (Mailpit)",
-        f"EMAIL_TRANSPORT={managed_values['EMAIL_TRANSPORT']}",
-        f"MAILPIT_HOST={managed_values['MAILPIT_HOST']}",
-        f"MAILPIT_PORT={managed_values['MAILPIT_PORT']}",
-        f"MAILPIT_SMTP_PORT={managed_values['MAILPIT_SMTP_PORT']}",
-        f"INBUCKET_PORT={managed_values['INBUCKET_PORT']}",
-        f"INBUCKET_SMTP_PORT={managed_values['INBUCKET_SMTP_PORT']}",
-        "",
-        "# Dev autologin",
-        f"DEV_AUTOLOGIN_ENABLED={managed_values['DEV_AUTOLOGIN_ENABLED']}",
-        f"DEV_AUTOLOGIN_EMAIL={managed_values['DEV_AUTOLOGIN_EMAIL']}",
-        f"DEV_AUTOLOGIN_PASSWORD={managed_values['DEV_AUTOLOGIN_PASSWORD']}",
-        "",
-        "# Supabase keys (static for local dev)",
-        f"NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY={managed_values['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY']}",
-        f"SUPABASE_SERVICE_ROLE_KEY={managed_values['SUPABASE_SERVICE_ROLE_KEY']}",
-        "",
-        "# Unsubscribe-link HMAC signing secret (local-dev placeholder).",
-        "# Production uses a real `openssl rand -hex 32` value set in Vercel env.",
-        f"UNSUBSCRIBE_SIGNING_SECRET={managed_values['UNSUBSCRIBE_SIGNING_SECRET']}",
-    ]
+def dev_port(worktree: Path) -> int:
+    """The checkout's Next.js port: chosen on first use, then kept.
 
-    # Preserve custom user keys
-    custom_keys = {k: v for k, v in user_values.items() if k not in MANAGED_ENV_KEYS}
-    if custom_keys:
-        lines.append("")
-        lines.append("# === Custom keys (preserved on regeneration) ===")
-        for key, value in custom_keys.items():
-            lines.append(f"{key}={value}")
-
-    lines.append("")
-    return "\n".join(lines)
-
-
-def _read_user_keys(env_file: Path) -> dict[str, str]:
-    """Read non-managed (user-supplied) keys from a .env.local file.
-    Returns {} when the file doesn't exist."""
-    if not env_file.exists():
-        return {}
-    existing = parse_env_file(env_file)
-    return {k: v for k, v in existing.items() if k not in MANAGED_ENV_KEYS}
-
-
-# Local-dev placeholder for UNSUBSCRIBE_SIGNING_SECRET. Real production values
-# come from Vercel env. We treat the secret as managed (so it lives in the
-# managed slot of the file) but preserve any non-placeholder value the
-# developer set, so chmod-+w / edit / regenerate doesn't stomp the real value.
-UNSUBSCRIBE_SIGNING_SECRET_PLACEHOLDER = (
-    "local-dev-only-not-a-real-secret-0000000000000000000000000000000000"
-)
-
-
-def _read_managed_value(env_file: Path, key: str) -> str | None:
-    """Read a single MANAGED key's existing value from a .env.local file.
-
-    Bypasses the MANAGED_ENV_KEYS filter so callers can preserve user-set
-    values for keys that are conceptually managed (e.g., signing secrets).
-    Returns None when the file or key is absent.
+    The main checkout and plain clones use .env.local's PORT, or 3000. A linked
+    worktree that already has a PORT nobody else uses keeps it.
     """
-    if not env_file.exists():
-        return None
-    existing = parse_env_file(env_file)
-    return existing.get(key)
+    git_dir = _git_path(worktree, "--git-dir")
+    common_dir = _git_path(worktree, "--git-common-dir")
+    if git_dir.resolve() == common_dir.resolve():
+        return _env_file_port(worktree) or MAIN_DEV_PORT
+
+    with open(common_dir / f"{DEV_PORT_FILE}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # released when the file closes
+        recorded = _recorded_port(git_dir)
+        if recorded is not None:
+            return recorded
+        taken = _ports_of_other_worktrees(common_dir, git_dir)
+        current = _env_file_port(worktree)
+        candidates = [*WORKTREE_DEV_PORTS]
+        if current in WORKTREE_DEV_PORTS:
+            candidates.insert(0, current)
+        port = next((c for c in candidates if c not in taken), None)
+        if port is None:
+            raise RuntimeError("no free dev-server port: remove finished worktrees")
+        (git_dir / DEV_PORT_FILE).write_text(f"{port}\n")
+        return port
 
 
-def _resolve_unsubscribe_secret(worktree_path: Path, main_path: Path | None) -> str:
-    """Pick the best UNSUBSCRIBE_SIGNING_SECRET for this worktree.
-
-    Precedence (target > main > placeholder), and any value that is not the
-    placeholder wins over the placeholder. This means a developer's real
-    secret in main's .env.local automatically propagates to fresh worktrees,
-    and a per-worktree edit is preserved across regenerations.
-    """
-    candidates: list[str | None] = [
-        _read_managed_value(worktree_path / ".env.local", "UNSUBSCRIBE_SIGNING_SECRET"),
-    ]
-    if main_path is not None and main_path != worktree_path:
-        candidates.append(
-            _read_managed_value(main_path / ".env.local", "UNSUBSCRIBE_SIGNING_SECRET")
-        )
-
-    for value in candidates:
-        if value and value != UNSUBSCRIBE_SIGNING_SECRET_PLACEHOLDER:
-            return value
-    return UNSUBSCRIBE_SIGNING_SECRET_PLACEHOLDER
-
-
-def read_stored_backend(worktree_path: Path) -> str | None:
-    """The Supabase backend a worktree's .env.local selects: "local" when the
-    file or key is absent, None when the file exists but cannot be read."""
-    try:
-        backend = _read_managed_value(worktree_path / ".env.local", BACKEND_ENV_KEY)
-    except (OSError, UnicodeDecodeError):
-        return None
-    return backend or "local"
-
-
-def resolve_supabase_backend(env_file: Path) -> tuple[str, str]:
-    """Return (backend, service_host) for this worktree.
-
-    Precedence: an explicit switch, then the stored choice, then the
-    environment default, then "local". The environment default applies only
-    to a worktree without an .env.local yet: an existing worktree that
-    predates the backend key has its stack and data on this machine, so it
-    stays local until someone switches it. A remote choice without a
-    configured host falls back to local with a warning rather than failing
-    the checkout.
-    """
-    new_worktree = not env_file.exists()
-    candidates = (
-        os.environ.get(BACKEND_SWITCH_ENV_KEY),
-        _read_managed_value(env_file, BACKEND_ENV_KEY),
-        os.environ.get(BACKEND_ENV_KEY) if new_worktree else "local",
-    )
-    backend = next((c.strip() for c in candidates if c and c.strip()), "local")
-    if backend not in SUPABASE_BACKENDS:
-        print(
-            f"worktree_setup: warning: unknown Supabase backend {backend!r}; using local",
-            file=sys.stderr,
-        )
-        backend = "local"
-
-    if backend == "local":
-        return backend, "localhost"
-
-    host = os.environ.get(REMOTE_HOST_ENV_KEY, "").strip()
-    if not host and _read_managed_value(env_file, BACKEND_ENV_KEY) == "remote":
-        # A stored remote choice survives a shell without the remote settings
-        # (e.g. a hook in a non-login shell): falling back to local would
-        # repoint the worktree at an empty stack and let cleanup miss its
-        # remote volumes. The last generated host is authoritative.
-        host = (_read_managed_value(env_file, "MAILPIT_HOST") or "").strip()
-    if not host:
-        print(
-            f"worktree_setup: warning: {REMOTE_HOST_ENV_KEY} is unset; using the local backend",
-            file=sys.stderr,
-        )
-        return "local", "localhost"
-    return backend, host
-
-
-def merge_env_local(worktree_path: Path, port_config: PortConfig) -> str:
-    """Generate .env.local content, preserving user-provided custom keys.
-
-    On first creation a new worktree has no .env.local of its own, so we
-    fall back to the main worktree's user keys (e.g., third-party API
-    keys, OAuth secrets, Discord bot tokens). Per-worktree overrides
-    always win — main's keys only fill gaps. This makes shared secrets
-    propagate automatically without manual copying.
-    """
-    target_keys = _read_user_keys(worktree_path / ".env.local")
-
-    main_path: Path | None = None
-    main_keys: dict[str, str] = {}
-    try:
-        main_path = get_main_worktree()
-        if main_path != worktree_path:
-            main_keys = _read_user_keys(main_path / ".env.local")
-    except Exception:
-        # If git worktree introspection fails for any reason, just skip
-        # the inheritance step rather than blocking the whole setup.
-        pass
-
-    # Target wins; main fills gaps.
-    user_values = {**main_keys, **target_keys}
-
-    unsubscribe_secret = _resolve_unsubscribe_secret(worktree_path, main_path)
-    backend, host = resolve_supabase_backend(worktree_path / ".env.local")
-
-    managed_values = {
-        BACKEND_ENV_KEY: backend,
-        "NEXT_PUBLIC_SUPABASE_URL": f"http://{host}:{port_config.api_port}",
-        "POSTGRES_URL": f"postgresql://postgres:postgres@{host}:{port_config.db_port}/postgres",
-        "POSTGRES_URL_NON_POOLING": f"postgresql://postgres:postgres@{host}:{port_config.db_port}/postgres",
-        "POSTGRES_POOLER_URL": f"postgresql://postgres.pooler-dev:postgres@{host}:{port_config.pooler_port}/postgres",
-        "PORT": str(port_config.nextjs_port),
-        "NEXT_PUBLIC_SITE_URL": port_config.site_url,
-        "EMAIL_TRANSPORT": "smtp",
-        "MAILPIT_HOST": host,
-        "MAILPIT_PORT": str(port_config.inbucket_port),
-        "MAILPIT_SMTP_PORT": str(port_config.smtp_port),
-        "INBUCKET_PORT": str(port_config.inbucket_port),
-        "INBUCKET_SMTP_PORT": str(port_config.smtp_port),
-        "DEV_AUTOLOGIN_ENABLED": "true",
-        "DEV_AUTOLOGIN_EMAIL": "admin@test.com",
-        "DEV_AUTOLOGIN_PASSWORD": "TestPassword123",
-        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": LOCAL_SUPABASE_PUBLISHABLE_KEY,
-        "SUPABASE_SERVICE_ROLE_KEY": LOCAL_SUPABASE_SERVICE_ROLE_KEY,
-        # Unsubscribe-link HMAC signing secret. Falls back to a placeholder
-        # only when no real value is set; preserves any developer-set value
-        # so chmod-+w / edit / regenerate doesn't overwrite it.
-        "UNSUBSCRIBE_SIGNING_SECRET": unsubscribe_secret,
-    }
-
-    return format_env_file(managed_values, user_values, port_config)
-
-
-def write_protected_file(path: Path, content: str) -> None:
-    """Write a file and set it to read-only (444)."""
-    if path.exists():
-        path.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
-    path.write_text(content)
-    path.chmod(stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
+# =============================================================================
+# .claude/launch.json
+# =============================================================================
 
 
 def resolve_brainstorm_server_path() -> str | None:
@@ -765,7 +184,7 @@ def resolve_brainstorm_server_path() -> str | None:
     return str(best.resolve())
 
 
-def generate_launch_json(worktree_path: Path, port_config: PortConfig) -> None:
+def generate_launch_json(worktree_path: Path, port: int) -> None:
     """Generate .claude/launch.json with the worktree's Next.js + brainstorm ports."""
     claude_dir = worktree_path / ".claude"
     claude_dir.mkdir(exist_ok=True)
@@ -776,7 +195,7 @@ def generate_launch_json(worktree_path: Path, port_config: PortConfig) -> None:
             "name": "next-dev",
             "runtimeExecutable": "mise",
             "runtimeArgs": ["exec", "--", "pnpm", "run", "dev"],
-            "port": port_config.nextjs_port,
+            "port": port,
         },
         # The site without Supabase or Docker (scripts/dev-lite/).
         {
@@ -789,13 +208,14 @@ def generate_launch_json(worktree_path: Path, port_config: PortConfig) -> None:
                 "run",
                 "dev:lite",
                 "--port",
-                str(port_config.nextjs_port + 1000),
+                str(port + LITE_PORT_OFFSET),
             ],
-            "port": port_config.nextjs_port + 1000,
+            "port": port + LITE_PORT_OFFSET,
         },
     ]
 
     brainstorm_path = resolve_brainstorm_server_path()
+    brainstorm_port = BASE_PORT_BRAINSTORM + (port - MAIN_DEV_PORT) // 10
     if brainstorm_path is not None:
         configurations.append(
             {
@@ -804,11 +224,11 @@ def generate_launch_json(worktree_path: Path, port_config: PortConfig) -> None:
                 "runtimeArgs": [
                     "-c",
                     (
-                        f"BRAINSTORM_PORT={port_config.brainstorm_port} "
+                        f"BRAINSTORM_PORT={brainstorm_port} "
                         f'{shlex.quote(brainstorm_path)} --project-dir "$PWD" --foreground'
                     ),
                 ],
-                "port": port_config.brainstorm_port,
+                "port": brainstorm_port,
             }
         )
 
@@ -1177,51 +597,8 @@ def install_dependencies(
 
 
 # =============================================================================
-# Shared with worktree_cleanup.py and worktree_reap.py
+# Shared with the other worktree scripts
 # =============================================================================
-
-
-class DockerNotInstalledError(RuntimeError):
-    """The `docker` binary is absent, so there are genuinely no Docker resources."""
-
-
-class DockerUnavailableError(RuntimeError):
-    """Docker is installed but could not be enumerated.
-
-    Callers MUST surface this as *unknown*, never as an empty result. Swallowing
-    it into `[]` is the false zero behind PP-5o7b (orphan volumes) and PP-3w4g
-    (cleanup): the resources were reported as zero and then leaked.
-    """
-
-
-def run_docker(
-    args: list[str],
-    env: dict[str, str] | None = None,
-    timeout: float | None = None,
-) -> str:
-    """Run a docker command and return stdout, or raise rather than return empty."""
-    try:
-        result = subprocess.run(
-            args, capture_output=True, text=True, check=True, env=env, timeout=timeout
-        )
-    except FileNotFoundError as exc:
-        raise DockerNotInstalledError("`docker` is not installed") from exc
-    except subprocess.TimeoutExpired as exc:
-        raise DockerUnavailableError(
-            f"`{shlex.join(args)}` timed out after {exc.timeout:.0f}s"
-        ) from exc
-    except OSError as exc:
-        raise DockerUnavailableError(
-            f"could not run `{shlex.join(args)}`: {exc}"
-        ) from exc
-    except subprocess.CalledProcessError as exc:
-        detail = (
-            (exc.stderr or "").strip()
-            or (exc.stdout or "").strip()
-            or f"exit status {exc.returncode}"
-        )
-        raise DockerUnavailableError(f"`{shlex.join(args)}` failed: {detail}") from exc
-    return result.stdout
 
 
 def list_worktrees(repo_dir: Path | None = None) -> dict[str, str]:
@@ -1267,29 +644,18 @@ def is_main_worktree(path: str | Path) -> bool:
 # =============================================================================
 
 
-def get_main_worktree() -> Path:
+def get_main_worktree(repo_dir: Path | None = None) -> Path:
     """Get the path to the main (first) worktree."""
-    worktrees = list_worktrees()
+    worktrees = list_worktrees(repo_dir)
     if not worktrees:
         raise RuntimeError("Could not determine main worktree")
     return Path(next(iter(worktrees)))
 
 
-def get_branch() -> str:
-    """Get the current branch name."""
-    result = subprocess.run(
-        ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return result.stdout.strip()
-
-
 def main() -> int:
     worktree_path = Path.cwd().resolve()
 
-    # Skip if this is the main worktree (uses default ports)
+    # The main worktree needs no setup.
     try:
         main_wt = get_main_worktree()
         if worktree_path == main_wt.resolve():
@@ -1309,25 +675,8 @@ def main() -> int:
     diagnostics = collect_runtime_diagnostics(toolchain)
     print(f"worktree_setup: runtimes: {diagnostics.format_summary()}", file=sys.stderr)
 
-    branch = get_branch()
-    project_id = resolve_project_id(worktree_path, branch)
-    slot = allocate_slot(str(worktree_path))
-
-    port_config = PortConfig(slot=slot, project_id=project_id, name=branch)
-
-    # Generate configs
-    try:
-        config_content = generate_config_toml(worktree_path, port_config)
-        config_path = worktree_path / "supabase" / "config.toml"
-        write_protected_file(config_path, config_content)
-    except FileNotFoundError:
-        pass  # No template — skip config.toml generation
-
-    env_content = merge_env_local(worktree_path, port_config)
-    env_path = worktree_path / ".env.local"
-    write_protected_file(env_path, env_content)
-
-    generate_launch_json(worktree_path, port_config)
+    port = dev_port(worktree_path)
+    generate_launch_json(worktree_path, port)
 
     # Verify / install dependencies
     if dependencies_ready:
@@ -1338,17 +687,7 @@ def main() -> int:
     else:
         is_ready, failure_class, detail = install_dependencies(worktree_path, toolchain)
 
-    print(
-        f"worktree_setup: status=ready "
-        f"slot={slot} "
-        f"supabase={parse_env_file(env_path).get(BACKEND_ENV_KEY)} "
-        f"project_id={port_config.project_id} "
-        f"nextjs={port_config.nextjs_port} "
-        f"api={port_config.api_port} "
-        f"db={port_config.db_port} "
-        f"pooler={port_config.pooler_port}",
-        file=sys.stderr,
-    )
+    print(f"worktree_setup: status=ready dev_port={port}", file=sys.stderr)
     if not is_ready:
         # Best-effort: a failed install must not fail the post-checkout hook,
         # which would make the WorktreeCreate hook delete the new worktree.

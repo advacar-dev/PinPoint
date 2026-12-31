@@ -93,8 +93,8 @@ describe("e2e/global-setup", () => {
     endMock.mockReset();
     process.env = {
       ...envBackup,
-      // A developer shell may select the remote backend or pooler lane; tests opt in.
-      PINPOINT_SUPABASE_BACKEND: "local",
+      // A developer shell may select the pooler lane or classic mode; tests opt in.
+      SUPABASE_EXPERIMENTAL_STACK_ENABLED: undefined,
       PINPOINT_TEST_USE_POOLER: undefined,
       POSTGRES_POOLER_URL: undefined,
       NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321",
@@ -141,7 +141,26 @@ describe("e2e/global-setup", () => {
     });
   });
 
-  it("falls back to full reset when fast reset fails", async () => {
+  it("falls back to this checkout's own full reset when fast reset fails", async () => {
+    execSyncMock
+      .mockReturnValueOnce(undefined) // db:migrate
+      .mockImplementationOnce(() => {
+        throw new Error("fast reset failed"); // db:fast-reset
+      })
+      .mockReturnValue(undefined);
+    const setup = await loadSetup();
+
+    await setup(EMPTY_CONFIG);
+
+    expect(execSyncMock).toHaveBeenCalledTimes(3);
+    expect(execSyncMock).toHaveBeenLastCalledWith("pnpm run db:reset", {
+      stdio: "inherit",
+      env: process.env,
+    });
+  });
+
+  it("resets the fixed-port stack directly where stack mode is off (CI)", async () => {
+    process.env.SUPABASE_EXPERIMENTAL_STACK_ENABLED = "false";
     // migrate succeeds, fast-reset fails, then fallback commands succeed
     execSyncMock
       .mockReturnValueOnce(undefined) // db:migrate
@@ -181,40 +200,6 @@ describe("e2e/global-setup", () => {
       connect_timeout: 10,
     });
     timeoutSpy.mockRestore();
-  });
-
-  describe("remote Supabase backend", () => {
-    beforeEach(() => {
-      process.env.PINPOINT_SUPABASE_BACKEND = "remote";
-    });
-
-    it("skips the local Docker check and still probes Supabase", async () => {
-      execSyncMock.mockReturnValue(undefined);
-      const setup = await loadSetup();
-
-      await setup(EMPTY_CONFIG);
-
-      expect(spawnSyncMock).not.toHaveBeenCalled();
-      expect(fetchMock).toHaveBeenCalled();
-    });
-
-    it("falls back to pnpm run db:reset, never a bare supabase db reset", async () => {
-      execSyncMock
-        .mockReturnValueOnce(undefined) // db:migrate
-        .mockImplementationOnce(() => {
-          throw new Error("fast reset failed"); // db:fast-reset
-        })
-        .mockReturnValue(undefined);
-      const setup = await loadSetup();
-
-      await setup(EMPTY_CONFIG);
-
-      expect(execSyncMock).toHaveBeenCalledTimes(3);
-      expect(execSyncMock).toHaveBeenLastCalledWith("pnpm run db:reset", {
-        stdio: "inherit",
-        env: process.env,
-      });
-    });
   });
 
   it("skips everything when SKIP_SUPABASE_RESET is set", async () => {

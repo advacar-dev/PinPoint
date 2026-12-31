@@ -45,7 +45,7 @@ Supavisor before 2.10 mishandles pipelined queries in transaction mode: it hands
 
 - **Set `max_pipeline: 1` on every porsager client that can reach `:6543`** (one query in flight per connection): the runtime client, `scripts/lib/pg-client.mjs` (forced over caller options), and both migration scripts. `src/server/db/pooler-options.test.ts` fails if any of them drops it. **This needs postgres-js v4.** v3 has no safe setting: its `max_pipeline: 0` stops `sql.begin` from getting a connection, so every transaction fails with `UNSAFE_TRANSACTION`, and `max_pipeline: 1` in v3 still pipelines one query.
 - The runtime client also sets `query_timeout: 7` (seconds, waiting plus running), so a silent pooler rejects with `QUERY_TIMEOUT` instead of holding a request for 300 s. It connects as `postgres`, which has no role `statement_timeout` (only the cluster's 2 min).
-- Pipelining is not reproducible against a direct Postgres connection or Supavisor 2.10+. To test, enable `[db.pooler]` in `supabase/config.toml.template` and pin the image with `supabase/.temp/pooler-version` (`2.9.13` reproduces), and send a mix of parameterless and parameterized queries above the pool size, plus `sql.begin` transactions.
+- Pipelining is not reproducible against a direct Postgres connection or Supavisor 2.10+. To test, enable `[db.pooler]` in `supabase/config.toml` and pin the image with `supabase/.temp/pooler-version` (`2.9.13` reproduces), and send a mix of parameterless and parameterized queries above the pool size, plus `sql.begin` transactions.
 
 **Do not remove `max_pipeline: 1` from a `:6543` client while prod's Supavisor is older than 2.10.**
 

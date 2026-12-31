@@ -123,7 +123,7 @@ export class SMTPTransport implements EmailTransport {
   private transporter: Mail;
 
   constructor(config?: { host?: string; port?: number }) {
-    // MAILPIT_HOST names a Mailpit on another machine (remote Supabase stack).
+    // MAILPIT_HOST comes from .env.local (`pnpm supabase:start` writes it).
     const host = config?.host ?? process.env["MAILPIT_HOST"] ?? "127.0.0.1";
     const port = config?.port ?? 1025; // Mailpit SMTP default port
 

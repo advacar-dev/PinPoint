@@ -1,34 +1,23 @@
-# Worktree Port Management
+# Worktree Scripts
 
 ## Overview
 
-Worktree port allocation is handled automatically by the `post-checkout` hook.
-When you run `git worktree add`, the hook detects the fresh worktree and configures it
-with unique Supabase ports — no manual setup needed.
+A linked worktree gets its dependencies and its own dev-server port from the
+`post-checkout` hook, and its own Supabase stack the first time
+`pnpm supabase:start` runs in it.
 
-## How It Works
-
-1. `git worktree add /path branch` creates the worktree
-2. Husky's `post-checkout` hook fires → calls `scripts/worktree_setup.py`
-3. A slot (1-96) is allocated from `~/.config/pinpoint/worktree-slots.json`
-4. `supabase/config.toml`, `.env.local`, and `.claude/launch.json` are generated with unique ports
-5. If pnpm's `node_modules/.modules.yaml` completion marker is absent, setup reads the exact Node pin from `mise.toml` and the integrity-qualified pnpm pin from `package.json`, requires the complete tuple to match the trusted main worktree, verifies both versions are already installed under mise without loading the linked-worktree config, and runs that exact pnpm with auto-install and system fallback disabled. If that install fails, setup prints a warning and still succeeds, so the worktree is kept; run `pnpm install --frozen-lockfile` in it
-
-## Port Scheme
-
-```
-slot N → Next.js 3000+(N*10), Supabase API 54321+(N*100), DB 54322+(N*100)
-```
-
-Main worktree uses default ports (slot 0). All others get dynamically allocated slots.
+1. `git worktree add /path branch` creates the worktree, and Husky's `post-checkout` hook calls `scripts/worktree_setup.py`
+2. It picks a dev-server port (`3010`, `3020`, …), keeps it in the worktree's private Git directory, and writes `.claude/launch.json`. The main checkout and plain clones use `3000`
+3. If pnpm's `node_modules/.modules.yaml` completion marker is absent, setup reads the exact Node pin from `mise.toml` and the integrity-qualified pnpm pin from `package.json`, requires the complete tuple to match the trusted main worktree, verifies both versions are already installed under mise without loading the linked-worktree config, and runs that exact pnpm with auto-install and system fallback disabled. If that install fails, setup prints a warning and still succeeds, so the worktree is kept; run `pnpm install --frozen-lockfile` in it
+4. `pnpm supabase:start` creates the worktree's stack on ports the Supabase CLI picks and writes them to `.env.local`. Its addresses are replaced on every start; your own lines are kept. A new `.env.local` starts from `.env.example` plus the main checkout's own values
 
 ## Scripts
 
-- **`worktree_setup.py`** — Called by post-checkout hook. Allocates ports, generates configs.
-- **`worktree_reap.py`** — Reclaims finished worktrees (merged PR at `HEAD`, or clean, zero commits ahead and a day old), removing them through `worktree_cleanup.py`, and the orphans of deleted ones: slot entries, and Supabase containers, networks and volumes on the local and remote daemons. Dry-run by default (exit `0`, UNKNOWN parts printed); `--apply` acts and exits `1` if a removal failed or anything was UNKNOWN; `--branch` scopes it to one worktree (the agent's post-merge step: `--apply --branch <branch>`); `--quiet` prints a one-line nudge.
+- **`worktree_setup.py`** — Called by the post-checkout hook. Installs dependencies and picks the dev-server port.
+- **`worktree_reap.py`** — Reclaims finished worktrees (merged PR at `HEAD`, or clean, zero commits ahead and a day old), removing them through `worktree_cleanup.py`, and the Supabase stacks of deleted ones. Dry-run by default (exit `0`, UNKNOWN parts printed); `--apply` acts and exits `1` if a removal failed or anything was UNKNOWN; `--branch` scopes it to one worktree (the agent's post-merge step: `--apply --branch <branch>`); `--orphans-only` leaves live worktrees alone; `--quiet` prints a one-line nudge.
 - **`dev-lite/`** — `pnpm run dev:lite`: runs the site against one local process in place of the Supabase stack. No Docker, `psql`, or `.env.local` needed. See [dev:lite](#devlite).
-- **`supabase-stack.sh`** — Starts, stops, and reports this worktree's Supabase stack on its local or remote backend (`pnpm supabase:start|stop|status|use`); see `docs/runbooks/remote-supabase.md`.
-- **`worktree_cleanup.py`** — The complete teardown entry point for Claude, Codex, reap, and manual callers: `python3 scripts/worktree_cleanup.py <worktree-path>`. Claude uses `--claude-hook`; configure Codex cleanup as `python3 scripts/worktree_cleanup.py .`. It stops Supabase, removes volumes, removes/prunes the Git worktree, then releases the slot. Exit `0` means complete; `1` means anything else — a refusal (the main worktree, a worktree that contains another, or a remote backend without `PINPOINT_REMOTE_DOCKER_HOST`), a failed removal, a missing target with residue, or unknown Docker state — and stderr says which. Never treat `1` as done.
+- **`supabase_stack.py`** — This checkout's Supabase stack: `pnpm supabase:start|stop|status|destroy`. One stack per checkout, kept across branch switches; `destroy` deletes it and its data. To list every checkout's: `SUPABASE_EXPERIMENTAL_STACK_ENABLED=true supabase stack list`.
+- **`worktree_cleanup.py`** — The complete teardown entry point for Claude, Codex, reap, and manual callers: `python3 scripts/worktree_cleanup.py <worktree-path>`. Claude uses `--claude-hook`; configure Codex cleanup as `python3 scripts/worktree_cleanup.py .`. It destroys the worktree's Supabase stack and data, then removes and prunes the Git worktree. Exit `0` means complete; `1` means anything else — a refusal (the main worktree, a worktree that contains another, or a stack that can't be destroyed, such as with Docker down), a failed removal, or a missing target with something left behind — and stderr says which. Never treat `1` as done.
 
 ## Tool Ownership
 

@@ -29,7 +29,7 @@ Ownerless:     [`ownerless` issues opened by scheduled routines/bots awaiting ad
 New (5 days):  [#NNN Title (created YYYY-MM-DD)]
 
 ## 🌿 Worktree Health
-[From worktree_reap.py: reapable, review, and active worktrees; orphan stacks and slots; anything UNKNOWN]
+[From worktree_reap.py: reapable, review, and active worktrees; orphan stacks; anything UNKNOWN]
 
 ## 🚀 Recommended Next Actions
 1. [Highest impact / most urgent item]
