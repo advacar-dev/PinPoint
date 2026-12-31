@@ -10,8 +10,9 @@
 
 /* Material Design 3 Color System - Tailwind v4 */
 @theme {
-  /* Tailwind's -0.025em up to 16px, then tighter with size (about -0.04em at
-     30px), because Inter keeps its text-size width in large headings. */
+  /* Tailwind's -0.025em up to 13px, then tighter with size (-0.03em at 16px,
+     about -0.04em at 30px), because Inter keeps its text-size width in large
+     headings. */
   --tracking-tight: min(-0.025em, calc(0.4px - 0.055em));
 
   /* Base Colors - Deep Charcoal & Crisp White */

@@ -26,10 +26,11 @@ const ALLOWED = new Map([
 
 /**
  * `font-family:`, `fontFamily:`, a `font:` shorthand with a size, a
- * `next/font` import, or an arbitrary `font-[Family]` class.
+ * `next/font` import, or a `font-[Family]`, `font-(--family)` or `font-serif`
+ * class.
  */
 const NAMES_A_FONT =
-  /font-family\s*:|fontFamily\b|\bfont:\s*[^;"]*\d(?:px|pt|rem|em)\b|from "next\/font|\bfont-\[(?!\d)/;
+  /font-family\s*:|fontFamily\b|\bfont:\s*[^;"]*\d(?:px|pt|rem|em)\b|from ["']next\/font|\bfont-\[(?!\d)|\bfont-\(|\bfont-serif\b/;
 
 const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
   .filter((file) => /\.(?:tsx?|css)$/.test(file))
@@ -47,6 +48,8 @@ describe("the app uses one pair of typefaces (design-bible §9)", () => {
       "font: 9pt Inter, sans-serif;",
       'import { Geist } from "next/font/google";',
       'className="font-[Georgia]"',
+      'className="font-(--other-font)"',
+      'className="font-serif"',
     ]) {
       expect(source).toMatch(NAMES_A_FONT);
     }
