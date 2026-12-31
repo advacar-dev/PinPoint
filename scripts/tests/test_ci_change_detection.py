@@ -543,6 +543,20 @@ def test_claude_review_skips_fork_pull_requests_at_job_level() -> None:
     )
 
 
+def test_claude_review_draft_skip_does_not_report_the_required_check() -> None:
+    """A skipped required check passes, so a draft's skip needs another name.
+
+    The required check then stays missing until the review reports on that head.
+    Fork PRs and merge_group runs keep the required name: their skip has to pass.
+    """
+    workflow = yaml.safe_load((WORKFLOWS_DIR / "claude-review.yaml").read_text("utf-8"))
+    assert workflow["jobs"]["review"]["name"] == (
+        "${{ github.event.pull_request.draft == true && "
+        "github.event.pull_request.head.repo.full_name == github.repository && "
+        "'Claude Review (skipped on draft)' || 'Claude Review' }}"
+    )
+
+
 def test_mixed_bucketed_and_unbucketed_code_forces_all_e2e(ci_workflow: dict) -> None:
     """A PR mixing a bucketed file with an unbucketed code file must run mode=all."""
     import importlib

@@ -428,6 +428,30 @@ def test_watch_phase_ci_draft_needs_only_ci_gate(monkeypatch):
 
 
 @pytest.mark.unit
+def test_watch_phase_ci_ignores_the_draft_named_skip_once_ready(monkeypatch):
+    # A draft's skipped job reports under another name and stays on the head after
+    # the PR is marked ready; only the required name counts as the review.
+    draft_skip = _gate(
+        "SKIPPED",
+        name="Claude Review (skipped on draft)",
+        workflow_name=pr_watch.CLAUDE_REVIEW_NAME,
+    )
+    fake = snapshot_gh(
+        [
+            ci_snapshot(gate=_gate("SUCCESS"), review=draft_skip),
+            ci_snapshot(gate=_gate("SUCCESS"), review=_review("SUCCESS")),
+        ]
+    )
+    monkeypatch.setattr(pr_watch, "gh", fake)
+    no_sleep(monkeypatch)
+
+    verdict = pr_watch._watch_phase_ci(PR, HEAD_SHA, timeout_sec=60, poll_sec=0)
+    assert verdict.outcome == "passed"
+    assert verdict.claude_review == "SUCCESS"
+    assert len(fake.calls) == 2
+
+
+@pytest.mark.unit
 def test_watch_phase_ci_fork_pr_does_not_wait_for_claude_review(monkeypatch):
     # Claude Review is skipped on a ready fork PR and no review ever follows.
     fake = snapshot_gh(

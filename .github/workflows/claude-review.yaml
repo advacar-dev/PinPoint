@@ -7,7 +7,10 @@
 #
 # Required check (ruleset 6326455, PP-zxlq.2), alongside conversation resolution:
 # every finding is fixed or declined and its thread resolved before merge. A draft
-# is skipped; marking it ready runs the review on the same head.
+# is skipped; marking it ready runs the review on the same head. GitHub counts a
+# skipped required check as passing, so a draft's skipped job reports under another
+# name: the required "Claude Review" check stays missing, and the PR cannot enter
+# the merge queue, until the review itself reports on that head.
 #
 # Security boundary: `pull_request` from this repository's own branches only. Fork
 # PRs get no secrets, so the job is skipped for them, and a skipped required check
@@ -58,7 +61,13 @@ concurrency:
 
 jobs:
   review:
-    name: Claude Review
+    # The required check is the exact name "Claude Review". Only a same-repository
+    # draft gets the other name (see the header). A fork PR and a merge_group run
+    # keep the required name, because their skipped job has to pass.
+    name: >-
+      ${{ github.event.pull_request.draft == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      'Claude Review (skipped on draft)' || 'Claude Review' }}
     # Explicit event check: on merge_group the PR fields are null, and
     # `null == false` is true in an expression. The head-repo check skips forks.
     if: >-
