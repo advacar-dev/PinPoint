@@ -35,7 +35,7 @@ export async function signInWithProviderAction(rawKey: string): Promise<void> {
  * Adds a provider identity to the currently logged-in user.
  *
  * Wraps `supabase.auth.linkIdentity()`. Requires `enable_manual_linking = true`
- * in `supabase/config.toml.template`. On failure redirects to
+ * in `supabase/config.toml`. On failure redirects to
  * `/settings?oauth_error=<code>`.
  *
  * Bound as a `<form action>` in Connected Accounts settings.

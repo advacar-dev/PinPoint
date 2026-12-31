@@ -56,7 +56,7 @@ fi
 toplevel="$(git rev-parse --show-toplevel 2>/dev/null)" || fail "not inside a git worktree"
 ROOT="$(cd "$toplevel" && pwd -P)"
 
-[ -f "$ROOT/.env.local" ] || fail "no .env.local in $ROOT (run the worktree setup first)"
+[ -f "$ROOT/.env.local" ] || fail "no .env.local in $ROOT (pnpm supabase:start creates it)"
 # Read PORT alone; sourcing the whole file would let any variable in it steer us.
 PORT="$(sed -n -E 's/^(export[[:space:]]+)?PORT=["'\'']?([0-9]+)["'\'']?[[:space:]]*$/\2/p' "$ROOT/.env.local" | tail -n 1)"
 [[ "$PORT" =~ ^[0-9]+$ ]] || fail "no numeric PORT in $ROOT/.env.local"

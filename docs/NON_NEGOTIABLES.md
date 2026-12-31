@@ -487,8 +487,8 @@
 
 - **Severity:** Critical
 - **Why:** Breaks component internals, causes "spooky action at a distance"
-- **Do:** Use Tailwind's built-in Preflight
-- **Don't:** `* { margin: 0; padding: 0; }`
+- **Do:** Use Tailwind's built-in Preflight; space text from its container (`gap-*`, `space-y-*`) or its own class
+- **Don't:** `* { margin: 0; padding: 0; }`, or a margin on an element in `globals.css` (`p { margin-top: 1rem }`), which adds to every container's gap (`src/test/unit/text-spacing-standard.test.ts`)
 
 **CORE-UI-002:** No hardcoded spacing in reusable components
 

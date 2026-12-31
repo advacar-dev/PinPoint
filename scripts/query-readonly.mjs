@@ -57,7 +57,9 @@
  * `--env` sidesteps both.
  */
 
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import { loadEnvFile } from "./lib/env-file.mjs";
 import { createScriptClient } from "./lib/pg-client.mjs";
@@ -152,6 +154,24 @@ function loadConnectionStrings(path, { required }) {
     });
   } catch (error) {
     throw new UsageError(error.message);
+  }
+}
+
+/**
+ * The main checkout's `.env.local`, for `--prod`. The production read-only URL
+ * lives there; a worktree has no `.env.local` of its own until its Supabase
+ * stack first starts. Null outside a Git checkout.
+ */
+function mainCheckoutEnvFile() {
+  try {
+    const commonDir = execFileSync(
+      "git",
+      ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }
+    ).trim();
+    return join(dirname(commonDir), ".env.local");
+  } catch {
+    return null;
   }
 }
 
@@ -259,6 +279,12 @@ async function main() {
   loadConnectionStrings(args.envFile ?? ".env.local", {
     required: args.envFile !== null,
   });
+  // Only for an explicit `--prod`: a bare query must never reach production
+  // because of a file in another folder. Keys already set are kept.
+  if (args.prod && args.envFile === null) {
+    const mainEnvFile = mainCheckoutEnvFile();
+    if (mainEnvFile) loadConnectionStrings(mainEnvFile, { required: false });
+  }
 
   const sql = readQuery(args);
   if (!sql?.trim()) {

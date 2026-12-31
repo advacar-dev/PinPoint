@@ -142,7 +142,7 @@ export function DeleteAccountSection({
                       <p className="text-sm font-semibold">
                         Critical Error: Sole Admin Constraint
                       </p>
-                      <p className="text-xs">
+                      <p className="mt-1 text-xs">
                         You are the only administrator. System security requires
                         at least one active admin. Please promote another user
                         before proceeding.

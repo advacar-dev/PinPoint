@@ -49,7 +49,7 @@ export function CallbackLoadingClient({
       <div className="rounded-lg border border-outline-variant bg-surface shadow-md">
         <div className="px-6 py-4 text-center text-foreground">
           <p className="text-sm font-medium">Finalizing sign-in…</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground">
             One moment while we finish securing your session.
           </p>
         </div>

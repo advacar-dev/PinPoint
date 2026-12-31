@@ -337,7 +337,7 @@ export function UnifiedReportForm({
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Detailed report</h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             Add context, photos, and maintenance details.
           </p>
         </div>

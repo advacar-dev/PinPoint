@@ -60,14 +60,15 @@ const FALLBACK_ARTWORK_RATIO = 444 / 640;
 
 /**
  * Rendered height of the Top scores card: 2px border, 24px padding, 24px
- * header, and either 4px + 40px per score row or a one-line message (the
- * global paragraph style's 16px top margin, 24px padding, 28px line). Rows
- * are fixed at 40px and truncate, so this is exact unless the message wraps
- * on a very narrow phone — then less than 60px of the next card shows.
+ * header, and either 4px + 40px per score row or a one-line message (24px
+ * padding, 20px line). Rows are fixed at 40px and truncate, so this is exact
+ * unless the message wraps on a very narrow phone — then less than 60px of the
+ * next card shows — or the header holds the iScored link, which adds 4px.
  */
 function scoresCardHeight(rows: number): number {
-  return rows === 0 ? 118 : 54 + 40 * rows;
+  return rows === 0 ? 94 : 54 + 40 * rows;
 }
+
 /** The identity block (spec §3.1). Not a link: Game details opens the Info tab (§4.5). */
 function Identity({
   name,
@@ -84,7 +85,7 @@ function Identity({
         {name}
       </h1>
       <p
-        className={`truncate text-xs sm:text-sm ${onArtwork ? "text-foreground/85" : "text-muted-foreground"}`}
+        className={`mt-1 truncate text-xs sm:text-sm ${onArtwork ? "text-foreground/85" : "text-muted-foreground"}`}
       >
         {metadata}
       </p>

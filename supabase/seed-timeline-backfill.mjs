@@ -41,8 +41,8 @@ import {
 const databaseUrl = resolveScriptDatabaseUrl();
 
 // Production safety guard: refuse to run against non-local hosts unless the
-// caller has explicitly opted in. Local means loopback or a dev-stack host in
-// PINPOINT_DEV_DB_HOSTS (see scripts/assert-local-db.mjs).
+// caller has explicitly opted in. Local means loopback (see
+// scripts/assert-local-db.mjs).
 // For the intentional production one-shot run:
 //   ALLOW_NONLOCAL_BACKFILL=1 node --env-file=<prod-env> supabase/seed-timeline-backfill.mjs
 {

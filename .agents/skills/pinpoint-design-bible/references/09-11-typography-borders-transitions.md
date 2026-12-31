@@ -11,9 +11,14 @@ The type scale, border/divider treatments, and the two canonical transition dura
 | Section heading          | `text-xl font-semibold`                                                  |
 | Card title (normal)      | `text-base`                                                              |
 | Card title (compact)     | `text-sm`                                                                |
+| Heading inside a card    | `text-base font-medium`                                                  |
+| Dialog title             | `text-lg font-semibold`                                                  |
+| Sheet / drawer title     | `text-base font-semibold`                                                |
 | Metadata / labels        | `text-xs text-muted-foreground`                                          |
 | Issue IDs                | `font-mono` (e.g., AFM-3)                                                |
 | Machine name in cards    | `text-xs font-medium underline decoration-primary/30 underline-offset-2` |
+
+**Title primitives carry their own size.** `CardTitle`, `DialogTitle`, `AlertDialogTitle`, `SheetTitle` and `DrawerTitle` set the sizes above, so a call site adds a size only to differ from them: a card that is a whole page section uses the section-heading size (`text-xl`). A title primitive with no size renders at the `h2` size in `globals.css` (30px), so `src/test/unit/text-spacing-standard.test.ts` fails on one.
 
 **Text wrapping (text-balance / text-pretty):**
 

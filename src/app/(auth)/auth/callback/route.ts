@@ -50,7 +50,7 @@ export function resolveRedirectPath(nextParam: string | null): string {
  * Auth callback route for OAuth flows.
  *
  * Active providers: Discord (PP-7kq). Google is wired as a config stub
- * (see supabase/config.toml.template) — add a registry entry in
+ * (see supabase/config.toml) — add a registry entry in
  * `src/lib/auth/providers.ts` to enable it end-to-end.
  *
  * Required for CORE-SSR-004 compliance.

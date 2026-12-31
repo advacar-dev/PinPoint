@@ -234,7 +234,7 @@
 
 .apron-card__text :is(p, ul, ol, li) {
   margin: 0;
-  /* The app's global paragraph rhythm must not leak onto the card. */
+  /* The app's global paragraph size and line height must not leak onto the card. */
   font-size: inherit;
   line-height: inherit;
 }

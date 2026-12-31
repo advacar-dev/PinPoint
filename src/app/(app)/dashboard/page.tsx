@@ -157,7 +157,7 @@ export default async function DashboardPage(): Promise<React.JSX.Element> {
                     <CardHeader>
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1">
-                          <CardTitle className="text-base text-foreground mb-1">
+                          <CardTitle className="text-foreground mb-1">
                             {machine.name}
                           </CardTitle>
                           <p className="text-xs text-muted-foreground">
@@ -198,7 +198,7 @@ export default async function DashboardPage(): Promise<React.JSX.Element> {
                     <CardHeader>
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1">
-                          <CardTitle className="text-base text-success mb-1">
+                          <CardTitle className="text-success mb-1">
                             {machine.name}
                           </CardTitle>
                           <p className="text-xs text-success/80">

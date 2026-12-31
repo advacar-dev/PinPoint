@@ -1,26 +1,25 @@
 """End-to-end tests for worktree_reap.py (PP-49x5, PP-5o7b).
 
-The command deletes worktrees and Docker resources, so these tests pin the
+The command deletes worktrees and Supabase stacks, so these tests pin the
 predicates that decide what goes:
 
 - A finished worktree is reaped only on positive proof: merged-SHA equality
   (never `merge-base --is-ancestor`: PinPoint squash-merges, so a merged tip is
   never an ancestor of `main`), or "carries nothing" (clean, zero commits ahead,
   a day old). The absence of a PR proves nothing — an agent mid-task has none.
-- An orphan is a project_id no live worktree claims, and a slot is released
-  only once its stack is gone and its ports are closed.
-- A failed `gh` or Docker query is UNKNOWN, never zero: it is reported, and
-  nothing is removed on its strength.
+- An orphan stack is one of PinPoint's whose checkout is gone and which Git no
+  longer vouches for.
+- A failed `gh` query or `supabase stack list` is UNKNOWN, never zero: it is
+  reported, and nothing is removed on its strength.
 
-Real throwaway git repositories and worktrees. `gh` and `docker` are stubs on
-PATH — the docker stub plays both daemons (keyed by DOCKER_HOST) and, like
-Podman, rejects `volume ls --format '{{.Label ...}}'`. `worktree_cleanup.py` is
-a stub and the slot manifest a temp file: nothing here reaches GitHub, a real
-Docker daemon, or the real manifest.
+Real throwaway git repositories and worktrees. `gh` and `supabase` are stubs on
+PATH and `worktree_cleanup.py` is a stub: nothing here reaches GitHub or a real
+stack.
 """
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -34,10 +33,7 @@ pytestmark = pytest.mark.integration
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-import worktree_cleanup  # noqa: E402
 import worktree_reap as reap  # noqa: E402
-
-REMOTE = "ssh://bazzite"
 
 GH_STUB = """#!/usr/bin/env bash
 printf "%s\\n" "$PWD" >> "$GH_STUB_CWDS"
@@ -55,30 +51,21 @@ file="$GH_STUB_DIR/${branch//\\//__}.json"
 if [[ -f "$file" ]]; then cat "$file"; else echo "[]"; fi
 """
 
-DOCKER_STUB = """#!PYTHON
-import json, os, sys, time
+SUPABASE_STUB = """#!PYTHON
+import json, sys, time
 args = sys.argv[1:]
-host = os.environ.get("DOCKER_HOST", "local")
-with open(os.environ["DOCKER_STUB_LOG"], "a") as log:
-    log.write(json.dumps([host, *args]) + "\\n")
-daemon = json.load(open(os.environ["DOCKER_STUB_STATE"])).get(host, {})
-time.sleep(daemon.get("sleep", 0))
-kind = args[0] if args[0] in ("ps", "rm") else " ".join(args[:2])
-if kind in daemon.get("fail", {}):
-    code, message = daemon["fail"][kind]
-    print(message, file=sys.stderr)
-    sys.exit(code)
-if kind == "volume ls" and any(".Label" in a for a in args):
-    print("Error: template: ls:1:23: executing \\"ls\\" at <.Label>: can't evaluate "
-          "field Label in type *types.VolumeListReport", file=sys.stderr)
-    sys.exit(125)
-volumes = dict(daemon.get("volumes", []))
-if kind == "volume ls":
-    print("\\n".join(volumes))
-elif kind == "volume inspect":
-    print("\\n".join(f"{n}|{volumes[n]}" for n in args[4:] if n in volumes))
-elif kind == "ps":
-    print("\\n".join("|".join(row) for row in daemon.get("containers", [])))
+state = json.load(open(STATE))
+time.sleep(state["sleep"])
+verb = args[1]
+if verb in state["fail"]:
+    print(json.dumps({"error": {"message": state["fail"][verb]}}))
+    sys.exit(1)
+if verb == "destroy":
+    stack = args[args.index("--stack") + 1]
+    state["stacks"] = [s for s in state["stacks"] if s["id"] != stack]
+    state["destroyed"].append(stack)
+    json.dump(state, open(STATE, "w"))
+print(json.dumps({"stacks": state["stacks"]}))
 """
 
 FAKE_CLEANUP = """import json, sys
@@ -102,7 +89,7 @@ def executable(path: Path, content: str) -> None:
 
 
 class World:
-    """An origin, a checkout, its worktrees, and stubbed gh/docker/cleanup."""
+    """An origin, a checkout, its worktrees, and stubbed gh/supabase/cleanup."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -110,16 +97,12 @@ class World:
         self.bin = root / "bin"
         self.gh_data = root / "ghdata"
         self.gh_cwds = root / "gh-cwds"
-        self.docker_state_file = root / "docker-state.json"
-        self.docker_log = root / "docker-log.jsonl"
-        self.manifest = root / "worktree-slots.json"
+        self.supabase_file = root / "supabase-state.json"
         self.cleanup_calls_file = root / "cleanup-calls"
         self.cleanup_codes = root / "cleanup-codes.json"
         self.cleanup_script = root / "fake_cleanup.py"
-        self.open_slots: set[int] = set()
         self.mp: pytest.MonkeyPatch
         self.capsys: pytest.CaptureFixture[str]
-        self.docker: dict[str, dict[str, object]] = {}
         for directory in (self.repo, self.bin, self.gh_data):
             directory.mkdir()
         subprocess.run(
@@ -134,13 +117,18 @@ class World:
         git("remote", "add", "origin", str(root / "origin.git"), cwd=self.repo)
         self.commit_on_main("README.md", "hello\n")
         executable(self.bin / "gh", GH_STUB)
-        executable(self.bin / "docker", DOCKER_STUB.replace("PYTHON", sys.executable))
+        executable(
+            self.bin / "supabase",
+            SUPABASE_STUB.replace("PYTHON", sys.executable).replace(
+                "STATE", repr(str(self.supabase_file))
+            ),
+        )
         self.cleanup_script.write_text(
             f"CALLS = {str(self.cleanup_calls_file)!r}\n"
             f"CODES = {str(self.cleanup_codes)!r}\n" + FAKE_CLEANUP
         )
         self.fake_cleanup({})
-        self.save_docker()
+        self.set_supabase(stacks=[], destroyed=[], fail={}, sleep=0)
 
     # --- git and gh ---
 
@@ -181,40 +169,24 @@ class World:
             return []
         return self.cleanup_calls_file.read_text().splitlines()
 
-    # --- docker and slots ---
+    # --- supabase ---
 
-    def daemon(self, host: str) -> dict[str, object]:
-        return self.docker.setdefault(host, {"containers": [], "volumes": []})
+    def supabase(self) -> dict[str, object]:
+        if not self.supabase_file.exists():
+            return {}
+        return json.loads(self.supabase_file.read_text())
 
-    def save_docker(self) -> None:
-        self.docker_state_file.write_text(json.dumps(self.docker))
+    def set_supabase(self, **changes: object) -> None:
+        self.supabase_file.write_text(json.dumps({**self.supabase(), **changes}))
 
     def add_stack(
-        self, pid: str, workdir: str = "", host: str = "local", running: bool = True
+        self, stack_id: str, root: Path | str, name: str = "pinpoint"
     ) -> None:
-        """A project with one db volume and, unless stopped, one container."""
-        daemon = self.daemon(host)
-        if running:
-            daemon["containers"].append([f"supabase_db_{pid}", pid, workdir])  # type: ignore[union-attr]
-        daemon["volumes"].append([f"supabase_db_{pid}", pid])  # type: ignore[union-attr]
-        self.save_docker()
+        stack = {"id": stack_id, "name": name, "project_root": str(root)}
+        self.set_supabase(stacks=[*self.supabase()["stacks"], stack])  # type: ignore[misc]
 
-    def fail(self, kind: str, code: int, message: str, host: str = "local") -> None:
-        self.daemon(host).setdefault("fail", {})[kind] = [code, message]  # type: ignore[index]
-        self.save_docker()
-
-    def docker_calls(self, host: str = "local") -> list[list[str]]:
-        if not self.docker_log.exists():
-            return []
-        rows = [json.loads(line) for line in self.docker_log.read_text().splitlines()]
-        return [row[1:] for row in rows if row[0] == host]
-
-    def removals(self, host: str = "local") -> list[list[str]]:
-        return [
-            call
-            for call in self.docker_calls(host)
-            if call[0] == "rm" or call[:2] in (["network", "rm"], ["volume", "rm"])
-        ]
+    def destroyed(self) -> object:
+        return self.supabase()["destroyed"]
 
     def run(self, *extra: str) -> tuple[int, str, str]:
         """Run reap in-process; returns (exit code, stdout, stderr)."""
@@ -225,14 +197,8 @@ class World:
         return code, captured.out, captured.err
 
     def gone(self, name: str) -> str:
-        """A worktree path on this machine (under HOME) that no longer exists."""
+        """A checkout path that no longer exists."""
         return str(self.root / "gone" / name)
-
-    def set_slots(self, slots: dict[str, int]) -> None:
-        self.manifest.write_text(json.dumps({"version": 1, "slots": slots}))
-
-    def slots(self) -> dict[str, int]:
-        return json.loads(self.manifest.read_text())["slots"]
 
 
 @pytest.fixture
@@ -245,24 +211,8 @@ def world(
     monkeypatch.setenv("PATH", f"{built.bin}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("GH_STUB_DIR", str(built.gh_data))
     monkeypatch.setenv("GH_STUB_CWDS", str(built.gh_cwds))
-    monkeypatch.setenv("DOCKER_STUB_STATE", str(built.docker_state_file))
-    monkeypatch.setenv("DOCKER_STUB_LOG", str(built.docker_log))
-    # Gone worktree paths live under HOME, like a real one would.
-    monkeypatch.setenv("HOME", str(tmp_path))
-    for name in (
-        "GH_STUB_FAIL",
-        "DOCKER_HOST",
-        "DOCKER_CONTEXT",
-        "PINPOINT_REMOTE_DOCKER_HOST",
-        "PINPOINT_REMOTE_SUPABASE_HOST",
-        "PINPOINT_SUPABASE_BACKEND",
-    ):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(worktree_cleanup, "MANIFEST_PATH", built.manifest)
+    monkeypatch.delenv("GH_STUB_FAIL", raising=False)
     monkeypatch.setattr(reap, "CLEANUP_SCRIPT", built.cleanup_script)
-    monkeypatch.setattr(
-        reap, "slot_ports_in_use", lambda slot: slot in built.open_slots
-    )
     # A real /proc scan depends on the host; tests that care patch it back.
     monkeypatch.setattr(reap, "live_process_cwds", lambda: (set(), None))
     monkeypatch.chdir(tmp_path)  # the cwd guard must not see pytest's cwd
@@ -504,16 +454,14 @@ def test_branch_scopes_the_run_to_one_worktree_and_skips_orphans(world: World) -
     target = world.add_worktree("feat/landed")
     world.set_prs("feat/landed", merged(40, world.commit_in(target, "a.py", "1\n")))
     world.add_worktree("worktree-idle")
-    world.add_stack("pinpoint-dead")
-    world.set_slots({world.gone("dead"): 5})
+    world.add_stack("dead", world.gone("dead"))
 
     code, out, _ = world.run("--apply", "--quiet", "--branch", "feat/landed")
 
     assert code == reap.EXIT_OK
     assert world.cleanup_calls() == [str(target)]
     assert out == f"REAPED: {target}\n"
-    assert world.docker_calls() == []
-    assert world.slots() == {world.gone("dead"): 5}
+    assert world.destroyed() == []
 
     code, out, err = world.run("--apply", "--quiet", "--branch", "feat/gone")
 
@@ -533,471 +481,151 @@ def test_quiet_prints_one_nudge_line_and_only_when_there_is_something(
 
     assert (code, out) == (reap.EXIT_OK, "")
     assert err.splitlines() == [
-        "worktree-reap: 1 finished worktree(s), 0 orphan stack(s) and 0 orphan "
-        "slot(s) reclaimable (dry-run). Run `python3 scripts/worktree_reap.py` for "
-        "the report, `--apply` to reclaim."
+        "worktree-reap: 1 finished worktree(s) and 0 orphan stack(s) reclaimable "
+        "(dry-run). Run `python3 scripts/worktree_reap.py` for the report, "
+        "`--apply` to reclaim."
     ]
 
 
-# --- Orphans -----------------------------------------------------------------
+# --- Orphan stacks -----------------------------------------------------------
 
 
-def test_a_local_orphan_is_reported_then_removed_in_order(world: World) -> None:
-    """The local daemon runs only this machine's stacks, so a foreign-looking
-    workdir label does not protect one. Volumes are listed by label filter —
-    the stub, like Podman, rejects `volume ls --format '{{.Label ...}}'`."""
-    world.add_stack("pinpoint-dead", workdir="/Users/someone/Code/PinPoint/x")
-
-    code, _, err = world.run()
-
-    assert code == reap.EXIT_OK, err
-    assert "Supabase stacks on local Docker: 1 orphan(s)" in err
-    assert "pinpoint-dead: 1 container(s), 1 volume(s)" in err
-    assert world.removals() == []
-    ls = next(c for c in world.docker_calls() if c[:2] == ["volume", "ls"])
-    assert "label=com.supabase.cli.project" in ls
-    assert not any(".Label" in arg for arg in ls)
-
-    code, _, err = world.run("--apply")
-
-    assert code == reap.EXIT_OK, err
-    assert world.removals() == [
-        ["rm", "-f", "supabase_db_pinpoint-dead"],
-        ["network", "rm", "supabase_network_pinpoint-dead"],
-        ["volume", "rm", "supabase_db_pinpoint-dead"],
-    ]
-
-
-def test_stacks_of_live_worktrees_and_the_main_worktree_are_never_orphans(
-    world: World,
-) -> None:
-    """Every stack here is stopped (volumes only): "no container" must never
-    mean orphaned. The config.toml id wins; otherwise setup's derived id. A
-    stopped stack's network is already gone, which is not a failure."""
-    pinned = world.add_worktree("feat/renamed", age_hours=1)
-    (pinned / "supabase").mkdir()
-    (pinned / "supabase/config.toml").write_text('project_id = "pinpoint-pinned"\n')
-    derived = world.add_worktree("feat/derived", age_hours=1)
-    detached = world.add_worktree("")
-    for pid in (
-        "pinpoint-pinned",
-        reap.derive_project_id(derived, "feat/derived"),
-        reap.derive_project_id(detached, "HEAD"),
-        "pinpoint-main",  # the main worktree's derived id
-        "pinpoint-dead",
-    ):
-        world.add_stack(pid, running=False)
-    # An id no worktree claims (config.toml unreadable, branch renamed), but its
-    # container's workdir is a worktree that still exists: never an orphan.
-    world.add_stack("pinpoint-unclaimed-but-live", workdir=str(derived))
-    world.fail("network rm", 1, "Error: network supabase_network_x not found")
-
-    code, _, err = world.run("--apply")
-
-    assert code == reap.EXIT_OK, err
-    assert "FAILED" not in err
-    assert world.removals() == [
-        ["network", "rm", "supabase_network_pinpoint-dead"],
-        ["volume", "rm", "supabase_db_pinpoint-dead"],
-    ]
-
-
-def test_a_live_worktree_whose_project_id_cant_be_read_makes_stacks_unknown(
-    world: World,
-) -> None:
-    """Its branch was renamed, so the derived id is not its stack's id, and a
-    stopped stack has no workdir label to tie it to the worktree. Guessing
-    would delete its database; nothing is counted or removed instead."""
-    renamed = world.add_worktree("feat/renamed-later", age_hours=1)
-    (renamed / "supabase/config.toml").mkdir(parents=True)  # unreadable
-    world.add_stack("pinpoint-feat-original-name", running=False)
-    gone = world.gone("dead")
-    world.add_stack("pinpoint-dead", workdir=gone)
-    world.set_slots({gone: 5})
-
-    code, _, err = world.run("--quiet")
-
-    assert code == reap.EXIT_OK
-    assert "UNKNOWN, not zero: Supabase stacks on local Docker" in err
-
-    code, _, err = world.run("--apply")
-
-    assert code == reap.EXIT_FAILED
-    assert f"supabase/config.toml of {renamed}" in err
-    assert world.removals() == []
-    assert world.slots() == {gone: 5}
-
-
-def test_a_failed_container_removal_keeps_network_volumes_and_slot(
-    world: World,
-) -> None:
-    gone = world.gone("dead")
-    world.add_stack("pinpoint-dead", workdir=gone)
-    world.set_slots({gone: 5})
-    world.fail("rm", 1, "permission denied")
-
-    code, _, err = world.run("--apply")
-
-    assert code == reap.EXIT_FAILED
-    assert "FAILED removing pinpoint-dead's container(s) on local Docker" in err
-    assert "permission denied" in err
-    assert world.removals() == [["rm", "-f", "supabase_db_pinpoint-dead"]]
-    assert world.slots() == {gone: 5}
-
-
-@pytest.mark.parametrize("query", ["volume ls", "volume inspect", "ps"])
-def test_a_failed_docker_query_is_unknown_never_zero(
-    world: World,
-    query: str,
-) -> None:
-    """PP-5o7b: a swallowed failure once read as `0 volume(s)`, and ~557 MB of
-    orphan volumes piled up behind a silent nudge."""
-    gone = world.gone("dead")
-    world.add_stack("pinpoint-dead", workdir=gone)
-    world.set_slots({gone: 5})
-    world.fail(query, 1, "Cannot connect to the Docker daemon")
-
-    code, _, err = world.run()
-
-    assert code == reap.EXIT_OK
-    assert "Supabase stacks on local Docker: UNKNOWN, not zero" in err
-    assert "Cannot connect to the Docker daemon" in err
-    assert "orphan(s)" not in err
-    assert f"slot 5 {gone}: held — Docker state UNKNOWN on local Docker" in err
-
-    code, _, err = world.run("--quiet")
-
-    assert code == reap.EXIT_OK
-    assert "UNKNOWN, not zero: Supabase stacks on local Docker" in err
-
-    code, _, _ = world.run("--apply")
-
-    assert code == reap.EXIT_FAILED
-    assert world.removals() == []
-    assert world.slots() == {gone: 5}
-
-
-def test_a_slot_is_released_only_once_its_stack_is_gone_and_its_ports_closed(
-    world: World,
-) -> None:
-    """A reused slot must never collide with a leftover stack's ports."""
-    free, busy, stacked = world.gone("free"), world.gone("busy"), world.gone("stacked")
+def test_only_pinpoint_stacks_whose_checkout_is_gone_are_orphans(world: World) -> None:
     live = world.add_worktree("feat/live", age_hours=1)
-    world.set_slots({free: 1, busy: 2, stacked: 3, str(live): 4})
-    world.open_slots.add(2)
-    world.add_stack("pinpoint-stacked", workdir=f"{stacked}/.agent/tmp")
+    world.add_stack("main", world.repo)
+    world.add_stack("live", live)
+    world.add_stack("other-project", world.gone("another-app"), name="default")
+    world.add_stack("dead", world.gone("deleted"))
+    # Started with a bare `supabase start`, so without our name, but in a
+    # worktree of this repository.
+    world.add_stack("unnamed", world.repo / ".claude/worktrees/x", name="default")
 
     code, _, err = world.run()
 
     assert code == reap.EXIT_OK, err
-    assert f"slot 1 {free}: reclaimable" in err
-    assert f"slot 2 {busy}: held — its Supabase ports are still open" in err
-    assert f"slot 3 {stacked}: held — stack pinpoint-stacked still references it" in err
-    assert f"slot 4 {live}" not in err
-    assert len(world.slots()) == 4
+    assert "2 orphan(s)" in err
+    assert world.gone("deleted") in err
+    assert world.destroyed() == []
 
     code, _, err = world.run("--apply")
 
     assert code == reap.EXIT_OK, err
-    assert world.slots() == {busy: 2, str(live): 4}
+    assert sorted(world.destroyed()) == ["dead", "unnamed"]  # type: ignore[call-overload]
 
 
-# --- Remote backend ----------------------------------------------------------
-
-
-def test_a_remote_orphan_is_removed_through_docker_host_and_its_slot_freed(
+def test_a_locked_unmounted_worktree_keeps_its_stack_and_a_deleted_one_does_not(
     world: World,
 ) -> None:
-    world.mp.setenv("PINPOINT_REMOTE_DOCKER_HOST", REMOTE)
-    gone = world.gone("dead")
-    world.add_stack("pinpoint-dead", workdir=gone, host=REMOTE)
-    world.set_slots({gone: 5})
+    """Both directories are missing and Git lists both; only the deleted one is
+    marked prunable. A locked worktree may sit on an unmounted drive."""
+    for name in ("locked", "crashed"):
+        path = world.add_worktree(name, age_hours=1)
+        world.add_stack(name, path)
+        if name == "locked":
+            git("worktree", "lock", str(path), cwd=world.repo)
+        shutil.rmtree(path)
 
-    code, _, err = world.run("--apply")
+    code, _, err = world.run("--orphans-only", "--apply")
 
     assert code == reap.EXIT_OK, err
-    assert f"Supabase stacks on {REMOTE}: 1 orphan(s)" in err
-    assert world.removals(REMOTE) == [
-        ["rm", "-f", "supabase_db_pinpoint-dead"],
-        ["network", "rm", "supabase_network_pinpoint-dead"],
-        ["volume", "rm", "supabase_db_pinpoint-dead"],
-    ]
-    assert world.removals() == []
-    assert world.slots() == {}
+    assert world.destroyed() == ["crashed"]
 
 
-def test_remote_stacks_that_are_not_this_machines_orphans_are_never_removed(
-    world: World,
+def test_a_clone_on_an_unmounted_drive_keeps_its_stack(
+    world: World, tmp_path: Path
 ) -> None:
-    """Crabbox runners (even under this machine's paths), the remote host's own
-    checkouts, and a live worktree whose labels point at its old path. A stopped
-    stack has volumes only and volumes carry no workdir label, so it cannot be
-    attributed: it is reported for a person, and it holds no slot."""
-    world.mp.setenv("PINPOINT_REMOTE_DOCKER_HOST", REMOTE)
-    world.add_stack("pinpoint-stopped", host=REMOTE, running=False)
-    world.set_slots({world.gone("stopped"): 6})
-    moved = world.add_worktree("feat/moved", age_hours=1)
-    (moved / "supabase").mkdir()
-    (moved / "supabase/config.toml").write_text('project_id = "pinpoint-moved"\n')
-    world.add_stack("pinpoint-moved", workdir=world.gone("old-path"), host=REMOTE)
-    world.add_stack(
-        "pinpoint-runner-crabbox-2", workdir=world.gone("crabbox"), host=REMOTE
-    )
-    world.add_stack(
-        "pinpoint-bazzite-checkout", workdir="/var/home/froeht/PinPoint", host=REMOTE
-    )
-    # Another Mac with the same home path: gone here, but never this machine's
-    # worktree (no slot manifest entry), so a path under HOME is not ownership.
-    world.add_stack("pinpoint-other-mac", workdir=world.gone("other-mac"), host=REMOTE)
+    """Git knows nothing of a separate clone, so only the path can tell that its
+    drive is away rather than the clone deleted."""
+    volumes = tmp_path / "Volumes"
+    (volumes / "Mounted").mkdir(parents=True)
+    world.mp.setattr(reap, "MOUNT_PARENTS", {str(volumes)})
+    world.add_stack("unmounted", volumes / "Away/code/PinPoint")
+    world.add_stack("deleted", volumes / "Mounted/code/PinPoint")
 
-    code, _, err = world.run("--apply")
+    code, _, err = world.run("--orphans-only", "--apply")
 
     assert code == reap.EXIT_OK, err
-    assert f"Supabase stacks on {REMOTE}: 0 orphan(s)" in err
-    assert "pinpoint-stopped: 1 volume(s) with no workdir label" in err
-    assert world.removals(REMOTE) == []
-    assert "crabbox" not in err
-    assert "bazzite-checkout" not in err
-    assert "other-mac" not in err
-    assert world.slots() == {}  # nothing references the path; its ports are closed
+    assert world.destroyed() == ["deleted"]
 
 
-@pytest.mark.parametrize(
-    ("setup", "reason"),
-    [
-        ("unreachable", "ssh: connect to host bazzite port 22: Operation timed out"),
-        ("docker-host-unset", "PINPOINT_REMOTE_DOCKER_HOST is unset"),
-        ("backend-unreadable", "PINPOINT_REMOTE_DOCKER_HOST is unset"),
-    ],
-)
-def test_an_unreadable_remote_is_unknown_and_holds_slots(
-    world: World,
-    setup: str,
-    reason: str,
-) -> None:
-    gone = world.gone("dead")
-    world.set_slots({gone: 5})
-    if setup == "unreachable":
-        world.mp.setenv("PINPOINT_REMOTE_DOCKER_HOST", REMOTE)
-        world.add_stack("pinpoint-dead", workdir=gone, host=REMOTE)
-        world.fail("volume ls", 255, reason, host=REMOTE)
-    elif setup == "docker-host-unset":  # a live worktree's .env.local says remote
-        live = world.add_worktree("feat/remote", age_hours=1)
-        (live / ".env.local").write_text("PINPOINT_SUPABASE_BACKEND=remote\n")
-    else:  # an unreadable .env.local might say remote, so it can't count as local
-        live = world.add_worktree("feat/unreadable", age_hours=1)
-        (live / ".env.local").mkdir()
+def test_an_unreadable_stack_list_is_unknown_never_zero(world: World) -> None:
+    world.add_stack("dead", world.gone("dead"))
+    world.set_supabase(fail={"list": "registry is corrupt"})
 
     code, _, err = world.run("--quiet")
 
     assert code == reap.EXIT_OK
-    assert "UNKNOWN, not zero: Supabase stacks on" in err
+    assert "UNKNOWN, not zero: Supabase stacks" in err
 
     code, _, err = world.run("--apply")
 
     assert code == reap.EXIT_FAILED
-    assert reason in err
-    assert world.removals(REMOTE) == []
-    assert world.slots() == {gone: 5}
+    assert "registry is corrupt" in err
+    assert world.destroyed() == []
 
 
-def test_an_unreadable_slot_manifest_is_unknown_never_zero(world: World) -> None:
-    """The manifest is how a deleted worktree's remote stack is known to be
-    this machine's; without it neither those stacks nor the slots are zero."""
-    world.mp.setenv("PINPOINT_REMOTE_DOCKER_HOST", REMOTE)
-    world.add_stack("pinpoint-dead", workdir=world.gone("dead"), host=REMOTE)
-    world.manifest.write_text("{not json")
+def test_a_failed_destroy_fails_the_run(world: World) -> None:
+    world.add_stack("dead", world.gone("dead"))
+    world.set_supabase(fail={"destroy": "Docker is not running"})
 
-    code, _, err = world.run("--quiet")
-
-    assert code == reap.EXIT_OK
-    assert f"Supabase stacks on {REMOTE}, slots of deleted worktrees" in err
-
-    code, _, err = world.run("--apply")
+    code, _, err = world.run("--orphans-only", "--apply")
 
     assert code == reap.EXIT_FAILED
-    assert "the slot manifest can't be read" in err
-    assert world.removals(REMOTE) == []
-    assert world.manifest.read_text() == "{not json"
+    assert "FAILED removing dead" in err
+    assert "Docker is not running" in err
+    assert "Removed 0 of 1 orphan stack(s)." in err
 
 
-@pytest.mark.parametrize("flags", [("--quiet",), ()], ids=["quiet", "briefing"])
-def test_a_dry_run_bounds_every_docker_call(
-    world: World, flags: tuple[str, ...]
-) -> None:
-    """A hung remote daemon must read as UNKNOWN within the report budget, so it
-    never stalls a dry run."""
+def test_a_dry_run_bounds_a_hung_cli(world: World) -> None:
     world.mp.setattr(reap, "REPORT_BUDGET_SECONDS", 1.0)
-    world.mp.setenv("PINPOINT_REMOTE_DOCKER_HOST", REMOTE)
-    world.daemon(REMOTE)["sleep"] = 30
-    world.save_docker()
+    world.set_supabase(sleep=30)
     started = time.monotonic()
 
-    code, _, err = world.run(*flags)
+    code, _, err = world.run("--quiet")
 
     assert time.monotonic() - started < 10
     assert code == reap.EXIT_OK
-    assert f"Supabase stacks on {REMOTE}" in err
     assert "UNKNOWN, not zero" in err
 
 
 # --- --orphans-only mode (§6.5–6.6) ------------------------------------------
 
 
-def test_orphans_only_reclaims_only_orphans_and_never_touches_live_worktrees(
-    world: World,
-) -> None:
-    """Even when merged or settled-empty live worktrees exist on disk,
-    `--orphans-only --apply` must NEVER inspect them, NEVER call `gh`, and
-    NEVER delete them — reclaiming only orphaned stacks and gone slots."""
+def test_orphans_only_never_inspects_or_removes_live_worktrees(world: World) -> None:
     landed = world.add_worktree("feat/landed")
     world.set_prs("feat/landed", merged(60, world.commit_in(landed, "a.py", "1\n")))
     idle = world.add_worktree("worktree-idle")
-    live_stopped = world.add_worktree("feat/live-stopped", age_hours=1)
-    (live_stopped / "supabase").mkdir()
-    (live_stopped / "supabase/config.toml").write_text(
-        'project_id = "pinpoint-live-stopped"\n'
-    )
-    world.add_stack("pinpoint-live-stopped", running=False)
-    world.add_stack(reap.derive_project_id(idle, "worktree-idle"), workdir=str(idle))
+    world.add_stack("idle", idle)
+    world.add_stack("dead", world.gone("dead"))
 
-    gone = world.gone("deleted-by-antigravity")
-    gone_free = world.gone("deleted-no-stack")
-    world.add_stack("pinpoint-orphan-stack", workdir=gone)
-    world.set_slots({gone: 7, gone_free: 10, str(landed): 8, str(live_stopped): 9})
-
-    # Dry-run reports orphans without Finished worktrees or gh calls.
     code, out, err = world.run("--orphans-only")
-    assert code == reap.EXIT_OK, err
-    assert out == ""
+
+    assert (code, out) == (reap.EXIT_OK, ""), err
     assert "Finished worktrees" not in err
-    assert "Supabase stacks on local Docker: 1 orphan(s)" in err
-    assert "pinpoint-orphan-stack" in err
-    assert (
-        f"slot 7 {gone}: held — stack pinpoint-orphan-stack still references it" in err
-    )
-    assert f"slot 10 {gone_free}: reclaimable" in err
     assert "--orphans-only --apply" in err
-    assert not world.gh_cwds.exists()
-    assert world.cleanup_calls() == []
-    assert world.removals() == []
+    assert world.destroyed() == []
 
-    # --apply removes only the orphan stack and gone slots; live worktrees survive.
     code, out, err = world.run("--orphans-only", "--apply")
-    assert code == reap.EXIT_OK, err
-    assert out == ""
+
+    assert (code, out) == (reap.EXIT_OK, ""), err
     assert not world.gh_cwds.exists()
     assert world.cleanup_calls() == []
-    assert landed.exists() and idle.exists() and live_stopped.exists()
-    assert world.removals() == [
-        ["rm", "-f", "supabase_db_pinpoint-orphan-stack"],
-        ["network", "rm", "supabase_network_pinpoint-orphan-stack"],
-        ["volume", "rm", "supabase_db_pinpoint-orphan-stack"],
-    ]
-    assert world.slots() == {str(landed): 8, str(live_stopped): 9}
-    assert "Removed 1 of 1 orphan stack(s), released 2 of 2 slot(s)." in err
-
-
-def test_orphans_only_reclaims_stack_of_rm_rf_deleted_unpruned_worktree(
-    world: World,
-) -> None:
-    """When Antigravity or a crash deletes a worktree directory directly
-    without `git worktree prune`, `git worktree list` still lists it as
-    prunable. `--orphans-only --apply` must treat its stack and slot as
-    orphans because its directory is gone from disk."""
-    import shutil
-
-    doomed = world.add_worktree("feat/crashed", age_hours=1)
-    pid = reap.derive_project_id(doomed, "feat/crashed")
-    world.add_stack(pid, workdir=str(doomed))
-    world.set_slots({str(doomed): 12})
-
-    # Delete directory directly without `git worktree remove` or `prune`.
-    shutil.rmtree(doomed)
-    assert not doomed.exists()
-
-    code, _, err = world.run("--orphans-only", "--apply")
-
-    assert code == reap.EXIT_OK, err
-    assert world.cleanup_calls() == []
-    assert world.removals() == [
-        ["rm", "-f", f"supabase_db_{pid}"],
-        ["network", "rm", f"supabase_network_{pid}"],
-        ["volume", "rm", f"supabase_db_{pid}"],
-    ]
-    assert world.slots() == {}
-
-
-def test_orphans_only_reclaims_remote_orphans_and_respects_unknown(
-    world: World,
-) -> None:
-    """Remote orphans belonging to this machine are reclaimed under
-    `--orphans-only --apply`, while unreachable Docker stays UNKNOWN and fails
-    `--apply` without releasing slots."""
-    world.mp.setenv("PINPOINT_REMOTE_DOCKER_HOST", REMOTE)
-    gone = world.gone("remote-dead")
-    world.add_stack("pinpoint-remote-dead", workdir=gone, host=REMOTE)
-    world.set_slots({gone: 5})
-
-    world.fail("volume ls", 255, "ssh: connection refused", host=REMOTE)
-    code, _, err = world.run("--orphans-only", "--apply")
-    assert code == reap.EXIT_FAILED
-    assert "UNKNOWN, not zero" in err
-    assert world.removals(REMOTE) == []
-    assert world.slots() == {gone: 5}
-
-    # Once reachable again, the remote orphan stack and slot are reclaimed.
-    world.daemon(REMOTE)["fail"] = {}
-    world.save_docker()
-    code, _, err = world.run("--orphans-only", "--apply")
-    assert code == reap.EXIT_OK, err
-    assert world.removals(REMOTE) == [
-        ["rm", "-f", "supabase_db_pinpoint-remote-dead"],
-        ["network", "rm", "supabase_network_pinpoint-remote-dead"],
-        ["volume", "rm", "supabase_db_pinpoint-remote-dead"],
-    ]
-    assert world.slots() == {}
+    assert landed.exists() and idle.exists()
+    assert world.destroyed() == ["dead"]
+    assert "Removed 1 of 1 orphan stack(s)." in err
 
 
 def test_orphans_only_quiet_nudge_and_clean_silence(world: World) -> None:
-    """Under `--orphans-only --quiet`, live reapable worktrees stay silent;
-    only orphans trigger a nudge, and `--apply --quiet` is silent when clean."""
+    """Live reapable worktrees stay silent; only orphans trigger the nudge."""
     world.add_worktree("worktree-idle")  # would be REAP in normal mode
     assert world.run("--orphans-only", "--quiet") == (reap.EXIT_OK, "", "")
     assert world.run("--orphans-only", "--apply", "--quiet") == (reap.EXIT_OK, "", "")
 
-    gone = world.gone("dead-slot")
-    world.set_slots({gone: 4})
+    world.add_stack("dead", world.gone("dead"))
     code, out, err = world.run("--orphans-only", "--quiet")
     assert (code, out) == (reap.EXIT_OK, "")
-    assert "0 orphan stack(s) and 1 orphan slot(s) reclaimable (dry-run)" in err
+    assert "worktree-reap: 1 orphan stack(s) reclaimable (dry-run)" in err
     assert "--orphans-only --apply" in err
-
-
-def test_orphans_only_protects_locked_unmounted_worktree_stack_and_slot(
-    world: World,
-) -> None:
-    """A locked worktree whose directory is temporarily missing (e.g., an
-    unmounted volume) is NOT marked `prunable` by git and must keep protecting
-    its Supabase stack and slot under `--orphans-only --apply`."""
-    import shutil
-
-    unmounted = world.add_worktree("feat/unmounted", age_hours=1)
-    pid = reap.derive_project_id(unmounted, "feat/unmounted")
-    git("worktree", "lock", str(unmounted), cwd=world.repo)
-    world.add_stack(pid, workdir=str(unmounted))
-    world.set_slots({str(unmounted): 13})
-
-    # Simulate the volume being temporarily unmounted while git still locks it.
-    shutil.rmtree(unmounted)
-    assert not unmounted.exists()
-
-    code, _, err = world.run("--orphans-only", "--apply")
-
-    assert code == reap.EXIT_OK, err
-    assert world.cleanup_calls() == []
-    assert world.removals() == []
-    assert world.slots() == {str(unmounted): 13}
 
 
 def test_orphans_only_is_mutually_exclusive_with_branch(world: World) -> None:

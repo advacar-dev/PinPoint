@@ -12,8 +12,8 @@ fail() {
   exit 1
 }
 
-[[ -f .env.local ]] || fail ".env.local is missing" "python3 scripts/worktree_setup.py"
-# worktree_setup.py writes both keys as plain KEY=value lines.
+[[ -f .env.local ]] || fail ".env.local is missing"
+# supabase_stack.py writes both keys as plain KEY=value lines.
 env_value() {
   local line
   line=$(grep -E "^(export[[:space:]]+)?$1=" .env.local | tail -n 1) || true
@@ -24,11 +24,10 @@ env_value() {
 POSTGRES_URL="${POSTGRES_URL:-$(env_value POSTGRES_URL)}"
 NEXT_PUBLIC_SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL:-$(env_value NEXT_PUBLIC_SUPABASE_URL)}"
 [[ -n "$POSTGRES_URL" && -n "$NEXT_PUBLIC_SUPABASE_URL" ]] \
-  || fail ".env.local lacks POSTGRES_URL or NEXT_PUBLIC_SUPABASE_URL" "python3 scripts/worktree_setup.py"
+  || fail ".env.local lacks POSTGRES_URL or NEXT_PUBLIC_SUPABASE_URL"
 
 # Report host:port only; never print the URL's credentials. Which hosts may be
-# reset (localhost, or a PINPOINT_DEV_DB_HOSTS dev stack) is db:fast-reset's
-# call: assert-local-db.mjs.
+# reset is db:fast-reset's call: assert-local-db.mjs.
 db_target="${POSTGRES_URL#*@}"
 db_target="${db_target%%/*}"
 
@@ -46,7 +45,7 @@ command -v psql >/dev/null || fail "psql is not installed" "install the PostgreS
 if ! applied=$(psql "$POSTGRES_URL" -XqAt -F ' ' \
   -c "SELECT created_at, hash FROM drizzle.__drizzle_migrations" 2>&1); then
   [[ "$applied" == *'relation "drizzle.__drizzle_migrations" does not exist'* ]] \
-    || fail "could not read migrations at ${db_target}: ${applied}" "python3 scripts/worktree_setup.py"
+    || fail "could not read migrations at ${db_target}: ${applied}"
   applied=""
 fi
 # shellcheck disable=SC2016  # a Node program, not shell

@@ -105,7 +105,7 @@ export function CollectionCollaborators({
   return (
     <div>
       <p className="text-sm font-semibold">People with access</p>
-      <p className="mb-2 text-xs text-muted-foreground">
+      <p className="mt-1 mb-2 text-xs text-muted-foreground">
         Editors can add or remove machines and rename this collection. They
         can&apos;t delete it, change the share link, or manage this list.
       </p>

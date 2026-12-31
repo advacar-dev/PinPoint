@@ -46,7 +46,7 @@ function CardTitle({
   return (
     <Heading
       data-slot="card-title"
-      className={cn("text-balance leading-none font-semibold", className)}
+      className={cn("text-balance text-base font-semibold", className)}
       {...props}
     >
       {children}

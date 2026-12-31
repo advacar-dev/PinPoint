@@ -116,13 +116,12 @@ You need this only for what `dev:lite` leaves out: E2E tests, Discord sign-in, p
 - `psql`, the PostgreSQL client: `brew install libpq && brew link --force libpq` on macOS, `sudo apt install postgresql-client` on Debian or Ubuntu
 
 ```bash
-cp .env.example .env.local
 pnpm run supabase:start
 pnpm run db:reset
 pnpm run dev
 ```
 
-`.env.example` works as it is. The first start downloads the Supabase images, and `db:reset` creates the tables and sample data. Open <http://localhost:3000>. You are signed in as a sample admin. Next time, you only need `pnpm run supabase:start` and `pnpm run dev`.
+The first start downloads the Supabase images and writes `.env.local` with the addresses of your own stack, and `db:reset` creates the tables and sample data. Open <http://localhost:3000>. You are signed in as a sample admin. Next time, you only need `pnpm run supabase:start` and `pnpm run dev`.
 
 ### Database Changes
 

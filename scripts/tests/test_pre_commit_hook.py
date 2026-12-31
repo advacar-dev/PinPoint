@@ -184,13 +184,17 @@ def test_git_diff_failure_fails_closed_before_lint_staged(tmp_path: Path) -> Non
     assert not pnpm_log.exists()
 
 
-def test_blocks_root_checkout_detached_head_when_worktree_manifest_exists(
+def test_blocks_root_checkout_detached_head_when_it_has_linked_worktrees(
     tmp_path: Path,
 ) -> None:
     repo, pnpm_log, env = _init_repo(tmp_path)
-    slot_manifest = Path(env["HOME"]) / ".config" / "pinpoint" / "worktree-slots.json"
-    slot_manifest.parent.mkdir(parents=True, exist_ok=True)
-    slot_manifest.write_text("{}\n")
+    subprocess.run(
+        ["git", "worktree", "add", "-b", "linked", str(tmp_path / "linked")],
+        cwd=repo,
+        env=env,
+        check=True,
+        capture_output=True,
+    )
 
     # Detach HEAD in the root checkout (.git is a directory) — branch is "HEAD", not "main".
     subprocess.run(

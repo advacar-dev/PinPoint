@@ -276,7 +276,7 @@ export function MachineTagEditor({
             className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-outline-variant"
           />
           <TagEditorPanel
-            title={<SheetTitle className="text-base">Edit tags</SheetTitle>}
+            title={<SheetTitle>Edit tags</SheetTitle>}
             onClose={() => setSheetOpen(false)}
             editing={editing}
             canCreate={canCreate}

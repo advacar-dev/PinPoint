@@ -1,9 +1,8 @@
-"""Unit tests for worktree_setup.py env merging and port allocation."""
+"""Unit tests for worktree_setup.py: dev ports, launch.json and dependency install."""
 
-import contextlib
 import json
-import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -12,440 +11,123 @@ import pytest
 # Add scripts directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+import worktree_setup
 from worktree_setup import (
     DEFAULT_INSTALL_TIMEOUT,
+    DEV_PORT_FILE,
     EXIT_READY,
     FAILURE_CLASS_INSTALL,
     FAILURE_CLASS_MISSING_TOOL,
     FAILURE_CLASS_TIMEOUT,
     FAILURE_CLASS_TOOLCHAIN_CONFIG,
-    LOCAL_SUPABASE_PUBLISHABLE_KEY,
-    LOCAL_SUPABASE_SERVICE_ROLE_KEY,
-    MANAGED_ENV_KEYS,
     MAX_INSTALL_TIMEOUT,
     BootstrapToolchain,
     BootstrapToolPins,
-    PortConfig,
     RuntimeDiagnostics,
     RuntimeInfo,
-    allocate_slot,
-    branch_to_project_id,
     collect_runtime_diagnostics,
-    derive_project_id,
-    generate_config_toml,
+    dev_port,
     generate_launch_json,
     install_dependencies,
     main,
-    merge_env_local,
-    parse_env_file,
-    prune_manifest,
+    parse_env_text,
     read_bootstrap_tool_versions,
-    read_pinned_project_id,
     resolve_brainstorm_server_path,
     resolve_install_timeout,
     resolve_preinstalled_toolchain,
-    resolve_project_id,
-    resolve_supabase_backend,
 )
-
-
-@pytest.fixture(autouse=True)
-def _no_ambient_backend_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Tim's Mac exports remote-backend defaults; tests must not inherit them."""
-    for name in (
-        "PINPOINT_SUPABASE_BACKEND",
-        "PINPOINT_SET_SUPABASE_BACKEND",
-        "PINPOINT_REMOTE_SUPABASE_HOST",
-        "PINPOINT_RESERVED_SLOTS",
-    ):
-        monkeypatch.delenv(name, raising=False)
-
 
 # Testing philosophy for worktree setup
 # ────────────────────────────────────────────────────────────────────────────
 # Worktree setup is infrastructure code: it runs once per worktree, fails
-# benignly (config not generated → fixable manually), and any error surfaces
+# benignly (launch.json not generated → fixable manually), and any error surfaces
 # immediately on the next branch switch. We primarily test by running it.
 #
 # Keep unit tests minimal. Focus on logic that's hard to verify by usage —
-# parsing env files, port allocation, ID derivation, JSON manifest correctness.
+# parsing env files and port allocation.
 # Don't add unit tests for git/subprocess interactions; those tests test mocks
 # more than real behavior, and the integration path (run the post-checkout
 # hook in a real worktree) is faster and more accurate.
 
 
-class TestParseEnvFile:
-    """Test env file parsing."""
-
-    def test_parses_key_value_pairs(self, tmp_path: Path) -> None:
-        env_file = tmp_path / ".env.local"
-        env_file.write_text("FOO=bar\nBAZ=qux\n")
-
-        result = parse_env_file(env_file)
-
-        assert result == {"FOO": "bar", "BAZ": "qux"}
-
-    def test_ignores_comments(self, tmp_path: Path) -> None:
-        env_file = tmp_path / ".env.local"
-        env_file.write_text("# This is a comment\nFOO=bar\n# Another comment\n")
-
-        result = parse_env_file(env_file)
-
-        assert result == {"FOO": "bar"}
-
-    def test_ignores_blank_lines(self, tmp_path: Path) -> None:
-        env_file = tmp_path / ".env.local"
-        env_file.write_text("FOO=bar\n\n\nBAZ=qux\n")
-
-        result = parse_env_file(env_file)
-
-        assert result == {"FOO": "bar", "BAZ": "qux"}
-
-    def test_handles_values_with_equals(self, tmp_path: Path) -> None:
-        env_file = tmp_path / ".env.local"
-        env_file.write_text(
-            "POSTGRES_URL=postgresql://user:pass@host:5432/db?sslmode=require\n"
-        )
-
-        result = parse_env_file(env_file)
-
-        assert (
-            result["POSTGRES_URL"]
-            == "postgresql://user:pass@host:5432/db?sslmode=require"
-        )
-
-    def test_strips_whitespace(self, tmp_path: Path) -> None:
-        env_file = tmp_path / ".env.local"
-        env_file.write_text("  FOO  =  bar  \n")
-
-        result = parse_env_file(env_file)
-
-        assert result == {"FOO": "bar"}
-
-    def test_empty_value(self, tmp_path: Path) -> None:
-        env_file = tmp_path / ".env.local"
-        env_file.write_text("EMPTY_KEY=\n")
-
-        result = parse_env_file(env_file)
-
-        assert result == {"EMPTY_KEY": ""}
+def test_parse_env_text_reads_values_and_skips_the_rest() -> None:
+    text = "# NOTE=no\n\nexport A = 1\nURL=postgres://h/db?a=b\nEMPTY=\nnot a line\n"
+    assert parse_env_text(text) == {
+        "A": "1",
+        "URL": "postgres://h/db?a=b",
+        "EMPTY": "",
+    }
 
 
-class TestMergeEnvLocal:
-    """Test the merge_env_local function."""
+class TestDevPort:
+    """Real repositories: the port lives in the worktree's private Git directory."""
 
     @pytest.fixture
-    def port_config(self) -> PortConfig:
-        return PortConfig(slot=40, project_id="pinpoint-test", name="test-worktree")
+    def repo(self, tmp_path: Path) -> Path:
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        self._git(repo, "init", "-q", "-b", "main")
+        self._git(
+            repo,
+            *("-c", "user.name=T", "-c", "user.email=t@example.invalid"),
+            *("-c", "commit.gpgsign=false"),
+            *("commit", "-q", "--allow-empty", "-m", "x"),
+        )
+        return repo
 
-    def test_overwrites_supabase_keys_with_static_values(
-        self, tmp_path: Path, port_config: PortConfig
+    def _git(self, cwd: Path, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+    def _worktree(self, repo: Path, name: str) -> Path:
+        path = repo.parent / name
+        self._git(repo, "worktree", "add", "-q", "-b", name, str(path))
+        return path
+
+    def test_worktrees_get_distinct_ports_and_keep_them(self, repo: Path) -> None:
+        first, second = self._worktree(repo, "a"), self._worktree(repo, "b")
+
+        assert (dev_port(first), dev_port(second)) == (3010, 3020)
+
+        self._git(first, "checkout", "-q", "-b", "renamed")
+        assert (dev_port(first), dev_port(second)) == (3010, 3020)
+
+    def test_a_removed_worktrees_port_is_reused(self, repo: Path) -> None:
+        first, second = self._worktree(repo, "a"), self._worktree(repo, "b")
+        dev_port(first), dev_port(second)
+
+        self._git(repo, "worktree", "remove", "--force", str(first))
+
+        assert dev_port(self._worktree(repo, "c")) == 3010
+
+    def test_a_port_from_an_older_env_file_is_kept(self, repo: Path) -> None:
+        """Both for the worktree itself and for one that has not been set up
+        again since: the newcomer must not take a port that is in use."""
+        old, new = self._worktree(repo, "a"), self._worktree(repo, "b")
+        (old / ".env.local").write_text("PORT=3010\n")
+
+        assert dev_port(new) == 3020
+        assert dev_port(old) == 3010
+
+    def test_a_copied_env_file_does_not_share_its_port(self, repo: Path) -> None:
+        first, second = self._worktree(repo, "a"), self._worktree(repo, "b")
+        dev_port(first)
+        (second / ".env.local").write_text("PORT=3010\n")
+
+        assert dev_port(second) == 3020
+
+    def test_the_main_checkout_uses_its_own_env_file_or_3000(self, repo: Path) -> None:
+        assert dev_port(repo) == 3000
+        (repo / ".env.local").write_text('PORT="3456"\n')
+        assert dev_port(repo) == 3456
+        assert not (repo / ".git" / DEV_PORT_FILE).exists()
+
+    def test_running_out_of_ports_is_an_error(
+        self, repo: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        env_file = tmp_path / ".env.local"
-        env_file.write_text(
-            "NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321\n"
-            "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=old-key\n"
-            "SUPABASE_SERVICE_ROLE_KEY=old-role-key\n"
-        )
-
-        result = merge_env_local(tmp_path, port_config)
-
-        assert (
-            f"NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY={LOCAL_SUPABASE_PUBLISHABLE_KEY}"
-            in result
-        )
-        assert f"SUPABASE_SERVICE_ROLE_KEY={LOCAL_SUPABASE_SERVICE_ROLE_KEY}" in result
-
-    def test_updates_port_dependent_keys(
-        self, tmp_path: Path, port_config: PortConfig
-    ) -> None:
-        env_file = tmp_path / ".env.local"
-        env_file.write_text(
-            "NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321\n"
-            "PORT=3000\n"
-            "POSTGRES_URL=postgresql://postgres:postgres@localhost:54322/postgres\n"
-        )
-
-        result = merge_env_local(tmp_path, port_config)
-
-        # slot 40: API = 54321 + 4000 = 58321, Next.js = 3000 + 400 = 3400,
-        # DB = 54322 + 4000 = 58322, Pooler = 54329 + 4000 = 58329
-        assert "NEXT_PUBLIC_SUPABASE_URL=http://localhost:58321" in result
-        assert "PORT=3400" in result
-        assert (
-            "POSTGRES_URL=postgresql://postgres:postgres@localhost:58322/postgres"
-            in result
-        )
-        assert (
-            "POSTGRES_URL_NON_POOLING=postgresql://postgres:postgres@localhost:58322/postgres"
-            in result
-        )
-        assert (
-            "POSTGRES_POOLER_URL=postgresql://postgres.pooler-dev:postgres@localhost:58329/postgres"
-            in result
-        )
-
-    def test_preserves_custom_variables(
-        self, tmp_path: Path, port_config: PortConfig
-    ) -> None:
-        env_file = tmp_path / ".env.local"
-        env_file.write_text(
-            "NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321\n"
-            "MY_CUSTOM_VAR=custom_value\n"
-            "ANOTHER_CUSTOM=another_value\n"
-        )
-
-        result = merge_env_local(tmp_path, port_config)
-
-        assert "MY_CUSTOM_VAR=custom_value" in result
-        assert "ANOTHER_CUSTOM=another_value" in result
-
-    def test_fresh_file_has_static_supabase_keys(
-        self, tmp_path: Path, port_config: PortConfig
-    ) -> None:
-        result = merge_env_local(tmp_path, port_config)
-
-        assert (
-            f"NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY={LOCAL_SUPABASE_PUBLISHABLE_KEY}"
-            in result
-        )
-        assert f"SUPABASE_SERVICE_ROLE_KEY={LOCAL_SUPABASE_SERVICE_ROLE_KEY}" in result
-        assert "http://localhost:58321" in result
-
-    def test_includes_header_comment(
-        self, tmp_path: Path, port_config: PortConfig
-    ) -> None:
-        result = merge_env_local(tmp_path, port_config)
-
-        assert "PORTS MANAGED BY worktree_setup.py" in result
-        assert "other keys preserved" in result
-
-    def test_includes_dev_autologin_defaults(
-        self, tmp_path: Path, port_config: PortConfig
-    ) -> None:
-        result = merge_env_local(tmp_path, port_config)
-
-        assert "DEV_AUTOLOGIN_ENABLED=true" in result
-        assert "DEV_AUTOLOGIN_EMAIL=admin@test.com" in result
-        assert "DEV_AUTOLOGIN_PASSWORD=TestPassword123" in result
-
-    def test_email_config_uses_correct_ports(
-        self, tmp_path: Path, port_config: PortConfig
-    ) -> None:
-        result = merge_env_local(tmp_path, port_config)
-
-        # slot 40: inbucket = 54324 + 4000 = 58324, smtp = 54325 + 4000 = 58325
-        assert "INBUCKET_PORT=58324" in result
-        assert "MAILPIT_PORT=58324" in result
-        assert "INBUCKET_SMTP_PORT=58325" in result
-        assert "MAILPIT_SMTP_PORT=58325" in result
-
-
-class TestSupabaseBackend:
-    """Backend choice: stored per worktree, defaulted from the environment."""
-
-    @pytest.fixture
-    def port_config(self) -> PortConfig:
-        return PortConfig(slot=40, project_id="pinpoint-test", name="test-worktree")
-
-    def test_defaults_to_local_on_localhost(
-        self, tmp_path: Path, port_config: PortConfig
-    ) -> None:
-        result = merge_env_local(tmp_path, port_config)
-
-        assert "PINPOINT_SUPABASE_BACKEND=local" in result
-        assert "NEXT_PUBLIC_SUPABASE_URL=http://localhost:58321" in result
-        assert "MAILPIT_HOST=localhost" in result
-
-    def test_environment_default_selects_remote_host_for_a_new_worktree(
-        self, tmp_path: Path, port_config: PortConfig, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("PINPOINT_SUPABASE_BACKEND", "remote")
-        monkeypatch.setenv("PINPOINT_REMOTE_SUPABASE_HOST", "bazzite")
-
-        result = merge_env_local(tmp_path, port_config)
-
-        assert "PINPOINT_SUPABASE_BACKEND=remote" in result
-        assert "NEXT_PUBLIC_SUPABASE_URL=http://bazzite:58321" in result
-        assert (
-            "POSTGRES_URL=postgresql://postgres:postgres@bazzite:58322/postgres"
-            in result
-        )
-        assert (
-            "POSTGRES_POOLER_URL=postgresql://postgres.pooler-dev:postgres@bazzite:58329/postgres"
-            in result
-        )
-        assert "MAILPIT_HOST=bazzite" in result
-        # The browser and Next.js stay on this machine.
-        assert "NEXT_PUBLIC_SITE_URL=http://localhost:3400" in result
-
-    def test_stored_choice_survives_a_different_environment_default(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        (tmp_path / ".env.local").write_text("PINPOINT_SUPABASE_BACKEND=local\n")
-        monkeypatch.setenv("PINPOINT_SUPABASE_BACKEND", "remote")
-        monkeypatch.setenv("PINPOINT_REMOTE_SUPABASE_HOST", "bazzite")
-
-        assert resolve_supabase_backend(tmp_path / ".env.local") == (
-            "local",
-            "localhost",
-        )
-
-    def test_existing_worktree_without_a_stored_choice_stays_local(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Its stack and data live on this machine; the default must not move it."""
-        (tmp_path / ".env.local").write_text(
-            "NEXT_PUBLIC_SUPABASE_URL=http://localhost:54321\n"
-        )
-        monkeypatch.setenv("PINPOINT_SUPABASE_BACKEND", "remote")
-        monkeypatch.setenv("PINPOINT_REMOTE_SUPABASE_HOST", "bazzite")
-
-        assert resolve_supabase_backend(tmp_path / ".env.local") == (
-            "local",
-            "localhost",
-        )
-
-    def test_explicit_switch_replaces_the_stored_choice(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        (tmp_path / ".env.local").write_text("PINPOINT_SUPABASE_BACKEND=local\n")
-        monkeypatch.setenv("PINPOINT_SET_SUPABASE_BACKEND", "remote")
-        monkeypatch.setenv("PINPOINT_REMOTE_SUPABASE_HOST", "bazzite")
-
-        assert resolve_supabase_backend(tmp_path / ".env.local") == (
-            "remote",
-            "bazzite",
-        )
-
-    def test_remote_without_a_host_falls_back_to_local(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        monkeypatch.setenv("PINPOINT_SUPABASE_BACKEND", "remote")
-
-        assert resolve_supabase_backend(tmp_path / ".env.local") == (
-            "local",
-            "localhost",
-        )
-        assert "PINPOINT_REMOTE_SUPABASE_HOST is unset" in capsys.readouterr().err
-
-    def test_stored_remote_keeps_its_host_without_the_shell_setting(
-        self, tmp_path: Path
-    ) -> None:
-        (tmp_path / ".env.local").write_text(
-            "PINPOINT_SUPABASE_BACKEND=remote\nMAILPIT_HOST=bazzite\n"
-        )
-
-        assert resolve_supabase_backend(tmp_path / ".env.local") == (
-            "remote",
-            "bazzite",
-        )
-
-    def test_unknown_backend_falls_back_to_local(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("PINPOINT_SUPABASE_BACKEND", "cloud")
-
-        assert resolve_supabase_backend(tmp_path / ".env.local") == (
-            "local",
-            "localhost",
-        )
-
-
-class TestManagedKeys:
-    """Test the managed key set."""
-
-    def test_managed_keys_complete(self) -> None:
-        expected_managed = {
-            "PINPOINT_SUPABASE_BACKEND",
-            "NEXT_PUBLIC_SUPABASE_URL",
-            "POSTGRES_URL",
-            "POSTGRES_URL_NON_POOLING",
-            "POSTGRES_POOLER_URL",
-            "PORT",
-            "NEXT_PUBLIC_SITE_URL",
-            "EMAIL_TRANSPORT",
-            "MAILPIT_HOST",
-            "MAILPIT_PORT",
-            "MAILPIT_SMTP_PORT",
-            "INBUCKET_PORT",
-            "INBUCKET_SMTP_PORT",
-            "DEV_AUTOLOGIN_ENABLED",
-            "DEV_AUTOLOGIN_EMAIL",
-            "DEV_AUTOLOGIN_PASSWORD",
-            "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
-            "SUPABASE_SERVICE_ROLE_KEY",
-            "UNSUBSCRIBE_SIGNING_SECRET",
-        }
-        assert MANAGED_ENV_KEYS == expected_managed
-
-
-class TestPortConfig:
-    """Test PortConfig slot-based calculations."""
-
-    def test_slot_1(self) -> None:
-        config = PortConfig(slot=1, project_id="test", name="test")
-        assert config.nextjs_port == 3010
-        assert config.api_port == 54421
-        assert config.db_port == 54422
-        assert config.shadow_port == 54420
-        assert config.pooler_port == 54429
-        assert config.inbucket_port == 54424
-        assert config.smtp_port == 54425
-        assert config.pop3_port == 54426
-        assert config.brainstorm_port == 49001
-        assert config.site_url == "http://localhost:3010"
-
-    def test_slot_40(self) -> None:
-        config = PortConfig(slot=40, project_id="test", name="test")
-        assert config.nextjs_port == 3400
-        assert config.api_port == 58321
-        assert config.db_port == 58322
-        assert config.site_url == "http://localhost:3400"
-
-    def test_slot_96_max(self) -> None:
-        config = PortConfig(slot=96, project_id="test", name="test")
-        assert config.nextjs_port == 3960
-        assert config.api_port == 63921
-        # All ports stay within the 54xxx-63xxx range expected by integration tests
-        assert config.inbucket_port == 63924
-        assert config.pooler_port == 63929
-
-    def test_generate_config_toml_remaps_pooler_port(self, tmp_path: Path) -> None:
-        template = tmp_path / "supabase" / "config.toml.template"
-        template.parent.mkdir(parents=True)
-        template.write_text(
-            'project_id = "pinpoint"\n'
-            "[db]\nport = 54322\n"
-            '[db.pooler]\nenabled = true\nport = 54329\npool_mode = "transaction"\n'
-        )
-        config = PortConfig(slot=13, project_id="pinpoint-pooler", name="pooler")
-
-        rendered = generate_config_toml(tmp_path, config)
-
-        assert "enabled = true" in rendered
-        assert 'pool_mode = "transaction"' in rendered
-        assert "port = 55622" in rendered
-        assert "port = 55629" in rendered
-        assert "54329" not in rendered
-
-
-class TestBrainstormPort:
-    """Test brainstorm port allocation per slot."""
-
-    @pytest.mark.parametrize("slot", [1, 19, 96])
-    def test_brainstorm_port_formula(self, slot: int) -> None:
-        config = PortConfig(slot=slot, project_id="test", name="test")
-        assert config.brainstorm_port == 49000 + slot
-
-    def test_port_config_has_brainstorm_attribute(self) -> None:
-        config = PortConfig(slot=5, project_id="test", name="test")
-        # PortConfig exposes a brainstorm_port accessor.
-        assert hasattr(config, "brainstorm_port")
-        assert isinstance(config.brainstorm_port, int)
+        monkeypatch.setattr(worktree_setup, "WORKTREE_DEV_PORTS", range(3010, 3020, 10))
+        dev_port(self._worktree(repo, "a"))
+        with pytest.raises(RuntimeError, match="no free dev-server port"):
+            dev_port(self._worktree(repo, "b"))
 
 
 class TestResolveBrainstormServerPath:
@@ -550,17 +232,12 @@ class TestResolveBrainstormServerPath:
 class TestGenerateLaunchJson:
     """Test .claude/launch.json generation with optional brainstorm entry."""
 
-    @pytest.fixture
-    def port_config(self) -> PortConfig:
-        return PortConfig(slot=7, project_id="pinpoint-test", name="test-worktree")
-
     def _read_launch(self, worktree_path: Path) -> dict[str, object]:
         return json.loads((worktree_path / ".claude" / "launch.json").read_text())
 
     def test_includes_brainstorm_when_resolver_returns_path(
         self,
         tmp_path: Path,
-        port_config: PortConfig,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         resolved = "/fake/plugins/superpowers/9.9.9/skills/brainstorming/scripts/start-server.sh"
@@ -568,7 +245,7 @@ class TestGenerateLaunchJson:
             "worktree_setup.resolve_brainstorm_server_path", lambda: resolved
         )
 
-        generate_launch_json(tmp_path, port_config)
+        generate_launch_json(tmp_path, 3070)
         data = self._read_launch(tmp_path)
 
         configs = data["configurations"]
@@ -585,17 +262,16 @@ class TestGenerateLaunchJson:
             "run",
             "dev",
         ]
-        assert next_dev["port"] == port_config.nextjs_port
+        assert next_dev["port"] == 3070
 
         next_lite = next(c for c in configs if c["name"] == "next-lite")
-        # slot 7 → 4070, and the server must be told the port the config names
+        # 3070 + 1000, and the server must be told the port the config names
         assert next_lite["port"] == 4070
         assert next_lite["runtimeArgs"][-2:] == ["--port", "4070"]
 
         brainstorm = next(c for c in configs if c["name"] == "brainstorm")
-        # slot 7 → 49007
+        # 3070 → 49007
         assert brainstorm["port"] == 49007
-        assert brainstorm["port"] == port_config.brainstorm_port
         assert brainstorm["runtimeExecutable"] == "bash"
 
         runtime_args = brainstorm["runtimeArgs"]
@@ -608,14 +284,13 @@ class TestGenerateLaunchJson:
     def test_omits_brainstorm_when_resolver_returns_none(
         self,
         tmp_path: Path,
-        port_config: PortConfig,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         monkeypatch.setattr(
             "worktree_setup.resolve_brainstorm_server_path", lambda: None
         )
 
-        generate_launch_json(tmp_path, port_config)
+        generate_launch_json(tmp_path, 3070)
         data = self._read_launch(tmp_path)
 
         configs = data["configurations"]
@@ -623,417 +298,6 @@ class TestGenerateLaunchJson:
         names = [c["name"] for c in configs]
         assert names == ["next-dev", "next-lite"]
         assert all(c["name"] != "brainstorm" for c in configs)
-
-
-class TestManifest:
-    """Test manifest load/save/prune/allocate."""
-
-    @pytest.fixture(autouse=True)
-    def _use_tmp_manifest(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Redirect MANIFEST_PATH to a temp directory for each test.
-
-        Also fake the port probe: a real one would see whatever Supabase stacks
-        the developer has running. Ports in `self.open_ports` answer; the rest
-        refuse.
-        """
-        self.manifest_path = tmp_path / "worktree-slots.json"
-        monkeypatch.setattr("worktree_setup.MANIFEST_PATH", self.manifest_path)
-        self.open_ports: set[tuple[str, int]] = set()
-        self.unreachable: set[str] = set()
-        self.probed: list[tuple[str, int]] = []
-
-        def fake_connect(address: tuple[str, int], timeout: float) -> object:
-            assert 0 < timeout <= 1
-            self.probed.append(address)
-            if address in self.open_ports:
-                return contextlib.nullcontext()
-            if address[0] in self.unreachable:
-                raise TimeoutError(address)
-            raise ConnectionRefusedError(address)
-
-        monkeypatch.setattr("worktree_setup.socket.create_connection", fake_connect)
-
-    def test_prune_removes_nonexistent_paths(self, tmp_path: Path) -> None:
-        existing_dir = tmp_path / "exists"
-        existing_dir.mkdir()
-        slots = {str(existing_dir): 1, "/nonexistent/path": 2}
-        pruned = prune_manifest(slots)
-        assert pruned == {str(existing_dir): 1}
-
-    def test_allocate_assigns_lowest_free_slot(self, tmp_path: Path) -> None:
-        wt1 = tmp_path / "wt1"
-        wt1.mkdir()
-        wt2 = tmp_path / "wt2"
-        wt2.mkdir()
-
-        slot1 = allocate_slot(str(wt1))
-        slot2 = allocate_slot(str(wt2))
-
-        assert slot1 == 1
-        assert slot2 == 2
-
-    def test_allocate_reuses_freed_slots(self, tmp_path: Path) -> None:
-        wt1 = tmp_path / "wt1"
-        wt1.mkdir()
-        wt2 = tmp_path / "wt2"
-        wt2.mkdir()
-
-        allocate_slot(str(wt1))
-        allocate_slot(str(wt2))
-
-        # Remove wt1 directory — prune will free slot 1
-        wt1.rmdir()
-
-        wt3 = tmp_path / "wt3"
-        wt3.mkdir()
-        slot3 = allocate_slot(str(wt3))
-        assert slot3 == 1  # Reuses the freed slot
-
-    def test_gone_worktree_with_closed_ports_is_pruned(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("PINPOINT_REMOTE_SUPABASE_HOST", "bazzite")
-
-        assert prune_manifest({"/gone/worktree": 2}) == {}
-        # Slot 2: API 54521, DB 54522, Pooler 54529, on this machine and on the remote host.
-        assert self.probed == [
-            ("127.0.0.1", 54521),
-            ("127.0.0.1", 54522),
-            ("127.0.0.1", 54529),
-            ("bazzite", 54521),
-            ("bazzite", 54522),
-            ("bazzite", 54529),
-        ]
-
-    def test_gone_worktree_with_open_pooler_port_keeps_its_slot(
-        self, tmp_path: Path
-    ) -> None:
-        gone = tmp_path / "gone"
-        gone.mkdir()
-        assert allocate_slot(str(gone)) == 1
-        gone.rmdir()
-        self.open_ports.add(("127.0.0.1", 54429))  # slot 1's Supavisor pooler port
-
-        fresh = tmp_path / "fresh"
-        fresh.mkdir()
-
-        assert allocate_slot(str(fresh)) == 2
-
-    def test_an_unreachable_remote_host_keeps_the_slot(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Only a refused connection proves a port free; a timeout is a guess."""
-        monkeypatch.setenv("PINPOINT_REMOTE_SUPABASE_HOST", "bazzite")
-        self.unreachable.add("bazzite")
-
-        assert prune_manifest({"/gone/worktree": 2}) == {"/gone/worktree": 2}
-
-    def test_probing_is_capped_and_unprobed_entries_are_kept(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """allocate_slot holds the manifest lock while it prunes."""
-        monkeypatch.setattr("worktree_setup.PRUNE_PROBE_BUDGET_SECONDS", 0)
-
-        assert prune_manifest({"/gone/a": 2, "/gone/b": 3}) == {
-            "/gone/a": 2,
-            "/gone/b": 3,
-        }
-        assert self.probed == []
-
-    def test_gone_worktree_whose_stack_still_answers_keeps_its_slot(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """rm -rf skips cleanup; the stack still holds the slot's ports."""
-        monkeypatch.setenv("PINPOINT_REMOTE_SUPABASE_HOST", "bazzite")
-        gone = tmp_path / "gone"
-        gone.mkdir()
-        assert allocate_slot(str(gone)) == 1
-        gone.rmdir()
-        self.open_ports.add(("bazzite", 54422))  # slot 1's DB port, remote
-
-        fresh = tmp_path / "fresh"
-        fresh.mkdir()
-
-        assert allocate_slot(str(fresh)) == 2
-        slots = json.loads(self.manifest_path.read_text())["slots"]
-        assert slots == {str(gone): 1, str(fresh): 2}
-
-    def test_allocate_skips_reserved_slots(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("PINPOINT_RESERVED_SLOTS", "1, 3,junk")
-        slots = []
-        for name in ("wt1", "wt2", "wt3"):
-            wt = tmp_path / name
-            wt.mkdir()
-            slots.append(allocate_slot(str(wt)))
-
-        assert slots == [2, 4, 5]
-
-    def test_allocate_returns_existing_slot(self, tmp_path: Path) -> None:
-        wt = tmp_path / "wt"
-        wt.mkdir()
-
-        slot1 = allocate_slot(str(wt))
-        slot2 = allocate_slot(str(wt))
-
-        assert slot1 == slot2  # Same worktree gets same slot
-
-
-class TestBranchToProjectId:
-    """Test branch name to project ID conversion."""
-
-    def test_simple_branch_name(self) -> None:
-        assert branch_to_project_id("my-feature") == "pinpoint-my-feature"
-
-    def test_feature_branch_with_slash(self) -> None:
-        assert branch_to_project_id("feat/my-feature") == "pinpoint-feat-my-feature"
-
-    def test_uppercase_is_lowercased(self) -> None:
-        assert branch_to_project_id("Fix/MyBug") == "pinpoint-fix-mybug"
-
-    def test_special_characters_replaced(self) -> None:
-        assert (
-            branch_to_project_id("feat/add_new@feature!")
-            == "pinpoint-feat-add-new-feature"
-        )
-
-    def test_no_double_hyphens(self) -> None:
-        result = branch_to_project_id("/my-feature")
-        assert "--" not in result
-        assert result == "pinpoint-my-feature"
-
-    def test_multiple_consecutive_special_chars(self) -> None:
-        assert (
-            branch_to_project_id("feat///multiple___chars")
-            == "pinpoint-feat-multiple-chars"
-        )
-
-    def test_long_branch_name_truncated(self) -> None:
-        long_name = "a" * 100
-        result = branch_to_project_id(long_name)
-        assert len(result) <= 40
-
-    def test_trailing_special_chars_stripped(self) -> None:
-        result = branch_to_project_id("my-feature///")
-        assert not result.endswith("-")
-
-    def test_long_branch_uses_hash_suffix(self) -> None:
-        # The branch from PP-xwm casework that triggered Docker overflow.
-        long_branch = "feat/e2e-cleanup-admin-discord-downgrade-PP-t8o"
-        result = branch_to_project_id(long_branch)
-        assert len(result) == 40
-        assert result.startswith("pinpoint-feat-e2e-cleanup-admin")
-        # 8-char hex hash suffix joined by a single "-"
-        assert re.match(r"^pinpoint-.{22}-[0-9a-f]{8}$", result), result
-
-    def test_long_branch_hash_is_deterministic(self) -> None:
-        long_branch = "feat/some-very-long-branch-name-that-exceeds-the-cap"
-        assert branch_to_project_id(long_branch) == branch_to_project_id(long_branch)
-
-    def test_long_branches_with_common_prefix_get_distinct_ids(self) -> None:
-        # Same first N chars but different tail → hash must disambiguate.
-        a = branch_to_project_id("feat/very-long-shared-prefix-branch-alpha")
-        b = branch_to_project_id("feat/very-long-shared-prefix-branch-beta")
-        assert a != b
-
-    def test_long_branch_no_trailing_hyphen_after_truncation(self) -> None:
-        # Construct a branch where the 31-char readable portion would end
-        # exactly on a hyphen — rstrip must clean it before joining the hash.
-        long_branch = "feat-aaaaaaaaaaaaaaaaaaaaa-bbb-cc"
-        result = branch_to_project_id(long_branch)
-        assert "--" not in result
-        assert len(result) <= 40
-
-    def test_boundary_40_char_branch_no_hash(self) -> None:
-        # Exactly 31 char sanitized → "pinpoint-" + 31 = 40 chars, no hash.
-        branch = "a" * 31
-        result = branch_to_project_id(branch)
-        assert result == f"pinpoint-{'a' * 31}"
-        assert len(result) == 40
-
-    def test_boundary_41_char_branch_uses_hash(self) -> None:
-        # 32 char sanitized → "pinpoint-" + 32 = 41 chars, hash applied.
-        branch = "a" * 32
-        result = branch_to_project_id(branch)
-        assert len(result) == 40
-        assert re.match(r"^pinpoint-a{22}-[0-9a-f]{8}$", result), result
-
-
-class TestPinnedProjectId:
-    """Test project_id pinning — the id must survive a branch rename (PP-4936)."""
-
-    def _write_config(self, worktree: Path, body: str) -> Path:
-        config = worktree / "supabase" / "config.toml"
-        config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text(body)
-        return config
-
-    def test_reads_generated_project_id(self, tmp_path: Path) -> None:
-        self._write_config(
-            tmp_path,
-            "# ⚠️ AUTO-GENERATED — DO NOT EDIT ⚠️\n"
-            'project_id = "pinpoint-worktree-old-branch"\n'
-            "[api]\nport = 54421\n",
-        )
-
-        assert read_pinned_project_id(tmp_path) == "pinpoint-worktree-old-branch"
-
-    def test_missing_config_is_not_pinned(self, tmp_path: Path) -> None:
-        # Fresh worktree: config.toml is gitignored, so it doesn't exist yet.
-        assert read_pinned_project_id(tmp_path) is None
-
-    def test_config_without_project_id_is_not_pinned(self, tmp_path: Path) -> None:
-        self._write_config(tmp_path, "[api]\nport = 54421\n")
-
-        assert read_pinned_project_id(tmp_path) is None
-
-    def test_commented_project_id_is_ignored(self, tmp_path: Path) -> None:
-        self._write_config(
-            tmp_path,
-            '# project_id = "pinpoint-commented-out"\nproject_id = "pinpoint-real"\n',
-        )
-
-        assert read_pinned_project_id(tmp_path) == "pinpoint-real"
-
-    def test_bare_template_id_is_not_pinnable(self, tmp_path: Path) -> None:
-        # config.toml.template ships `project_id = "pinpoint"`. Pinning that
-        # would give every worktree the same container names.
-        self._write_config(tmp_path, 'project_id = "pinpoint"\n')
-
-        assert read_pinned_project_id(tmp_path) is None
-
-    @pytest.mark.parametrize(
-        "value",
-        [
-            "not-pinpoint-prefixed",  # invisible to worktree_reap.py
-            "pinpoint-Has-Uppercase",  # not a legal Docker/Supabase id
-            "pinpoint-has_underscore",
-            "pinpoint-" + "a" * 40,  # over MAX_PROJECT_ID_LEN
-        ],
-    )
-    def test_malformed_ids_fall_back_to_derivation(
-        self, tmp_path: Path, value: str
-    ) -> None:
-        self._write_config(tmp_path, f'project_id = "{value}"\n')
-
-        assert read_pinned_project_id(tmp_path) is None
-        assert resolve_project_id(tmp_path, "feat/new") == "pinpoint-feat-new"
-
-    def test_hashed_max_length_id_is_pinnable(self, tmp_path: Path) -> None:
-        # Long branches (every `worktree-agent-*`/`feat/…-PP-…` name) hash to
-        # exactly MAX_PROJECT_ID_LEN. An off-by-one in the length gate would
-        # silently refuse to pin the most common case.
-        long_branch = "feat/pin-worktree-supabase-project-id-PP-4936"
-        derived = branch_to_project_id(long_branch)
-        assert len(derived) == 40
-
-        self._write_config(tmp_path, f'project_id = "{derived}"\n')
-
-        assert read_pinned_project_id(tmp_path) == derived
-        assert resolve_project_id(tmp_path, "some/other-branch") == derived
-
-    def test_trailing_newline_in_id_is_rejected(self, tmp_path: Path) -> None:
-        # A `$`-anchored check would accept this and write a corrupt id back.
-        self._write_config(tmp_path, 'project_id = "pinpoint-broken\n"\n')
-
-        assert read_pinned_project_id(tmp_path) is None
-
-    def test_unreadable_config_does_not_raise(self, tmp_path: Path) -> None:
-        # This runs from the post-checkout hook — an exception here would skip
-        # the rest of the worktree's config generation. A directory where
-        # config.toml should be (OSError) and undecodable bytes
-        # (UnicodeDecodeError) both have to come back as "not pinned".
-        (tmp_path / "supabase" / "config.toml").mkdir(parents=True)
-        assert read_pinned_project_id(tmp_path) is None
-
-        binary = tmp_path / "binary"
-        (binary / "supabase").mkdir(parents=True)
-        (binary / "supabase" / "config.toml").write_bytes(b"\xff\xfe\x00project_id")
-        assert read_pinned_project_id(binary) is None
-
-    def test_resolve_derives_from_branch_when_unpinned(self, tmp_path: Path) -> None:
-        assert resolve_project_id(tmp_path, "feat/thing") == "pinpoint-feat-thing"
-
-    def test_resolve_keeps_pinned_id_after_branch_rename(self, tmp_path: Path) -> None:
-        # The PP-4936 reproduction: worktree set up on one branch, then
-        # `git checkout -b` inside it. The stack is already running under the
-        # original id, so the id must not follow the branch.
-        self._write_config(tmp_path, 'project_id = "pinpoint-worktree-pbm-token"\n')
-
-        assert (
-            resolve_project_id(tmp_path, "feat/pbm-token-env-var")
-            == "pinpoint-worktree-pbm-token"
-        )
-
-    def test_generated_config_round_trips_its_own_id(self, tmp_path: Path) -> None:
-        # End-to-end: generate a config for branch A, then resolve for branch B
-        # and confirm A's id survives — i.e. regeneration is idempotent on the
-        # project_id even as the branch changes.
-        template = tmp_path / "supabase" / "config.toml.template"
-        template.parent.mkdir(parents=True)
-        template.write_text('project_id = "pinpoint"\n[api]\nport = 54321\n')
-
-        first = PortConfig(
-            slot=3,
-            project_id=resolve_project_id(tmp_path, "worktree-agent-abc"),
-            name="worktree-agent-abc",
-        )
-        (tmp_path / "supabase" / "config.toml").write_text(
-            generate_config_toml(tmp_path, first)
-        )
-
-        assert first.project_id == "pinpoint-worktree-agent-abc"
-        assert resolve_project_id(tmp_path, "feat/renamed") == first.project_id
-
-
-class TestDetachedProjectId:
-    """A detached HEAD reports branch "HEAD"; its id must come from the path."""
-
-    def test_detached_worktrees_at_different_paths_get_different_ids(
-        self, tmp_path: Path
-    ) -> None:
-        # Codex worktrees all end in /PinPoint, so the basename is not enough.
-        first = tmp_path / "codex" / "1a2b" / "PinPoint"
-        second = tmp_path / "codex" / "3c4d" / "PinPoint"
-        first.mkdir(parents=True)
-        second.mkdir(parents=True)
-
-        first_id = resolve_project_id(first, "HEAD")
-        second_id = resolve_project_id(second, "HEAD")
-
-        assert first_id != second_id
-        for project_id in (first_id, second_id):
-            assert re.fullmatch(r"pinpoint-pinpoint-[0-9a-f]{8}", project_id)
-            # Setup must be able to pin what it derives.
-            config = tmp_path / "pin" / "supabase" / "config.toml"
-            config.parent.mkdir(parents=True, exist_ok=True)
-            config.write_text(f'project_id = "{project_id}"\n')
-            assert read_pinned_project_id(tmp_path / "pin") == project_id
-
-    def test_long_basename_stays_within_the_id_cap(self, tmp_path: Path) -> None:
-        worktree = tmp_path / ("Very_Long.Worktree-Name-" * 3)
-        worktree.mkdir()
-
-        project_id = derive_project_id(worktree, "HEAD")
-
-        assert len(project_id) <= 40
-        assert re.fullmatch(r"pinpoint-[a-z0-9-]{1,20}-[0-9a-f]{8}", project_id)
-
-    def test_named_branches_still_derive_from_the_branch(self, tmp_path: Path) -> None:
-        assert resolve_project_id(tmp_path, "feat/thing") == branch_to_project_id(
-            "feat/thing"
-        )
-
-    def test_existing_pinned_id_still_wins_when_detached(self, tmp_path: Path) -> None:
-        # A stack started before this rule keeps running under its old id.
-        config = tmp_path / "supabase" / "config.toml"
-        config.parent.mkdir()
-        config.write_text('project_id = "pinpoint-head"\n')
-
-        assert resolve_project_id(tmp_path, "HEAD") == "pinpoint-head"
 
 
 class TestRuntimeDiagnostics:
@@ -1339,21 +603,12 @@ class TestWorktreeSetupMainReadiness:
 
     @pytest.fixture(autouse=True)
     def _setup_env(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        self.manifest_path = tmp_path / "worktree-slots.json"
-        monkeypatch.setattr("worktree_setup.MANIFEST_PATH", self.manifest_path)
         self.main_wt = tmp_path / "main_wt"
         self.main_wt.mkdir()
         self.linked_wt = tmp_path / "linked_wt"
         self.linked_wt.mkdir()
-        # Create template in linked_wt
-        supa = self.linked_wt / "supabase"
-        supa.mkdir()
-        (supa / "config.toml.template").write_text(
-            'project_id = "pinpoint"\n[api]\nport = 54321\n'
-        )
-
         monkeypatch.setattr("worktree_setup.get_main_worktree", lambda: self.main_wt)
-        monkeypatch.setattr("worktree_setup.get_branch", lambda: "feat/my-branch")
+        monkeypatch.setattr("worktree_setup.dev_port", lambda _path: 3010)
         monkeypatch.setattr("worktree_setup.Path.cwd", lambda: self.linked_wt)
 
     def test_main_worktree_noop_returns_ready(
@@ -1373,9 +628,9 @@ class TestWorktreeSetupMainReadiness:
         captured = capsys.readouterr()
         assert "status=ready" in captured.err
         assert "runtimes:" in captured.err
-        assert (self.linked_wt / ".env.local").exists()
-        assert (self.linked_wt / "supabase/config.toml").exists()
         assert (self.linked_wt / ".claude/launch.json").exists()
+        # The Supabase stack is created on demand, and .env.local with it.
+        assert not (self.linked_wt / ".env.local").exists()
 
     def test_install_failure_warns_but_keeps_the_worktree(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
@@ -1407,9 +662,7 @@ class TestWorktreeSetupMainReadiness:
         assert "WARNING dependencies not installed" in captured.err
         assert "failure_class=missing-tool" in captured.err
         assert "pnpm install --frozen-lockfile" in captured.err
-        # Generated files must still be written with 444 permissions
-        assert (self.linked_wt / ".env.local").exists()
-        assert (self.linked_wt / "supabase" / "config.toml").exists()
+        assert (self.linked_wt / ".claude/launch.json").exists()
 
     def test_failed_toolchain_resolution_never_probes_path_node_or_pnpm(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture

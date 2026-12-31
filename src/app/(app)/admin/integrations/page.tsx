@@ -112,7 +112,7 @@ export default async function AdminIntegrationsPage(): Promise<React.JSX.Element
             <Card data-testid="discord-integration-card">
               <SectionAnchor id={INTEGRATIONS_SECTION_IDS.discord} />
               <CardHeader>
-                <CardTitle>Discord</CardTitle>
+                <CardTitle className="text-xl">Discord</CardTitle>
                 <CardDescription>Bot notifications.</CardDescription>
                 <CardAction>
                   <HelpLink
@@ -130,7 +130,10 @@ export default async function AdminIntegrationsPage(): Promise<React.JSX.Element
                   <SectionAnchor
                     id={INTEGRATIONS_SECTION_IDS.discordConnection}
                   />
-                  <h3 id="discord-connection-heading" className="font-medium">
+                  <h3
+                    id="discord-connection-heading"
+                    className="text-base font-medium"
+                  >
                     Connection
                   </h3>
                   <DiscordConfigForm
@@ -151,7 +154,7 @@ export default async function AdminIntegrationsPage(): Promise<React.JSX.Element
                   />
                   <h3
                     id="discord-activity-summary-heading"
-                    className="font-medium"
+                    className="text-base font-medium"
                   >
                     Activity summary
                   </h3>
@@ -163,7 +166,7 @@ export default async function AdminIntegrationsPage(): Promise<React.JSX.Element
             <Card data-testid="pinballmap-integration-card">
               <SectionAnchor id={INTEGRATIONS_SECTION_IDS.pinballMap} />
               <CardHeader>
-                <CardTitle>Pinball Map</CardTitle>
+                <CardTitle className="text-xl">Pinball Map</CardTitle>
                 <CardDescription>
                   Syncs the tracked location&apos;s lineup and watches a region
                   for new machines.

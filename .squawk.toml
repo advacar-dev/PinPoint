@@ -1,5 +1,5 @@
 # Squawk PostgreSQL migration linter configuration.
-# Postgres major version matches supabase/config.toml.template (major_version = 17).
+# Postgres major version matches supabase/config.toml (major_version = 17).
 pg_version = "17.0"
 
 # Drizzle runs normal migrations inside a transaction block. Non-transactional

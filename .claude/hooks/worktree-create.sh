@@ -5,7 +5,7 @@
 # No lock or retry: the worktree branches off a commit SHA, and
 # `git worktree add -b <new> <sha>` writes no branch.* config, so parallel
 # dispatches never contend on .git/config.lock. Slot allocation in the
-# post-checkout hook has its own lock (worktree_setup.allocate_slot).
+# post-checkout hook has its own lock (worktree_setup.dev_port).
 #
 # Invocation: Claude Code calls this hook as a WorktreeCreate hook. The hook contract is
 #   JSON via stdin (not positional args). Registration in .claude/settings.json:
@@ -70,8 +70,8 @@ else
   NAME="$NAME_FIELD"
 fi
 
-# Match Claude Code's native naming so existing tooling (the cleanup hook, the
-# slot manifest) keeps recognizing the worktree.
+# Match Claude Code's native naming so existing tooling keeps recognizing the
+# worktree.
 BRANCH="worktree-${NAME}"
 
 # Always create under the main checkout (git lists it first). A session already in
