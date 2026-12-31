@@ -17,10 +17,11 @@
 #   {
 #     "session_id":        "<uuid>",
 #     "transcript_path":   "<path to .jsonl>",
-#     "cwd":               "<repo root absolute path>",   ← used as BASE_PATH
+#     "cwd":               "<session cwd>",               ← used as BASE_PATH
 #     "hook_event_name":   "WorktreeCreate",
 #     "worktree_id":       "<id>",                         ← used as NAME if present
 #     "worktree_path":     "<path>"                        ← used as WORKTREE_PATH if present
+#                                                            and not inside a linked worktree
 #   }
 #   Empirical (current Claude Code version fallback):
 #   {
@@ -73,11 +74,18 @@ fi
 # slot manifest) keeps recognizing the worktree.
 BRANCH="worktree-${NAME}"
 
-if [ -n "$WORKTREE_PATH_FIELD" ]; then
-  WORKTREE_PATH="$WORKTREE_PATH_FIELD"
-else
-  WORKTREE_PATH="${BASE_PATH}/.claude/worktrees/${NAME}"
-fi
+# Always create under the main checkout (git lists it first). A session already in
+# a worktree has that worktree as its cwd; nesting the new one there means removing
+# the outer worktree deletes the inner one's uncommitted work.
+WORKTREE_LIST=$(git -C "$BASE_PATH" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p' || true)
+MAIN_PATH=$(printf '%s\n' "$WORKTREE_LIST" | sed -n '1p')
+DEFAULT_PATH="${MAIN_PATH:-$BASE_PATH}/.claude/worktrees/${NAME}"
+WORKTREE_PATH="${WORKTREE_PATH_FIELD:-$DEFAULT_PATH}"
+while IFS= read -r linked; do
+  case "$WORKTREE_PATH" in
+    "$linked"/*) WORKTREE_PATH="$DEFAULT_PATH" ;;
+  esac
+done < <(printf '%s\n' "$WORKTREE_LIST" | sed '1d')
 
 # Ensure the parent directory exists before `git worktree add` tries to write.
 # (Claude Code's `name` is currently a flat `agent-<hex>` slug with no slashes,

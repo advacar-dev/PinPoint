@@ -24,6 +24,7 @@ import subprocess
 import sys
 import time
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -1243,6 +1244,17 @@ def list_worktrees(repo_dir: Path | None = None) -> dict[str, str]:
         elif line.startswith("branch refs/heads/") and current:
             worktrees[current] = line[len("branch refs/heads/") :]
     return worktrees
+
+
+def nested_worktrees(target: Path, worktrees: Iterable[str]) -> list[str]:
+    """The worktrees on disk strictly inside `target`. Removing `target` would
+    delete them too, uncommitted work included."""
+    parent = target.resolve()
+    return sorted(
+        path
+        for path in worktrees
+        if parent in Path(path).resolve().parents and Path(path).is_dir()
+    )
 
 
 def is_main_worktree(path: str | Path) -> bool:
