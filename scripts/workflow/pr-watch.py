@@ -458,8 +458,7 @@ def _watch_phase_ci(
                 if review_skip or (
                     review_status == "COMPLETED"
                     and _is_passing(review_conclusion)
-                    # A same-repo PR's job is skipped only on a draft; once it is
-                    # ready, a skip is a leftover, so wait for the review.
+                    # A skipped job is not a finished review, so wait for one.
                     and review_conclusion.upper() != "SKIPPED"
                 ):
                     threads = _unresolved_threads(pr)

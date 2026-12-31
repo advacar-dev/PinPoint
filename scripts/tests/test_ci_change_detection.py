@@ -464,7 +464,6 @@ def test_front_door_pr_author_and_fork_guard(ci_workflow: dict) -> None:
     for trusted in (
         "timothyfroehlich",
         "timothyfroehlich-agent",
-        "pinpoint-agent[bot]",
         "dependabot[bot]",
         "renovate[bot]",
         "claude[bot]",
@@ -487,6 +486,7 @@ def test_front_door_pr_author_and_fork_guard(ci_workflow: dict) -> None:
         ("advacar-dev/PinPoint", "timothyfroehlich-agent", True),
         ("advacar-dev/PinPoint", "dependabot[bot]", True),
         ("advacar-dev/PinPoint", "someone-else", False),
+        ("advacar-dev/PinPoint", "pinpoint-agent[bot]", False),
         ("Advacar-Dev/pinpoint", "someone-else", False),  # same repo, other case
         ("someone-else/PinPoint", "someone-else", True),
         ("", "someone-else", False),  # deleted fork: head.repo is null
@@ -533,13 +533,41 @@ def test_fork_pull_requests_reach_no_secret_write_token_or_self_hosted_runner(
             assert job["runs-on"].endswith("|| 'ubuntu-latest' }}"), name
 
 
-def test_claude_review_skips_fork_pull_requests_at_job_level() -> None:
-    """A skipped required check passes; a failed one would block every fork PR."""
+def test_claude_review_runs_only_on_ready_same_repository_pull_requests() -> None:
+    """Forks, drafts and merge_group runs reach no step that reviews or needs a secret.
+
+    The job itself has no `if`: GitHub does not evaluate a skipped job's name, so a
+    skip would report neither the required check nor the draft one.
+    """
     workflow = yaml.safe_load((WORKFLOWS_DIR / "claude-review.yaml").read_text("utf-8"))
-    assert workflow["jobs"]["review"]["if"] == (
-        "github.event_name == 'pull_request' && "
+    review = workflow["jobs"]["review"]
+    assert "if" not in review
+    assert review["env"]["REVIEW_APPLIES"] == (
+        "${{ github.event_name == 'pull_request' && "
         "github.event.pull_request.draft == false && "
-        "github.event.pull_request.head.repo.full_name == github.repository"
+        "github.event.pull_request.head.repo.full_name == github.repository }}"
+    )
+    no_review, *review_steps = review["steps"]
+    assert no_review["if"] == "env.REVIEW_APPLIES != 'true'"
+    applies = "env.REVIEW_APPLIES == 'true'"
+    for step in review_steps:
+        condition = step.get("if", "")
+        assert condition == applies or condition.startswith(f"{applies} && "), step[
+            "name"
+        ]
+        assert "||" not in condition, step["name"]
+
+
+def test_claude_review_reports_the_required_check_on_all_but_drafts() -> None:
+    """A draft reports under another name, so the required check stays missing there.
+
+    Fork PRs and merge_group runs keep the required name and pass it.
+    """
+    workflow = yaml.safe_load((WORKFLOWS_DIR / "claude-review.yaml").read_text("utf-8"))
+    assert workflow["jobs"]["review"]["name"] == (
+        "${{ github.event.pull_request.draft == true && "
+        "github.event.pull_request.head.repo.full_name == github.repository && "
+        "'Claude Review (skipped on draft)' || 'Claude Review' }}"
     )
 
 
