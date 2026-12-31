@@ -44,7 +44,6 @@ import argparse
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 from dataclasses import asdict, dataclass, field
@@ -53,10 +52,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gh_cli import run_gh  # noqa: E402
+from gh_cli import REPOSITORY, run_gh  # noqa: E402
 
-REPO_OWNER = "advacar-dev"
-REPO_NAME = "PinPoint"
+REPO_OWNER, REPO_NAME = REPOSITORY.split("/")
 CI_GATE_NAME = "CI Gate"
 CLAUDE_REVIEW_NAME = "Claude Review"
 
@@ -71,7 +69,6 @@ WATCH_TIMEOUT_SECONDS = 3600
 # this bounds the wait so a genuinely abandoned run still terminates.
 SUPERSEDED_GATE_GRACE = 180  # seconds
 
-REPOSITORY = f"{REPO_OWNER}/{REPO_NAME}"
 CONFLICT_STATES = ("DIRTY", "CONFLICTING")
 EXIT_UNDETERMINED = 2
 EXIT_CODES = {
@@ -93,8 +90,22 @@ def emit(msg: str) -> None:
 
 
 def gh(*args: str) -> str:
-    """Run a gh CLI command, returning stdout. Raises RuntimeError on failure."""
-    return run_gh(*args, error=RuntimeError)
+    """Run a gh command on REPOSITORY, returning stdout. Raises RuntimeError on failure."""
+    return run_gh(*args, error=RuntimeError, repo=REPOSITORY)
+
+
+def _gh_or_empty(*args: str) -> str:
+    try:
+        return gh(*args)
+    except RuntimeError:
+        return ""
+
+
+def _why_unreadable(pr: int, exc: Exception) -> str:
+    """Say why a PR read failed: no such PR, or no usable answer from GitHub."""
+    if "Could not resolve to a PullRequest" in str(exc):
+        return f"PR #{pr} was not found in {REPOSITORY}."
+    return f"the GitHub API was unreachable ({exc})."
 
 
 # ---------------------------------------------------------------------------
@@ -166,17 +177,9 @@ def write_failure_artifact(run_id: int) -> str:
     os.makedirs(LOG_DIR, exist_ok=True)
     path = f"{LOG_DIR}/failure-{run_id}.md"
 
-    log = subprocess.run(
-        ["gh", "run", "view", str(run_id), "--log-failed"],
-        capture_output=True,
-        text=True,
-    )
-    summary = subprocess.run(
-        ["gh", "run", "view", str(run_id)],
-        capture_output=True,
-        text=True,
-    )
-    log_tail = "\n".join(log.stdout.splitlines()[-100:]) or "(no log available)"
+    log = _gh_or_empty("run", "view", str(run_id), "--log-failed")
+    summary = _gh_or_empty("run", "view", str(run_id))
+    log_tail = "\n".join(log.splitlines()[-100:]) or "(no log available)"
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     with open(path, "w", encoding="utf-8") as f:
@@ -185,7 +188,7 @@ def write_failure_artifact(run_id: int) -> str:
         f.write(f"URL: https://github.com/{REPOSITORY}/actions/runs/{run_id}\n")
         f.write(f"Generated: {now}\n\n")
         f.write(f"## Failed Steps Log\n\n```text\n{log_tail}\n```\n\n")
-        summary_text = summary.stdout or "(no summary available)"
+        summary_text = summary or "(no summary available)"
         f.write(f"## Run Summary\n\n```text\n{summary_text}\n```\n")
 
     return path
@@ -407,8 +410,7 @@ def _watch_phase_ci(
         except (RuntimeError, json.JSONDecodeError) as exc:
             return _verdict(
                 "undetermined",
-                "⚠  Could not determine CI Gate state — "
-                f"the GitHub API was unreachable ({exc}).",
+                f"⚠  Could not determine CI Gate state — {_why_unreadable(pr, exc)}",
             )
         problem = _head_problem(head_sha, merge_state, expected_head, "CI")
         if problem is not None:
@@ -744,8 +746,7 @@ def _watch_phase_queue(
         ) as exc:
             return _verdict(
                 "undetermined",
-                "⚠  Could not determine merge-queue state — "
-                f"the GitHub API was unreachable ({exc}).",
+                f"⚠  Could not determine merge-queue state — {_why_unreadable(pr, exc)}",
                 cls=QueueVerdict,
                 **seen,
             )

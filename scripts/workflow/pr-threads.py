@@ -18,7 +18,7 @@ _WORKFLOW_DIR = str(Path(__file__).resolve().parent)
 if _WORKFLOW_DIR not in sys.path:
     sys.path.insert(0, _WORKFLOW_DIR)
 
-from gh_cli import run_gh  # noqa: E402
+from gh_cli import REPOSITORY, run_gh  # noqa: E402
 
 LIST_THREADS_QUERY = """
 query($owner: String!, $repo: String!, $pr: Int!, $after: String) {
@@ -107,18 +107,8 @@ class PrThreadsError(RuntimeError):
 
 
 def resolve_repo(repo: str | None = None) -> str:
-    """Resolve `owner/name` from `--repo`, `GH_REPO`, or `gh repo view`."""
-    candidate = (repo or os.environ.get("GH_REPO") or "").strip()
-    if not candidate:
-        candidate = run_gh(
-            "repo",
-            "view",
-            "--json",
-            "nameWithOwner",
-            "--jq",
-            ".nameWithOwner",
-            error=PrThreadsError,
-        ).strip()
+    """Resolve `owner/name` from `--repo`, `GH_REPO`, or PinPoint's repository."""
+    candidate = (repo or os.environ.get("GH_REPO") or REPOSITORY).strip()
     split_repo(candidate)
     return candidate
 
@@ -342,7 +332,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_list.add_argument(
         "--repo",
         default=None,
-        help="owner/name repository (defaults to GH_REPO or current gh repo)",
+        help=f"owner/name repository (defaults to GH_REPO, then {REPOSITORY})",
     )
 
     p_reply = sub.add_parser("reply", help="Reply to an inline PR review comment")
@@ -370,7 +360,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_reply.add_argument(
         "--repo",
         default=None,
-        help="owner/name repository (defaults to GH_REPO or current gh repo)",
+        help=f"owner/name repository (defaults to GH_REPO, then {REPOSITORY})",
     )
 
     p_resolve = sub.add_parser("resolve", help="Resolve a PRRT_... review thread")
