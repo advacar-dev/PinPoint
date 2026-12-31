@@ -51,6 +51,7 @@
     "scripts/lib/pg-client.mjs",
     // Pulled in by scripts/dev-lite/.
     "scripts/lib/seed-steps.mjs",
+    "scripts/dev-lite/run-state.mjs",
     // JSON imports (resolveJsonModule). Same TS6307 rule as db-target.mjs above:
     // once `outDir` is set, composite requires every program file to be listed,
     // and JSON pulled in by an import is a program file. Globs rather than exact

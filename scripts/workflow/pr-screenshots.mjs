@@ -2,10 +2,9 @@
 // scripts/workflow/pr-screenshots.mjs — local desktop + two mobile screenshots.
 //
 // Captures the pages in ui-screenshot-manifest.json at the three review
-// viewports so the agent can show them to Tim in Claude Code Desktop chat
-// (send the PNGs with the file-sending tool) BEFORE the PR's "pinpoint-gate"
-// check can pass via Tim's native GitHub Approve review. Nothing is uploaded to GitHub: no screenshot branch, no PR
-// comment. The PNGs stay on this machine under tmp/.
+// viewports, for the reviewer of a visible change. Nothing is uploaded to
+// GitHub: no screenshot branch, no PR comment. The PNGs stay on this machine
+// under tmp/. Attach them to the PR, or show them to Tim in chat.
 //
 // Usage:
 //   node scripts/workflow/pr-screenshots.mjs [--pages=a,b,c] [--out=<dir>] [--force-auth]
@@ -16,13 +15,13 @@
 //                 fails with "Unrecognized argument".
 //   --out=<dir>   Output directory (created if missing). Default:
 //                 tmp/pr-screenshots/<current git short SHA>/ under the repo root.
-//   --force-auth  Regenerate e2e/.auth/*.json storage state even if present
-//                 (use when a previous session looks stale/expired).
+//   --force-auth  Full stack only: regenerate e2e/.auth/*.json storage state
+//                 even if present (use when a previous session looks stale).
 //
 // Output: files are named `<viewport>-<page-id>.png` (viewports: desktop,
 // mobile-large, mobile-small). On success stdout is exactly one absolute path
-// per PNG written and nothing else, so the list can be handed straight to the
-// agent's file-sending tool. All progress and warnings go to stderr.
+// per PNG written and nothing else, so an agent can hand the list straight to
+// its file-sending tool. All progress and warnings go to stderr.
 //
 // Browser selection (env var):
 //   PR_SHOTS_BROWSER=chromium|firefox  Force a specific renderer. When unset,
@@ -33,14 +32,17 @@
 //   renderer on complex pages); Firefox is tolerant there. CI (Ubuntu) keeps
 //   Chromium. (PP-rsy3.)
 //
-// Preconditions (best-effort, not auto-provisioned by this script):
-//   - Local dev server running at http://localhost:<PORT> (`pnpm run dev`).
-//     PORT is read from .env.local the same way playwright.config.ts does —
-//     worktree-aware, always localhost (CORE-SEC-008).
-//   - Supabase running (`pnpm supabase:start`).
+// Server (must already be running; screenshot-server.mjs picks it):
+//   1. PORT=<n> in the shell, if set.
+//   2. This checkout's `pnpm run dev:lite`. No Docker or .env.local needed.
+//      Signs in fresh as each role, and never runs auth-setup or touches a
+//      Supabase stack.
+//   3. This checkout's `pnpm run dev` at PORT from .env.local (default 3000),
+//      with Supabase running (`pnpm supabase:start`).
+//   Always localhost (CORE-SEC-008).
 //
-// First run (or any run with missing/stale storage state) invokes
-// `pnpm exec playwright test --project=auth-setup`, which — via
+// Full stack only: the first run (or any run with missing/stale storage state)
+// invokes `pnpm exec playwright test --project=auth-setup`, which — via
 // e2e/global-setup.ts — resets and reseeds the local dev database. This is
 // the same reset the E2E suite already does locally; it is NOT run against
 // production. Subsequent runs reuse the saved storage state and do not reset
@@ -57,11 +59,25 @@
 import { chromium, firefox } from "@playwright/test";
 import nextEnv from "@next/env";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { findRunning } from "../dev-lite/run-state.mjs";
 import { evaluateStorageState } from "./auth-storage-state.mjs";
+import {
+  chooseServer,
+  identifyBackend,
+  isServerReachable,
+  signInToLite,
+  waitForServer,
+} from "./screenshot-server.mjs";
 
 const { loadEnvConfig } = nextEnv;
 
@@ -140,21 +156,52 @@ function loadManifest(pagesFilter) {
   return selected.map(([id, page]) => ({ id, ...page }));
 }
 
-function resolveBaseUrl() {
+/** Find the running server and say which one was picked. */
+async function findServer() {
+  // Read before loadEnvConfig, which fills PORT in from .env.local.
+  const shellPort = process.env.PORT;
   loadEnvConfig(REPO_ROOT, true);
-  const port = Number(process.env.PORT ?? "3000");
-  return `http://localhost:${port}`;
+  const { baseUrl, reason, otherUrl } = chooseServer({
+    shellPort,
+    lite: await findRunning(),
+    envPort: process.env.PORT,
+  });
+  await waitForServer(baseUrl, otherUrl ? 60_000 : 0);
+  const backend = await identifyBackend(
+    baseUrl,
+    process.env.NEXT_PUBLIC_SUPABASE_URL
+  );
+  console.error(
+    `🌐 Using ${backend.kind === "lite" ? "dev:lite" : "the full stack"} at ${baseUrl} (${reason})`
+  );
+  if (otherUrl && (await isServerReachable(otherUrl))) {
+    const { port } = new URL(otherUrl);
+    console.error(
+      `   Another server is running at ${otherUrl}. To shoot that one instead, set PORT=${port}.`
+    );
+  }
+  return { baseUrl, backend };
 }
 
-async function checkServerReachable(baseUrl) {
-  try {
-    const res = await fetch(`${baseUrl}/api/health`, {
-      signal: AbortSignal.timeout(3000),
-    });
-    return res.ok;
-  } catch {
-    return false;
+/**
+ * Playwright storage state per role: signed in just now on dev:lite, or the
+ * saved e2e/.auth/ files on the full stack.
+ */
+async function getStorageStates({ baseUrl, backend }, roles, forceAuth) {
+  if (backend.kind === "full") {
+    ensureAuthStorageState(roles, forceAuth);
+    return Object.fromEntries(roles.map((role) => [role, STORAGE_STATE[role]]));
   }
+  const states = {};
+  for (const role of roles) {
+    states[role] = await signInToLite({
+      apiUrl: backend.apiUrl,
+      baseUrl,
+      role,
+    });
+  }
+  console.error(`✅ Signed in to dev:lite as: ${roles.join(", ")}`);
+  return states;
 }
 
 function ensureAuthStorageState(rolesNeeded, forceAuth) {
@@ -203,6 +250,25 @@ function ensureAuthStorageState(rolesNeeded, forceAuth) {
 
 const BROWSERS = { chromium, firefox };
 
+function assertBrowserInstalled(name) {
+  if (!existsSync(BROWSERS[name].executablePath())) {
+    throw new Error(
+      `Playwright's ${name} is not installed. Run: pnpm exec playwright install ${name}`
+    );
+  }
+}
+
+/** Browsers to try, in order. PR_SHOTS_BROWSER forces one, with no fallback. */
+function browserOrder() {
+  const forced = process.env.PR_SHOTS_BROWSER;
+  if (forced && !BROWSERS[forced]) {
+    throw new Error(
+      `PR_SHOTS_BROWSER="${forced}" is invalid — expected one of: ${Object.keys(BROWSERS).join(", ")}`
+    );
+  }
+  return forced ? [forced] : ["chromium", "firefox"];
+}
+
 /**
  * Capture every page×viewport with the given browser type. Returns the captured
  * shots plus a `crashed` flag — the renderer segfaulting (Playwright's bundled
@@ -210,7 +276,12 @@ const BROWSERS = { chromium, firefox };
  * e.g. Fedora Atomic) surfaces as a page "crash" event or a "crash"-worded
  * goto error, which the caller uses to decide whether to fall back to Firefox.
  */
-async function captureScreenshots(browserType, baseUrl, pages, workDir) {
+async function captureScreenshots(
+  browserType,
+  { baseUrl, storageStates },
+  pages,
+  workDir
+) {
   const rolesNeeded = [...new Set(pages.map((p) => p.authRole))];
   const browser = await browserType.launch();
   /** @type {Map<string, import("@playwright/test").BrowserContext>} */
@@ -222,7 +293,7 @@ async function captureScreenshots(browserType, baseUrl, pages, workDir) {
     for (const role of rolesNeeded) {
       for (const [vpName, { width, height }] of Object.entries(VIEWPORTS)) {
         const ctx = await browser.newContext({
-          storageState: STORAGE_STATE[role],
+          storageState: storageStates[role],
           viewport: { width, height },
           baseURL: baseUrl,
         });
@@ -276,25 +347,19 @@ async function captureScreenshots(browserType, baseUrl, pages, workDir) {
 }
 
 /**
- * Run the capture with the selected browser, falling back to Firefox if
- * Chromium's renderer crashes. Honors PR_SHOTS_BROWSER=chromium|firefox as an
- * explicit override (no fallback when forced). (PP-rsy3.)
+ * Run the capture with the first browser, falling back to the next if its
+ * renderer crashes. (PP-rsy3.)
  */
-async function captureWithFallback(baseUrl, pages, workDir) {
-  const forced = process.env.PR_SHOTS_BROWSER;
-  if (forced && !BROWSERS[forced]) {
-    throw new Error(
-      `PR_SHOTS_BROWSER="${forced}" is invalid — expected one of: ${Object.keys(BROWSERS).join(", ")}`
-    );
-  }
-  const order = forced ? [forced] : ["chromium", "firefox"];
-
+async function captureWithFallback(order, site, pages, workDir) {
   for (let i = 0; i < order.length; i++) {
     const name = order[i];
-    console.error(`🖥️  Capturing with ${name}${forced ? " (forced)" : ""}`);
+    assertBrowserInstalled(name);
+    console.error(
+      `🖥️  Capturing with ${name}${order.length === 1 ? " (forced)" : ""}`
+    );
     const { captured, crashed } = await captureScreenshots(
       BROWSERS[name],
-      baseUrl,
+      site,
       pages,
       workDir
     );
@@ -317,6 +382,8 @@ function git(args, opts = {}) {
 
 async function main() {
   const { pagesFilter, outDir, forceAuth } = parseArgs(process.argv.slice(2));
+  const browsers = browserOrder();
+  assertBrowserInstalled(browsers[0]);
 
   const headSha = git(["rev-parse", "--short", "HEAD"], { cwd: REPO_ROOT });
   // The dev server renders the working tree, so uncommitted edits would appear in
@@ -328,7 +395,7 @@ async function main() {
     }) !== "";
   if (dirty) {
     console.error(
-      "⚠️  Uncommitted changes: these screenshots match no commit. Commit and push before showing Tim."
+      "⚠️  Uncommitted changes: these screenshots match no commit. Commit and push before sending them for review."
     );
   }
   // `pinpoint-gate` evaluates Tim's GitHub PR approval against the pushed head,
@@ -349,7 +416,7 @@ async function main() {
   })();
   if (!dirty && unpushed) {
     console.error(
-      "⚠️  HEAD is not pushed to its upstream: Tim's approval of these screenshots cannot be recorded until it is."
+      "⚠️  HEAD is not pushed: reviewers cannot match these screenshots to the PR until it is."
     );
   }
   const shortSha = dirty ? `${headSha}-dirty` : headSha;
@@ -360,16 +427,10 @@ async function main() {
     : join(REPO_ROOT, "tmp", "pr-screenshots", shortSha);
 
   const pages = loadManifest(pagesFilter);
-  const baseUrl = resolveBaseUrl();
-  const healthy = await checkServerReachable(baseUrl);
-  if (!healthy) {
-    throw new Error(
-      `Dev server not reachable at ${baseUrl}/api/health. Start it first: pnpm run dev`
-    );
-  }
-
+  const server = await findServer();
   const rolesNeeded = [...new Set(pages.map((p) => p.authRole))];
-  ensureAuthStorageState(rolesNeeded, forceAuth);
+  const storageStates = await getStorageStates(server, rolesNeeded, forceAuth);
+  const site = { baseUrl: server.baseUrl, storageStates };
 
   // The default directory is replaced only after a capture succeeds: shots go to a
   // fresh staging directory first, so a page that fails on a rerun cannot leave its
@@ -378,7 +439,7 @@ async function main() {
   const captureDir = outDir ? workDir : `${workDir}.partial`;
   if (!outDir) rmSync(captureDir, { recursive: true, force: true });
   mkdirSync(captureDir, { recursive: true });
-  const captured = await captureWithFallback(baseUrl, pages, captureDir);
+  const captured = await captureWithFallback(browsers, site, pages, captureDir);
   if (captured.length === 0) {
     if (!outDir) rmSync(captureDir, { recursive: true, force: true });
     throw new Error(

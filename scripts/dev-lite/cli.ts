@@ -14,6 +14,12 @@ import { parseArgs } from "node:util";
 import { z } from "zod";
 import { startLiteBackend } from "./backend";
 import type { ReceivedMail } from "./mail-sink";
+import {
+  findRunning,
+  processExists,
+  stateFile,
+  type RunState,
+} from "./run-state.mjs";
 import { SERVICE_KEY } from "./supabase-api";
 
 const USAGE = `Usage: pnpm run dev:lite [--port N] [--reset] | --stop
@@ -29,17 +35,9 @@ const home = join(root, "tmp", "dev-lite");
 const dataDir = join(home, "db");
 /** Written after a complete seed; a database without it is started over. */
 const seededMarker = join(home, "seeded");
-const stateFile = join(home, "running.json");
 const mailDir = join(home, "mail");
 /** Only a start that never finished can be mistaken for another process. */
 const STALE_HINT = `If it is not running, delete ${stateFile}`;
-
-const stateSchema = z.object({
-  pid: z.number(),
-  apiUrl: z.string().optional(),
-  siteUrl: z.string().optional(),
-});
-type RunState = z.infer<typeof stateSchema>;
 
 // Read at runtime: src/test is outside the TypeScript project scripts belong to.
 const { admin } = z
@@ -49,29 +47,6 @@ const { admin } = z
   );
 
 class UsageError extends Error {}
-
-function processExists(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** The dev:lite running in this checkout. Leftovers from a crash don't count. */
-async function findRunning(): Promise<RunState | null> {
-  if (!existsSync(stateFile)) return null;
-  const state = stateSchema.parse(JSON.parse(readFileSync(stateFile, "utf8")));
-  if (!processExists(state.pid)) return null;
-  if (!state.apiUrl) return state; // still starting
-  try {
-    // A recycled pid would not also answer on the recorded port.
-    return (await fetch(`${state.apiUrl}/auth/v1/health`)).ok ? state : null;
-  } catch {
-    return null;
-  }
-}
 
 async function stop(): Promise<void> {
   const running = await findRunning();

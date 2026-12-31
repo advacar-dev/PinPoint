@@ -5,6 +5,7 @@
  * so a migration or seed that PGlite cannot run fails here.
  */
 import { get } from "node:http";
+import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import nodemailer from "nodemailer";
 import postgres from "postgres";
@@ -16,6 +17,7 @@ import {
   type LiteBackend,
 } from "../../../scripts/dev-lite/backend";
 import type { ReceivedMail } from "../../../scripts/dev-lite/mail-sink";
+import { signInToLite } from "../../../scripts/workflow/screenshot-server.mjs";
 
 const mail: ReceivedMail[] = [];
 let backend: LiteBackend;
@@ -157,6 +159,33 @@ describe("auth", () => {
     const current = await client.auth.getUser();
     expect(current.data.user?.id).toBe(data.user?.id);
   });
+
+  it.each(["admin", "member", "technician"] as const)(
+    "gives pr-screenshots a session as the sample %s",
+    async (role) => {
+      const { cookies } = await signInToLite({
+        apiUrl: backend.apiUrl,
+        baseUrl: "http://localhost:4000",
+        role,
+      });
+      // Read back the way the app does, through its cookie format.
+      const app = createServerClient(
+        backend.apiUrl,
+        env("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"),
+        { cookies: { getAll: () => cookies, setAll: () => undefined } }
+      );
+      const { data } = await app.auth.getUser();
+      expect(data.user?.email).toBe(users[role].email);
+      // A lost session must show as signed out, not as the autologin admin.
+      expect(cookies).toContainEqual(
+        expect.objectContaining({
+          name: "skip_autologin",
+          value: "true",
+          domain: "localhost",
+        })
+      );
+    }
+  );
 
   it("creates a user with a profile, once per email", async () => {
     const credentials = {
