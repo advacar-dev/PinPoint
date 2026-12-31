@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Loader2,
   MoreHorizontal,
+  Printer,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -28,6 +29,12 @@ import {
   planPageActions,
   type PageActionsPlan,
 } from "~/lib/list-view/overflow";
+import {
+  namePrintItems,
+  PRINT_ACTION_LABEL,
+  type NamedPrintItem,
+  type PrintItem,
+} from "~/lib/printables";
 import { cn } from "~/lib/utils";
 import { markFocusReturn } from "./focus-return";
 import { NameTooltip } from "./NameTooltip";
@@ -71,7 +78,10 @@ interface PageActionBase {
   key: string;
   label: string;
   icon: LucideIcon;
-  /** The page's create action keeps its filled style (list-views §3.8). */
+  /**
+   * The page's create action: filled, first in the row, and last to fold
+   * (list-views §3.8, §3.11; design-bible §26.2).
+   */
   primary?: boolean | undefined;
   /** The action is running; its button shows a spinner and is disabled. */
   busy?: boolean | undefined;
@@ -100,6 +110,8 @@ export type PageAction = PageActionBase &
 export const PAGE_ACTIONS_MENU_LABEL = "More";
 
 const GAP = 8;
+
+const PRINT_KEY = "print";
 
 // Buttons 36px tall with 8px corners on desktop and 44px with 10px corners
 // on phones; an icon button is square (list-views §3.8, §7.9). Every face
@@ -266,6 +278,41 @@ function entryAsAction(entry: PageMenuEntry, icon: LucideIcon): PageAction {
   return "href" in entry
     ? { ...base, href: entry.href }
     : { ...base, onSelect: entry.onSelect };
+}
+
+/** One thing to print as a menu entry, with any print-queue count. */
+function printEntry(item: NamedPrintItem, label: string): PageMenuEntry {
+  const queued = item.queued ?? 0;
+  return {
+    key: `${PRINT_KEY}-${item.kind}`,
+    label,
+    href: item.href,
+    count: queued > 0 ? queued : undefined,
+    accessibleLabel:
+      queued > 0
+        ? `${label}, ${String(queued)} in your print queue`
+        : undefined,
+  };
+}
+
+/**
+ * Print…, the one way to print from a page (design-bible §26.1): a link with
+ * one thing to print, a menu naming each with several. Inside ⋯ each is named
+ * in full (list-views §3.12).
+ */
+function printAction(items: readonly PrintItem[]): PageAction | null {
+  const named = namePrintItems(items);
+  if (named.length === 0) return null;
+  const base = {
+    key: PRINT_KEY,
+    label: PRINT_ACTION_LABEL,
+    icon: Printer,
+    testId: "print-button",
+  };
+  const only = named.length === 1 ? named[0] : undefined;
+  return only
+    ? { ...base, href: only.href }
+    : { ...base, entries: named.map((item) => printEntry(item, item.name)) };
 }
 
 function EntryCount({ count }: { count: number }): React.JSX.Element {
@@ -590,8 +637,16 @@ function ActionsMenu({
 }
 
 interface PageActionsProps {
-  /** The page's actions before ⋯, in the order its spec names them. */
+  /**
+   * The page's own actions, in the order its spec names them. The create
+   * action shows first wherever it is listed (list-views §3.11).
+   */
   actions: readonly PageAction[];
+  /**
+   * What the person can print from this page. Print… holds it, after the
+   * page's other actions, and folds first; never a ⋯ entry (§3.11, §3.12).
+   */
+  print?: readonly PrintItem[] | undefined;
   /**
    * What ⋯ holds of its own, in sections with a divider between. Folded
    * actions come before them, and a section of only destructive entries
@@ -599,8 +654,11 @@ interface PageActionsProps {
    * there is room (list-views §3.7).
    */
   menu: readonly (readonly PageMenuEntry[])[];
-  /** The page's fold order (§3.9): the actions each step folds together. */
-  foldSteps: readonly (readonly string[])[];
+  /**
+   * The page's fold order between Print…, always first, and the create
+   * action, always last (§3.9): the actions each step folds together.
+   */
+  foldSteps?: readonly (readonly string[])[] | undefined;
   className?: string | undefined;
 }
 
@@ -613,13 +671,21 @@ interface PageActionsProps {
  * boundary), never the screen.
  */
 export function PageActions({
-  actions,
+  actions: pageActions,
+  print = [],
   menu,
-  foldSteps,
+  foldSteps = [],
   className,
 }: PageActionsProps): React.JSX.Element | null {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const laneRef = React.useRef<HTMLDivElement>(null);
+  const creating = pageActions.filter((action) => action.primary === true);
+  const ownActions = [
+    ...creating,
+    ...pageActions.filter((action) => action.primary !== true),
+  ];
+  const printing = printAction(print);
+  const actions = printing ? [...ownActions, printing] : ownActions;
   const ownSections = menu.filter((section) => section.length > 0);
   // ⋯'s only entry shows as its own button while there is room (§3.7).
   const ownEntries = ownSections.flat();
@@ -659,14 +725,15 @@ export function PageActions({
     measured && measured.available > 0
       ? planPageActions({
           available: measured.available,
-          actions: actions.map(widthsOf),
+          actions: ownActions.map(widthsOf),
+          print: printing ? widthsOf(printing) : undefined,
           more: {
             labeled: width(moreBusyLabel ? "more:busy" : "more:labeled"),
             icon: width("more:icon"),
           },
           moreHasItems,
           loneEntry: lone ? widthsOf(lone.action) : undefined,
-          foldSteps,
+          foldSteps: [...foldSteps, creating.map((action) => action.key)],
           gap: GAP,
         })
       : null;
@@ -675,9 +742,14 @@ export function PageActions({
   const shown = buttons.filter((action) => !folded.has(action.key));
   // Folded actions share one section, first in ⋯, in their display order.
   // A folded lone entry goes back to ⋯ as itself.
-  const foldedSection = actions
+  const foldedSection = ownActions
     .filter((action) => folded.has(action.key))
     .flatMap(foldedEntriesOf);
+  if (folded.has(PRINT_KEY)) {
+    foldedSection.push(
+      ...namePrintItems(print).map((item) => printEntry(item, item.fullName))
+    );
+  }
   const menuSections = lone && !folded.has(lone.action.key) ? [] : ownSections;
   const isDestructiveSection = (section: readonly PageMenuEntry[]): boolean =>
     section.every((entry) => entry.destructive === true);

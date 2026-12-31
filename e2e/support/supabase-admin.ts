@@ -99,6 +99,33 @@ export async function createTestMachine(ownerId: string, initials?: string) {
 }
 
 /**
+ * Create a test issue directly on a test machine so specs that need an issue
+ * page do not mutate seeded machines.
+ */
+export async function createTestIssue(
+  machineInitials: string,
+  reportedBy: string,
+  title = "E2E test issue"
+): Promise<{ id: string; issueNumber: number }> {
+  const { data, error } = await supabaseAdmin
+    .from("issues")
+    .insert({
+      machine_initials: machineInitials,
+      issue_number: 1,
+      title,
+      reported_by: reportedBy,
+      status: "new",
+      severity: "minor",
+      priority: "medium",
+      frequency: "intermittent",
+    })
+    .select("id, issue_number")
+    .single<{ id: string; issue_number: number }>();
+  if (error) throw error;
+  return { id: data.id, issueNumber: data.issue_number };
+}
+
+/**
  * Seed a machine settings set (PP-43q3) directly in the database for E2E setup.
  * `sections` is the persist-ready `SettingsSection[]` shape (no client `_key`).
  * Returns the inserted set's id.
@@ -185,15 +212,9 @@ export async function unconfigureDiscordIntegrationForTest(): Promise<void> {
 /**
  * Configure the Discord integration with a fake bot token for E2E tests.
  *
- * Creates a vault secret, links it via `bot_token_vault_id`, and supplies a
- * test guild ID when one is not already configured. After this,
- * `getDiscordConfig()` returns a non-null config and the Discord column is
- * rendered on the notification preferences page.
- *
- * Vault writes go through a direct postgres connection because vault.* lives
- * in a separate schema that the supabase-js REST client can't reach. Pair
- * with `unconfigureDiscordIntegrationForTest()` in afterAll so the singleton
- * row is restored for tests that depend on the unconfigured state.
+ * Idempotent and row-locked (`FOR UPDATE`): safe when multiple browser
+ * projects run concurrently against one database. Creates a vault secret and
+ * links it on the singleton row only if not already configured.
  */
 export async function configureDiscordIntegrationForTest(): Promise<void> {
   const postgresUrl =
@@ -206,25 +227,43 @@ export async function configureDiscordIntegrationForTest(): Promise<void> {
 
   const sql = postgres(postgresUrl, { connect_timeout: 3, max: 1 });
   try {
-    const rows = (await sql`
-      SELECT vault.create_secret(
-        ${"e2e-fake-discord-bot-token"},
-        ${`e2e_discord_bot_token_${Date.now()}`},
-        'Discord bot token (E2E test)'
-      ) AS id
-    `) as unknown as { id: string }[];
-    const vaultId = rows[0]?.id;
-    if (!vaultId) {
-      throw new Error("vault.create_secret returned no id");
-    }
+    await sql.begin(async (tx) => {
+      const existing = await tx`
+        SELECT bot_token_vault_id, guild_id
+        FROM discord_integration_config
+        WHERE id = 'singleton'
+        FOR UPDATE
+      `;
+      const current = existing[0] as
+        | { bot_token_vault_id: string | null; guild_id: string | null }
+        | undefined;
+      if (current?.bot_token_vault_id && current.guild_id) {
+        return;
+      }
 
-    await sql`
-      UPDATE discord_integration_config
-      SET bot_token_vault_id = ${vaultId}::uuid,
-          guild_id = COALESCE(guild_id, 'e2e-test-guild-id'),
-          updated_at = now()
-      WHERE id = 'singleton'
-    `;
+      let vaultId = current?.bot_token_vault_id ?? null;
+      if (!vaultId) {
+        const rows = (await tx`
+          SELECT vault.create_secret(
+            ${"e2e-fake-discord-bot-token"},
+            ${`e2e_discord_bot_token_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`},
+            'Discord bot token (E2E test)'
+          ) AS id
+        `) as unknown as { id: string }[];
+        vaultId = rows[0]?.id ?? null;
+        if (!vaultId) {
+          throw new Error("vault.create_secret returned no id");
+        }
+      }
+
+      await tx`
+        UPDATE discord_integration_config
+        SET bot_token_vault_id = ${vaultId}::uuid,
+            guild_id = COALESCE(guild_id, 'e2e-test-guild-id'),
+            updated_at = now()
+        WHERE id = 'singleton'
+      `;
+    });
   } finally {
     await sql.end();
   }
@@ -589,75 +628,120 @@ export async function setMachinePinballMapTitle(
   if (error) throw error;
 }
 
+interface StoredLineupSnapshot {
+  lmxes: Record<string, unknown>[];
+  machineCount: number;
+}
+
+function parseStoredLineupSnapshot(raw: unknown): StoredLineupSnapshot | null {
+  const value: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    !("lmxes" in value) ||
+    !Array.isArray(value.lmxes)
+  ) {
+    return null;
+  }
+  return value as StoredLineupSnapshot;
+}
+
 /**
  * Add one entry to the stored lineup, leaving the rest of the capture alone.
  *
- * Read-modify-write rather than a JSON patch because `snapshot_json` is one
- * blob and PostgREST has no array-append; the window is acceptable here because
- * nothing else writes the singleton during an E2E run.
+ * Row-locked (`SELECT ... FOR UPDATE` inside a transaction) so concurrent
+ * workers and browser projects in a unified E2E run never lose each other's
+ * updates to the singleton `snapshot_json` blob. Uses `::text::jsonb` (matching
+ * `supabase/seed-pinballmap-state.ts`) so `postgres.js` does not double-encode
+ * the JSON string into a jsonb scalar string.
  */
 export async function addLmxToStoredLineup(entry: {
   pinballmapMachineId: number;
   pinballmapLmxId: number;
   icEnabled?: boolean | null;
 }) {
-  const { data, error } = await supabaseAdmin
-    .from("pinballmap_state")
-    .select("snapshot_json")
-    .eq("id", "singleton")
-    .single();
-  if (error) throw error;
-
-  const snapshot = data.snapshot_json as {
-    lmxes: { id: number; machineId: number }[];
-    machineCount: number;
-  } | null;
-  if (!snapshot) {
+  const postgresUrl =
+    process.env["POSTGRES_URL_NON_POOLING"] ?? process.env["POSTGRES_URL"];
+  if (!postgresUrl) {
     throw new Error(
-      "pinballmap_state has no stored lineup — run `pnpm run db:_seed-pinballmap-state` first."
+      "POSTGRES_URL_NON_POOLING / POSTGRES_URL not set. Check .env.local."
     );
   }
-  if (snapshot.lmxes.some((l) => l.id === entry.pinballmapLmxId)) return;
 
-  snapshot.lmxes.push({
-    id: entry.pinballmapLmxId,
-    machineId: entry.pinballmapMachineId,
-    icEnabled: entry.icEnabled ?? null,
-    lastUpdatedByUsername: null,
-    conditions: [],
-  } as never);
-  snapshot.machineCount = snapshot.lmxes.length;
+  const sql = postgres(postgresUrl, { connect_timeout: 3, max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      const rows = await tx`
+        SELECT snapshot_json
+        FROM pinballmap_state
+        WHERE id = 'singleton'
+        FOR UPDATE
+      `;
+      const snapshot = parseStoredLineupSnapshot(rows[0]?.["snapshot_json"]);
+      if (!snapshot) {
+        throw new Error(
+          "pinballmap_state has no stored lineup — run `pnpm run db:_seed-pinballmap-state` first."
+        );
+      }
+      if (snapshot.lmxes.some((l) => l["id"] === entry.pinballmapLmxId)) return;
 
-  const { error: writeError } = await supabaseAdmin
-    .from("pinballmap_state")
-    .update({ snapshot_json: snapshot })
-    .eq("id", "singleton");
-  if (writeError) throw writeError;
+      snapshot.lmxes.push({
+        id: entry.pinballmapLmxId,
+        machineId: entry.pinballmapMachineId,
+        icEnabled: entry.icEnabled ?? null,
+        lastUpdatedByUsername: null,
+        conditions: [],
+      });
+      snapshot.machineCount = snapshot.lmxes.length;
+
+      await tx`
+        UPDATE pinballmap_state
+        SET snapshot_json = ${JSON.stringify(snapshot)}::text::jsonb
+        WHERE id = 'singleton'
+      `;
+    });
+  } finally {
+    await sql.end();
+  }
 }
 
-/** Undo {@link addLmxToStoredLineup}, so a run does not leak into the next. */
+/** Undo {@link addLmxToStoredLineup} atomically under a row lock. */
 export async function removeLmxFromStoredLineup(lmxIds: number[]) {
-  const { data, error } = await supabaseAdmin
-    .from("pinballmap_state")
-    .select("snapshot_json")
-    .eq("id", "singleton")
-    .single();
-  if (error) throw error;
+  if (lmxIds.length === 0) return;
+  const postgresUrl =
+    process.env["POSTGRES_URL_NON_POOLING"] ?? process.env["POSTGRES_URL"];
+  if (!postgresUrl) {
+    throw new Error(
+      "POSTGRES_URL_NON_POOLING / POSTGRES_URL not set. Check .env.local."
+    );
+  }
 
-  const snapshot = data.snapshot_json as {
-    lmxes: { id: number }[];
-    machineCount: number;
-  } | null;
-  if (!snapshot) return;
+  const sql = postgres(postgresUrl, { connect_timeout: 3, max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      const rows = await tx`
+        SELECT snapshot_json
+        FROM pinballmap_state
+        WHERE id = 'singleton'
+        FOR UPDATE
+      `;
+      const snapshot = parseStoredLineupSnapshot(rows[0]?.["snapshot_json"]);
+      if (!snapshot) return;
 
-  snapshot.lmxes = snapshot.lmxes.filter((l) => !lmxIds.includes(l.id));
-  snapshot.machineCount = snapshot.lmxes.length;
+      snapshot.lmxes = snapshot.lmxes.filter(
+        (l) => typeof l["id"] !== "number" || !lmxIds.includes(l["id"])
+      );
+      snapshot.machineCount = snapshot.lmxes.length;
 
-  const { error: writeError } = await supabaseAdmin
-    .from("pinballmap_state")
-    .update({ snapshot_json: snapshot })
-    .eq("id", "singleton");
-  if (writeError) throw writeError;
+      await tx`
+        UPDATE pinballmap_state
+        SET snapshot_json = ${JSON.stringify(snapshot)}::text::jsonb
+        WHERE id = 'singleton'
+      `;
+    });
+  } finally {
+    await sql.end();
+  }
 }
 
 /**

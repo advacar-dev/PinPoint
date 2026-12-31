@@ -326,7 +326,7 @@ describe("Collections pages & layout (PGlite)", () => {
     ).not.toBeInTheDocument();
     editorView.unmount();
 
-    // Non-editor admin via UUID sees breadcrumb, only Print settings sheets (no Share / More).
+    // Non-editor admin via UUID sees breadcrumb, only Print… (no Share / More).
     signInAs(admin.id);
     const adminView = render(
       await resolveCollectionLayout(
@@ -339,13 +339,11 @@ describe("Collections pages & layout (PGlite)", () => {
     expect(
       screen.getByRole("navigation", { name: "Breadcrumb" })
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Print settings sheets" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Print…" })).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     adminView.unmount();
 
-    // Anonymous View Link visitor sees description, no Breadcrumb, and only Print settings sheets.
+    // Anonymous View Link visitor sees description, no Breadcrumb, and only Print….
     signOut();
     render(
       await resolveCollectionLayout(
@@ -361,9 +359,7 @@ describe("Collections pages & layout (PGlite)", () => {
     expect(screen.getByTestId("collection-description")).toHaveTextContent(
       "Tournament lineup notes."
     );
-    expect(
-      screen.getByRole("link", { name: "Print settings sheets" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Print…" })).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 

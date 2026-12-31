@@ -6,7 +6,6 @@ import {
   setUserDiscordId,
   updateUserRole,
   configureDiscordIntegrationForTest,
-  unconfigureDiscordIntegrationForTest,
 } from "../support/supabase-admin.js";
 
 test.describe("Discord DM preferences", () => {
@@ -27,9 +26,10 @@ test.describe("Discord DM preferences", () => {
   });
 
   test.afterAll(async () => {
-    await unconfigureDiscordIntegrationForTest().catch(() => {
-      // Tolerable if singleton row state already matches.
-    });
+    // Do not unconfigure the singleton discord_integration_config here:
+    // concurrent browser projects in a unified E2E run share the database,
+    // and tearing it down mid-run would break another project's settings check.
+    // Global setup resets the database between Playwright invocations.
     await deleteTestUser(memberId);
   });
 

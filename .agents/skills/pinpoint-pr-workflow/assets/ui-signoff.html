@@ -160,11 +160,12 @@ dialog img{display:block;max-width:none}
   $("zoomClose").addEventListener("click", () => $("zoom").close());
   $("zoom").addEventListener("click", e => { if (e.target === $("zoom")) $("zoom").close(); });
 
-  // Decision: Approve and Request changes send a comment to the Claude session that published this page,
-  // which records the approval with approve-ui.sh on this head.
+  // Decision: Request changes sends a comment to the Claude session that published this page.
+  // Final UI sign-off is given directly on GitHub via a native PR Approve review (pinpoint-gate).
   const decide = $("decide");
   const commentsReady = window.claude?.use ? window.claude.use("comments") : Promise.resolve(null);
   const chatFallback = verb => `Tell Claude in chat: "${verb} #${data.pr} at ${head7}".`;
+  const prReviewUrl = `https://github.com/advacar-dev/PinPoint/pull/${encodeURIComponent(data.pr)}/files`;
 
   function showDone(text) {
     decide.replaceChildren(el("div", { className: "done", textContent: text }));
@@ -172,12 +173,17 @@ dialog img{display:block;max-width:none}
 
   function showButtons(message) {
     const req = el("button", { className: "btn", type: "button", textContent: "Request changes" });
-    const ok = el("button", { className: "btn primary", type: "button", textContent: "Approve" });
+    const ok = el("a", {
+      className: "btn primary",
+      href: prReviewUrl,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      textContent: "Approve on GitHub",
+      style: "text-decoration:none"
+    });
     const what = el("div", { className: "what" });
-    what.append(message || "Approving covers head ", ...(message ? [] : [el("code", { textContent: head7 }), ". A later push needs a new sign-off."]));
+    what.append(message || "Screenshots cover head ", ...(message ? [] : [el("code", { textContent: head7 }), ". Submit a native GitHub Approve review to pass pinpoint-gate."]));
     decide.replaceChildren(what, el("div", { className: "btns" }, [req, ok]));
-    ok.addEventListener("click", () => send(ok, `UI sign-off: approve PR #${data.pr} at ${data.head}.`,
-      "Sent to Claude. UI Approval turns green once Claude records the approval.", "approve"));
     req.addEventListener("click", showChanges);
   }
 
@@ -229,7 +235,7 @@ dialog img{display:block;max-width:none}
 
   if (data.status === "approved") {
     setStatus("Approved", true);
-    showDone(`Approved head ${head7}. UI Approval is recorded.`);
+    showDone(`Approved head ${head7} on GitHub (pinpoint-gate).`);
   } else {
     setStatus("Waiting for you", false);
     showButtons();

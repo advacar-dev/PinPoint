@@ -37,7 +37,7 @@
 - **3.5** Description and tip are checked as one combined region, not measured line by line: PinPoint knows only whether the combined content still fits the card, not how many lines over it runs. While it does not fit, the Apron card tab shows one card-level notice rather than a per-field message, and exporting it requires the override in §9.5. The card can still be saved.
 - **3.6** Changing apron size, template, card description, tip, a credit display setting, or the machine's main description requires the machine-management capability: machine owner, technician, or administrator.
 - **3.7** The card description and tip offer bold, italic, bulleted lists, and numbered lists, and the card prints that formatting. When the card uses the machine's main description, it prints bold, italic, and lists, and prints headings and links as plain text.
-- **3.8** Every signed-in member sees the Apron card tab. A member without the machine-management capability sees each saved card's Preview and Export and no editing controls.
+- **3.8** Every signed-in member sees the Apron card tab. A member without the machine-management capability sees each saved card's Preview, Print… and Export and no editing controls.
 
 ## 4. Apron size
 
@@ -79,7 +79,7 @@
 - **9.3** Exporting a saved card requires signed-in membership. A member who cannot edit the machine can export its card but cannot change its size or content.
 - **9.4** Export offers every saved card and marks each card that does not fit.
 - **9.5** Exporting a card that does not fit requires ticking an explicit override each time it is exported; the override is not saved.
-- **9.6** Export shows a preview of the chosen saved card, and every action it offers (each download format, printing, and the print queue in §13.2) applies to that one card.
+- **9.6** Export offers the download formats, and Print… offers printing and the print queue (§13.2). Each shows a preview of the chosen saved card, and every action it offers applies to that one card. §9.1 and §9.3–§9.5 hold for printing as they do for exporting.
 
 ## 10. Credits
 
@@ -102,7 +102,7 @@
 
 ## 12. Batch printing
 
-- **12.1** A member can open a Print apron cards page from the Machines list. It requires the same signed-in membership as exporting one card (§9.3).
+- **12.1** A member can open a Print apron cards page from the Machines list's Print… (machine-views §6.7). It requires the same signed-in membership as exporting one card (§9.3).
 - **12.2** The page lists every saved card of every machine that is not Removed, grouped by apron size. A person selects cards one at a time or a whole size group at once, and can narrow the list by machine name.
 - **12.3** A card that does not fit is listed and marked. It can be selected only while an explicit override on the page is ticked; the override is not saved (§9.5).
 - **12.4** The page shows, for each apron size with a selected card, the number of selected cards, cards per sheet, sheets, and empty positions, and the total number of files and sheets. On a phone these totals, with the Print run link, sit in a card under the page title and scroll with the page; nothing is pinned above the app's tab bar.
@@ -116,9 +116,9 @@
 ## 13. Print queue
 
 - **13.1** Every member has a print queue (§1). Using it requires the same signed-in membership as exporting a card (§9.3).
-- **13.2** From a saved card's export, a member adds that card to their print queue or removes it. Export marks each saved card that is in the member's queue.
+- **13.2** From a saved card's Print…, a member adds that card to their print queue or removes it. Print… marks each saved card that is in the member's queue.
 - **13.3** A queued card stays queued when it is edited; batch printing prints its saved state at the time of printing. Deleting a saved card removes it from every queue. A queue counts and offers only cards the Print apron cards page lists (§12.2).
-- **13.4** The Print apron cards entry in the Machines page's ⋯ More menu (machine-views §6.7) shows how many cards are in the member's print queue whenever it holds any; the count appears only inside that menu.
+- **13.4** The Apron cards entry in the Machines page's Print… menu (machine-views §6.7) shows how many cards are in the member's print queue whenever it holds any; the count appears only on that entry, including when Print… has folded into ⋯.
 - **13.5** The Print apron cards page opens with the member's queued cards selected, apart from cards that cannot be selected (§12.3). It marks each queued card in the list, shows how many cards are queued, how many of those are selected, and how many do not fit, and offers selecting all of the member's selectable queued cards at once.
 - **13.6** Mark as printed removes the selected queued cards from the member's print queue; queued cards that are not selected stay. It is offered only while the selection includes a queued card, and it can be undone immediately afterwards.
 
@@ -132,6 +132,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-30 | 3.8, 9.6, 13.2: printing a saved card and its print queue move from Export to Print… beside it. 12.1, 13.4: Print apron cards opens from the Machines list's Print…, whose Apron cards entry shows the queue count. |
 | 2026-12-08 | §1 Card, §8.2: the card is no longer the machine's sole on-cabinet entry point; the coin door sticker opens the same scan hub. |
 | 2026-11-23 | §12.4: on a phone the totals sit in a card under the page title instead of a bar pinned above the tab bar (design bible §3). |
 | 2026-11-21 | 13.4: the Machines page's ⋯ is the More menu. |

@@ -3,7 +3,7 @@
 PinPoint tracks the operating condition of physical pinball machines and supports
 the people who maintain and play them. This glossary defines shared domain
 language; feature requirements live in `docs/feature-specs/`, and work state
-lives in Beads.
+lives in GitHub Issues + Project #1.
 
 ## Core language
 

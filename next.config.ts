@@ -102,6 +102,9 @@ const nextConfig: NextConfig = {
     ? { allowedDevOrigins: devAllowedOrigins }
     : {}),
   experimental: {
+    // Dependabot owns Next.js upgrades. Left on, `next dev` adds an upgrade
+    // section to AGENTS.md in every checkout, so the tree is never clean.
+    agentUpgrade: false,
     serverActions: {
       // Image uploads are sent through Server Actions as multipart FormData.
       // Set above 10MB app-level validation limit (BLOB_CONFIG.MAX_FILE_SIZE_BYTES)
@@ -231,7 +234,11 @@ const nextConfig: NextConfig = {
 // pool intermittently hands a task to the wrong transform: PostCSS gets MDX or
 // TypeScript ("CssSyntaxError" on a non-CSS file), or a webpack-loader worker
 // gets a PostCSS task ("Cannot read properties of undefined (reading 'map')").
-// Builds use Next's defaults for both, as they did before PP-zg3q.
+// Builds use Next's defaults for both, as they did before PP-zg3q. Tim decided
+// on 2026-09-25 (PP-shac) to keep both enabled in `next dev` for 16 GB Mac
+// memory savings despite occasional dev-time worker misroutes — restart
+// `next dev` (`pnpm run dev:stop && pnpm run clean:next`) rather than proposing
+// to remove them without new evidence.
 //
 // PP-8mmji: the E2E web server (playwright.config.ts) turns Turbopack's
 // persistent dev cache off with PINPOINT_DISABLE_DEV_CACHE=1. On a long-lived

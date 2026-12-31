@@ -518,8 +518,8 @@
 
 - **Severity:** High
 - **Why:** One look, fold order, and overflow icon across the app (design-bible §26); hand-rolled headers and kebabs drift apart
-- **Do:** Page actions through `PageActions`, an item's ⋯ menu through `ItemActionsMenu`; ⋯ is `MoreHorizontal`; Delete entries end without "…"
-- **Don't:** Import `MoreVertical`/`Ellipsis*`, draw `MoreHorizontal` outside the allowlist in `src/test/unit/action-buttons-standard.test.ts`, or label a Delete entry "Delete tag…"
+- **Do:** Page actions through `PageActions`, an item's ⋯ menu through `ItemActionsMenu`; printing through `PageActions`' `print`, with items from `~/lib/printables`; ⋯ is `MoreHorizontal`; Delete entries end without "…"
+- **Don't:** Import `MoreVertical`/`Ellipsis*`, draw `MoreHorizontal` outside the allowlist in `src/test/unit/action-buttons-standard.test.ts`, put a print entry in ⋯ or draw `Printer` on a page, or label a Delete entry "Delete tag…"
 
 ---
 

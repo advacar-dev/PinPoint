@@ -9,9 +9,6 @@ config, so brew and everything it provides are absent from PATH:
     python3 scripts/memory_review/collect_stores.py --repo "$PWD"
     ssh bazzite 'python3 - --repo /var/home/froeht/Code/PinPoint' \
         < scripts/memory_review/collect_stores.py
-
-Beads memories are NOT collected here - reading them needs `bd`, a subprocess.
-The review skill collects those separately.
 """
 
 from __future__ import annotations

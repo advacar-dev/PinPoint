@@ -33,8 +33,8 @@ renders:
    serialized exception before sanitization, stamping the same indexed tags onto
    uncaught RSC, Route Handler, and Server Action throws.
 3. **Non-exception messages (`Sentry.captureMessage` without `contexts.pinpoint.bestEffort`):**
-   Intentionally left untagged; Rule 2's negated tag filters catch them as
-   primary-path events.
+   Intentionally left untagged; Rule 2a (server, first event) and Rule 2b
+   (browser, `>= 3` events in `15m`) catch them via their negated tag filters.
 
 Classification precedence (highest wins — a `p0` or `p1` error is **never**
 downgraded to `best_effort`, even if `bestEffort: true` was passed):
@@ -65,16 +65,16 @@ downgraded to `best_effort`, even if `bestEffort: true` was passed):
 
 ## Sentry alert rule configuration
 
-Sentry has four alert rules for PinPoint, in **Alerts → Issue Alerts**, all scoped to **Environment: `vercel-production`** (never `production`): Rule 0, Rule 1a, Rule 1b, and the high-priority issue rule. Rules 2 and 3 below are planned and not created; until they exist, the high-priority issue rule covers primary-path errors.
+Sentry has five active Issue Alerts plus one Metric Monitor (and its alert workflow) for PinPoint, all scoped to **Environment: `vercel-production`** (never `production`): Rule 0, Rule 1a, Rule 1b, Rule 2a (server P2), Rule 2b (elevated browser errors), and the project-wide `Elevated production error volume` monitor. The default `Send a notification for high priority issues` rule is disabled so single transient client network drops (such as Safari `TypeError: Load failed`, `PINPOINT-46`) do not page on event #1. Rule 3 below is planned and not created.
 
 ### Notification routing
 
-The Sentry org is on the free Developer plan, which has no Slack, Discord, or PagerDuty integration. Every rule notifies Tim's phone through Home Assistant, and the P0 rule also sends email.
+The Sentry org is on the free Developer plan, which has no Slack, Discord, or PagerDuty integration. Every active rule notifies Tim's phone through Home Assistant; the P0 rule and the `Elevated production error volume` alert also send email.
 
 - **Sentry side:** the internal integration **Home Assistant alerts** (Settings → Custom Integrations, slug `home-assistant-alerts-479359`) has Alert Action on and no API permissions. Its webhook URL is the Home Assistant Nabu Casa remote URL plus `/api/webhook/<webhook id>`. In a rule, the action is **Send a notification via Home Assistant alerts**.
 - **Home Assistant side:** the automation `automation.pinpoint_sentry_alert_to_phone` receives the webhook and sends a push to Tim's phone. The push title is `PinPoint <level>: <issue title>`, and tapping it opens the Sentry issue.
 - **Testing:** **Send Test Notification** on a rule's edit page sends a sample event. The automation's trace in Home Assistant shows whether the push was sent.
-- **When it fails:** the path depends on Nabu Casa remote access and on Home Assistant running. If either is down, phone pushes stop and only the P0 email arrives.
+- **When it fails:** the path depends on Nabu Casa remote access and on Home Assistant running. If either is down, phone pushes stop and only the P0 and elevated-volume emails arrive.
 
 ### Rule 0 — P0 Data Integrity (instant page)
 
@@ -125,31 +125,66 @@ The Sentry org is on the free Developer plan, which has no Slack, Discord, or Pa
 > implemented and configured to emit `alert_tier: p1`, platform kills are not
 > caught by these rules.
 
-### High-priority issue rule
+### Rule 2a — P2 Server primary-path error (notify on first event)
+
+| Field       | Value                                                                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Name        | `P2: Server primary-path error`                                                                                                            |
+| Environment | `vercel-production`                                                                                                                        |
+| Trigger     | Every time an event is seen                                                                                                                |
+| Filter      | All of (ANDed): `platform` `does not equal` `javascript`, `best_effort` `does not equal` `true`, `alert_tier` `not in` `p0,p1,best_effort` |
+| Action      | Home Assistant alerts (phone push)                                                                                                         |
+| Frequency   | 30 min (deduplicated per issue)                                                                                                            |
+
+> Using negated conditions catches both `alert_tier: p2` server exceptions and
+> untagged server events (such as `Sentry.captureMessage`) without
+> double-alerting on P0, P1, or best-effort events.
+
+### Rule 2b — P2 Elevated browser errors (per-issue spike)
+
+| Field       | Value                                                                                                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name        | `P2: Elevated browser errors`                                                                                                                                        |
+| Environment | `vercel-production`                                                                                                                                                  |
+| Trigger     | Every time an event is seen                                                                                                                                          |
+| Filter      | All of (ANDed): `platform` `equals` `javascript`, `best_effort` `does not equal` `true`, `alert_tier` `not in` `p0,p1,best_effort`, issue seen `>= 3` times in `15m` |
+| Action      | Home Assistant alerts (phone push)                                                                                                                                   |
+| Frequency   | 30 min (deduplicated per issue)                                                                                                                                      |
+
+> Requiring `>= 3` events in 15 minutes (`event_frequency_count > 2` in `15m`)
+> keeps one-off mobile network drops and browser flakes out of phone alerts
+> while still recording every event in Sentry. **Trade-off:** disabling the
+> default high-priority rule removes first-event paging for browser-only bugs,
+> so a new client crash hitting only 1–2 users in 15 minutes stays in Sentry
+> for triage without paging unless it crosses Rule 2b or the project-wide
+> monitor below.
+
+### Metric Monitor — Elevated production error volume (project-wide spike)
+
+| Field        | Value                                                                                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monitor Name | `Elevated production error volume`                                                                                                                    |
+| Alert Name   | `Elevated production error volume alert`                                                                                                              |
+| Environment  | `vercel-production`                                                                                                                                   |
+| Query        | `count()` of `error` events matching `!best_effort:true` in a `15m` rolling window                                                                    |
+| Thresholds   | Critical: `> 5` errors in `15m`; Resolved: `<= 2` errors in `15m`                                                                                     |
+| Trigger      | Fires when the Critical threshold (`> 5` in `15m`) is crossed (workflow listens to the monitor's metric issue: first seen, regression, or reappeared) |
+| Action       | Home Assistant alerts (phone push) + email to Tim                                                                                                     |
+| Frequency    | 30 min                                                                                                                                                |
+
+> Catches multi-issue error bursts (for example, several different pages failing
+> once or twice each) that would not cross a per-issue threshold.
+
+### High-priority issue rule (disabled)
 
 | Field       | Value                                                                                    |
 | ----------- | ---------------------------------------------------------------------------------------- |
-| Name        | `Send a notification for high priority issues`                                           |
+| Name        | `Send a notification for high priority issues` (disabled)                                |
 | Environment | `vercel-production`                                                                      |
 | Trigger     | Any of: a new high-priority issue, an existing issue becomes high priority, a regression |
 | Filter      | None                                                                                     |
 | Action      | Home Assistant alerts (phone push)                                                       |
 | Frequency   | 30 min                                                                                   |
-
-### Rule 2 — Primary-path error (notify promptly) — not created
-
-| Field       | Value                                                                                                                                                                      |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name        | `Primary-path error`                                                                                                                                                       |
-| Environment | `vercel-production`                                                                                                                                                        |
-| Filter      | All of (ANDed): `best_effort` `does not equal` `true`, `alert_tier` `does not equal` `p0`, `alert_tier` `does not equal` `p1`, `alert_tier` `does not equal` `best_effort` |
-| Action      | Home Assistant alerts (phone push)                                                                                                                                         |
-| Frequency   | 5–15 min (deduplicated per issue)                                                                                                                                          |
-
-> Using negated `does not equal` conditions (Sentry ANDs tag filters) catches
-> both `alert_tier: p2` exceptions and untagged events (such as
-> `Sentry.captureMessage`) without double-alerting on P0, P1, or best-effort
-> events.
 
 ### Rule 3 — Best-effort error (soft notify) — not created
 

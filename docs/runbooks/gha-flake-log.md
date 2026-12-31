@@ -2,274 +2,114 @@
 
 ## Overview
 
-Multiple sessions have been hitting GitHub Actions **infrastructure** flakes —
-runner losses, `pnpm install` network timeouts, action/browser download 5xx,
-Supabase container-start failures that exhaust the retry loop. Historically each
-session just reran and moved on; nothing was recorded, so we couldn't tell a
-one-off blip from a systemic problem worth a real fix.
+Multiple sessions hit GitHub Actions **infrastructure** flakes — runner losses, `pnpm install` network timeouts, action/browser download 5xx, or Supabase container-start failures that exhaust the retry loop. If every session just reruns and moves on without recording the failure, we cannot tell a one-off blip from a systemic problem worth fixing.
 
-This runbook is the single source of truth for the durable **log** that agents
-append to when they classify a CI failure as infra, and the **weekly triage
-pass** (folded into the chores session) that correlates the raw sightings, rules
-out non-issues, spins genuine problems into their own beads, and keeps an
-annotated ledger of what's been dealt with, what's fixed, and what regressed.
+This runbook governs:
 
-**Scope is distinct from `flaky-test` / `flaky`**, which cover _application test_
-flakiness (individual specs — see the Weekly Review routine's flaky-test report).
-This is **CI-platform / infra** flakiness — a different failure class with a
-different owner. If a spec is flaky because of its own logic, that's a
-`flaky-test`, not a `gha-flake`.
+1. **Log-time sightings** appended by agents whenever they classify a CI failure as GitHub Actions / runner / network infrastructure.
+2. **Weekly chores triage** (`.agents/skills/pinpoint-chores/SKILL.md` item 8) that correlates raw sightings, rules out non-issues, promotes recurring problems into normal `Bug` GitHub Issues, catches regressions on previously fixed signatures, and maintains the bounded signature ledger.
 
-## Hybrid three-part bead model
+**Scope is distinct from application test flakiness.** If a Playwright or Vitest spec fails intermittently because of its own timing, selectors, or seed state, track and fix that as an application test bug — not here. This log covers **CI-platform, runner, registry, and container-startup infrastructure** flakes only.
 
-Directly analogous to the **huddle** pattern — a permanent root that carries
-durable memory, plus rolling time-boxed beads that carry the high-churn raw
-stream (huddle: permanent monthly root + rolling daily beads; here: permanent
-ledger root + rolling weekly sighting beads). This keeps the durable memory
-bounded forever while the append-only raw stream is bounded by closing old
-weekly beads.
+## Single standing GitHub Issue model (`#2821`)
 
-Three bead roles:
+All GHA infra-flake state lives on standing GitHub Issue **[`#2821` (`GHA Infra-Flake Log`)](https://github.com/advacar-dev/PinPoint/issues/2821)** in `advacar-dev/PinPoint`:
 
-**1. Permanent LEDGER ROOT** = `PP-3w32` (label `gha-flake-log`, **never
-closes**), found **by label** (never a hardcoded id, mirroring how the chores
-nag finds `weekly-chore`):
-
-```bash
-bd list --label gha-flake-log --json | jq -r '.[0].id'
-```
-
-- Its **`notes`** hold the durable **signature ledger** — one row per flake
-  _signature_ (not per sighting), so it stays bounded forever. Single-writer:
-  only the weekly triage pass rewrites it (full replace). Format below.
-- Raw sightings do **not** go here. (Any comments already on `PP-3w32` are
-  historical pre-rotation backfill seed — leave them.)
-
-> **Do NOT create the ledger root with `--no-history`.** That makes an ephemeral
-> **wisp** (separate `dolt_ignored` table, not DoltHub-synced, TTL-compacted,
-> and invisible to `bd list --label`). The root must be a normal Dolt-versioned
-> bead. (An early `--no-history` wisp was discarded and replaced with `PP-3w32`
-> for exactly this reason.)
-
-**2. Rolling WEEKLY sighting beads** = one per ISO week, children of the root.
-
-- Title `GHA flakes <ISO-week>` where `<ISO-week>` = `date -u +%G-W%V` (e.g.
-  `GHA flakes 2026-W29`). **bd assigns its own `PP-xxxx` id — the year-week lives
-  in the TITLE, not the literal id** (you can't force the id).
-- Label `gha-flake-week`, type `task`, created
-  `--parent PP-3w32 --no-inherit-labels -l gha-flake-week`.
-- **Raw sightings are comments on the current week's bead** (append-only,
-  concurrency-safe — each `bd comments add` is an independent insert). Find or
-  create this week's bead before commenting.
-- Triage **closes** them once older than the ~3-week window (see below). Closing
-  whole weekly beads is the _only_ way to bound raw-sighting growth, because
-  comments are append-only (no delete).
-
-**3. Spun-out REAL-ISSUE beads** = created during triage for genuine recurring
-problems:
-
-```bash
-bd create "GHA flake: <signature>" -t bug \
-  --parent PP-3w32 --no-inherit-labels -l gha-flake,ops \
-  --deps discovered-from:PP-3w32 \
-  -d "<what recurs, links to run URLs, suspected cause>"
-```
-
-Note the label is **`gha-flake`** — distinct from the weekly beads' `gha-flake-week`.
+1. **Issue `#2821` body = bounded signature ledger + `Triaged through:` cursor.**
+   - Holds one table row per flake **signature** (not per raw sighting), plus the `**Triaged through:** <ISO timestamp>` cursor and brief per-pass triage log bullets.
+   - **Single-writer:** only the weekly chores triage pass rewrites `#2821`'s body (via `github-pinpoint` MCP `issue_write` with `method: "update"`).
+2. **Issue `#2821` comments = append-only raw sightings.**
+   - Any session encountering a confirmed infra flake posts a single-line signed comment on `#2821` via `github-pinpoint` MCP (`add_issue_comment`).
+   - Comments are independent inserts, so concurrent sessions never collide on the issue body.
+3. **Promoted `Bug` GitHub Issues = real recurring problems.**
+   - When weekly triage identifies a recurring or regressed signature worth engineering work, it creates a normal top-level `Bug` GitHub Issue via `github-pinpoint` MCP (`issue_write` with `method: "create"`, `type: "Bug"`, no labels), adds it to [PinPoint org Project #1](https://github.com/orgs/advacar-dev/projects/1), and records `promoted→#<N>` in the ledger row.
+4. **Comment-volume rotation (~100 comments).**
+   - Issue `#2821` stays open across weeks. If its comment count exceeds ~100 during a weekly triage pass, open a fresh `GHA Infra-Flake Log` (`Task`) issue carrying the updated bounded body ledger forward, cross-link both issues, close the old ledger issue, and update `#2821` references in this runbook, `.agents/skills/pinpoint-chores/SKILL.md`, `.agents/skills/pinpoint-pr-workflow/SKILL.md`, and `docs/agents/issue-tracker.md`.
 
 ## Logging a sighting
 
 ### When to log
 
-Log a sighting **only when YOU have judged the failure to be infra**, not a
-real code/test failure. The log is deliberately high-signal — there is **no
-auto-capture** of every CI failure. A red run you're confident is a network
-timeout, a runner loss, or a download 5xx belongs here; a genuine assertion
-failure or a real regression does not.
+Log a sighting **only when you have judged the failure to be infrastructure**, not a real code, lint, type, or application-test failure. There is no auto-capture of red CI runs. A network timeout, runner loss, registry 5xx, or container-startup failure belongs here; an assertion failure or code regression does not.
 
 ### How to log
 
-Find (or create) the current ISO week's sighting bead (`date -u +%G-W%V`) under
-the `gha-flake-log` root and append one single-line signed sighting comment via
-`bd comments add`. Always sort matching open week beads by `created_at` and
-pick the **oldest** one — both before and after creating — so concurrent
-sessions converge on the same bead instead of splitting sightings:
+1. Look up the failing job and step (read-only `gh` helper; falls back to `unknown`):
 
-```bash
-root=$(bd list --label gha-flake-log --json | jq -r '.[0].id // empty')
-[ -n "$root" ] || { echo "error: gha-flake-log root bead not found" >&2; exit 1; }
+   ```bash
+   job_step=$(gh run view <run-id> --repo advacar-dev/PinPoint --json jobs --jq \
+     '[.jobs[] | select(.conclusion=="failure")] as $f | ($f[0].name // "unknown") + "\t" + (([$f[0].steps[]? | select(.conclusion=="failure") | .name] | first) // "unknown")' \
+     2>/dev/null || true)
+   job=${job_step%%$'\t'*}; job=${job:-unknown}
+   step=${job_step#*$'\t'}; [ "$job_step" = "$step" ] && step=unknown; step=${step:-unknown}
+   ```
 
-week=$(date -u +%G-W%V)
-week_title="GHA flakes ${week}"
-find_week() {
-  bd list --label gha-flake-week --status open --json \
-    | jq -r --arg t "$week_title" '[.[] | select(.title == $t)] | sort_by(.created_at) | .[0].id // empty'
-}
+2. Post **one single-line signed comment** on Issue `#2821` via **`github-pinpoint` MCP** (`add_issue_comment` with `owner: "advacar-dev"`, `repo: "PinPoint"`, `issue_number: 2821`):
 
-bead=$(find_week)
-if [ -z "$bead" ]; then
-  bd create "$week_title" -t task --parent "$root" --no-inherit-labels -l gha-flake-week \
-    -d "Raw GHA infra-flake sightings for ISO week ${week}. Ledger root: ${root}. Runbook: docs/runbooks/gha-flake-log.md" \
-    >/dev/null 2>&1 || true
-  bead=$(find_week)
-fi
-[ -n "$bead" ] || { echo "error: could not find or create ${week_title}" >&2; exit 1; }
+   ```text
+   class=<class> pr=#<pr#> run=https://github.com/advacar-dev/PinPoint/actions/runs/<run-id> job=<job> step=<step> — <one-line symptom> [rerun=green|red|n/a] —<Claude|Antigravity|Codex>
+   ```
 
-# Best-effort failing job/step lookup (falls back to unknown/unknown):
-job_step=$(gh run view <run-id> --json jobs --jq \
-  '[.jobs[] | select(.conclusion=="failure")] as $f | ($f[0].name // "unknown") + "\t" + (([$f[0].steps[]? | select(.conclusion=="failure") | .name] | first) // "unknown")' \
-  2>/dev/null || true)
-job=${job_step%%$'\t'*}; job=${job:-unknown}
-step=${job_step#*$'\t'}; [ "$job_step" = "$step" ] && step=unknown; step=${step:-unknown}
+Field rules:
 
-agent=${BEADS_ACTOR:-$(git config user.name 2>/dev/null || echo Claude)}
-bd comments add "$bead" "class=<class> pr=#<pr#> run=https://github.com/advacar-dev/PinPoint/actions/runs/<run-id> job=${job} step=${step} — <one-line symptom> [rerun=green|red|n/a] —${agent}"
-```
-
-- `<pr#>` — the PR the failed run belongs to (bare integer; `0` if none).
-- `<run-id>` — the run id (bare integer from the run URL).
-- `<class>` — one signature class from the taxonomy below (reject unknown classes).
-- `<one-line symptom>` — non-empty single-line human description (no newlines so each sighting remains one greppable line).
-- `rerun=green|red|n/a` — the outcome if you reran (`n/a` if you haven't rerun
-  yet). A rerun that goes **green with no code change** is the strongest
-  infra-flake signal — record it.
+- `<class>` — one signature class from the taxonomy below.
+- `<pr#>` — PR number the failed run belongs to (`0` if on `main` / scheduled run).
+- `<run-id>` — numeric GitHub Actions workflow run ID.
+- `<one-line symptom>` — concise single-line symptom description (no embedded newlines).
+- `rerun=green|red|n/a` — outcome if re-run (`n/a` if not yet re-run; `rerun=green` with no code change is the strongest infra-flake signal).
+- `—<Claude|Antigravity|Codex>` — em-dash harness signature matching `AGENTS.md` §5.
 
 ### Signature taxonomy
-
-Seeded from what `ci.yml` actually does (the real infra-heavy steps):
 
 | Class                         | Meaning                                                                                        |
 | ----------------------------- | ---------------------------------------------------------------------------------------------- |
 | `pnpm-install-network`        | `ETIMEDOUT` / `EAI_AGAIN` / `ECONNREFUSED` on `pnpm install`                                   |
-| `playwright-browser-download` | chromium/webkit binary download flake                                                          |
+| `playwright-browser-download` | Chromium/WebKit binary download flake                                                          |
 | `supabase-start`              | Supabase container start failed **after** the 3-retry loop in `.github/actions/setup-supabase` |
-| `checkout-download`           | `actions/checkout` 5xx                                                                         |
-| `action-setup-download`       | `pnpm/action-setup` / `setup-node` / `setup-cli` download failure                              |
-| `registry-5xx`                | npm registry blips                                                                             |
-| `runner-lost`                 | runner died / job cancelled by GitHub infra                                                    |
-| `other`                       | unclassified — triage assigns a new class if a pattern emerges                                 |
+| `checkout-download`           | `actions/checkout` 5xx or hang                                                                 |
+| `action-setup-download`       | `pnpm/action-setup` / `setup-node` / `mise` / CLI tool download failure                        |
+| `registry-5xx`                | npm or binary registry 5xx blips                                                               |
+| `runner-lost`                 | Runner died, failed to acquire, or job stranded/cancelled by GitHub infra                      |
+| `other`                       | Unclassified — weekly triage assigns a signature slug and new class if a pattern emerges       |
 
-### Raw sighting schema
+## The signature ledger (Issue `#2821` body)
 
-One greppable, signed line per sighting:
-
-```
-class=<class> pr=#<n> run=<run-url> job=<job> step=<step> — <one-line symptom> [rerun=green|red|n/a] —<AgentName>
-```
-
-Signed `—<YourRegisteredName>` (em-dash), the same convention the huddle
-self-filter keys on. `<AgentName>` is derived from `$BEADS_ACTOR`, then git
-`user.name`, defaulting to `Claude`.
-
-## The signature ledger (permanent root notes)
-
-The durable memory. The weekly triage pass rewrites the ledger root's `notes`
-(single-writer, full replace) with a markdown table — **one row per flake
-signature** (not per sighting) — plus a `Triaged through:` cursor:
+The issue body holds the bounded markdown table — **one row per flake signature** — plus the `**Triaged through:**` cursor:
 
 ```markdown
-## Triaged through: <ISO timestamp of last processed sighting>
+**Triaged through:** <ISO timestamp of last processed sighting>
 
-| Signature        | Class                       | First seen | Last seen  | Count | Status         | Fix/Bead | Notes                                   |
-| ---------------- | --------------------------- | ---------- | ---------- | ----- | -------------- | -------- | --------------------------------------- |
-| webkit-dl-503    | playwright-browser-download | 2026-07-08 | 2026-07-12 | 4     | promoted→PP-x  | PP-xxxx  | webkit 503 on download, recurring       |
-| supabase-3x-fail | supabase-start              | 2026-07-09 | 2026-07-09 | 1     | accepted-noise | —        | self-healed on rerun, single occurrence |
+| Signature        | Class                       | First seen | Last seen  | Count | Status         | Fix/Issue | Notes                                   |
+| ---------------- | --------------------------- | ---------- | ---------- | ----- | -------------- | --------- | --------------------------------------- |
+| webkit-dl-503    | playwright-browser-download | 2026-07-08 | 2026-07-12 | 4     | promoted→#2900 | #2900     | WebKit 503 on download, recurring       |
+| supabase-3x-fail | supabase-start              | 2026-07-09 | 2026-07-09 | 1     | accepted-noise | —         | Self-healed on rerun, single occurrence |
 ```
 
-**Signature** is a short stable slug you assign to a cluster (finer-grained than
-`class`) so it can be tracked across weeks — this cross-week identity is what
-makes regression detection work.
+**Signature** is a short stable slug assigned to a failure cluster (finer-grained than `class`) so recurrences and regressions are tracked across months.
 
 **Statuses:**
 
-- `investigating` — seen, not yet decided.
-- `accepted-noise` — known self-healing or a lone occurrence; no bead.
-- `promoted→PP-xxx` — spun out to a real-issue bead (record the id in **Fix/Bead**).
-- `fixed` — a fix merged and it hasn't recurred in ~2 weeks.
-- `regression` — a signature previously `fixed` reappeared in new sightings.
+- `investigating` — seen recently, watching for recurrence before promoting.
+- `accepted-noise` — lone self-healing blip or rare upstream hiccup not worth engineering work.
+- `promoted→#<N>` — spun out to a `Bug` GitHub Issue (historical pre-cutover rows may reference `PP-xxxx`).
+- `fixed` — fix merged and zero recurrences over at least ~2 weeks.
+- `regression` — a signature previously marked `fixed` recurred after the fix landed.
 
-The **`Triaged through:` cursor** is the timestamp of the last sighting the
-weekly pass processed. Next week's pass only considers sightings newer than it.
+## Weekly triage procedure (from `pinpoint-chores` item 8)
 
-## Weekly triage procedure (run from the chores session)
+This pass can read substantial run/comment history; the chores lead may delegate data gathering to a subagent and review the synthesis before writing.
 
-Run this as the chores checklist's GHA infra-flake triage item. It is
-context-heavy — the chores lead should consider delegating it to a subagent and
-keeping only the synthesis.
-
-```bash
-root=$(bd list --label gha-flake-log --json | jq -r '.[0].id')   # PP-3w32
-bd show "$root"                                                   # current ledger + cursor
-```
-
-1. **Gather the window.** Consider the current ISO week plus the prior two. Find
-   those weekly beads and read their sightings:
-
-   ```bash
-   bd list --label gha-flake-week --status open --json     # open weekly beads
-   bd children "$root"                                      # cross-check via nesting
-   bd comments <week-bead> --json                           # sightings on each
-   ```
-
-2. **Read new sightings past the cursor.** Keep only sightings with a timestamp
-   newer than the ledger's `Triaged through:` cursor. (Ignore obvious test
-   sightings, e.g. `pr=#9999`.)
-
-3. **Cluster by signature.** Group the new sightings, matching them to existing
-   ledger rows where the signature already exists.
-
-4. **Rewrite the ledger (single-writer, full replace).** For each cluster,
-   add or update its row — refresh first-seen / last-seen / count. Rule out
-   non-issues as `accepted-noise` (known self-healing — a Supabase 3-retry that
-   eventually passed, a pnpm-audit registry error the job already swallows to
-   exit 0; a real code/test failure misfiled as infra; or a lone sighting with no
-   recurrence).
-
-5. **Regression check.** A new sighting whose signature matches a row currently
-   marked `fixed` → flip that row to `regression` and reopen (or replace) its fix
-   bead. This works across **any** time gap — catching a fixed-then-returned
-   flake weeks later is the whole point of the permanent ledger.
-
-   ```bash
-   bd reopen <fix-bead>      # or bd create a fresh real-issue bead if the old is stale
-   ```
-
-6. **Promote genuine new recurring issues.** If a cluster is material and has no
-   bead yet, spin out a real-issue bead (role #3 above) and set the row status to
-   `promoted→PP-xxx`.
-
-7. **Close aged-out weekly beads.** Once a weekly bead is older than the ~3-week
-   window and its sightings are folded into the ledger, **close it**:
-
-   ```bash
-   bd close <week-bead> --reason "folded into gha-flake-log ledger"
-   ```
-
-   This is what bounds raw-sighting growth — comments are append-only, so closing
-   whole weekly beads is the only lever. (Also merge/close any accidental
-   duplicate week bead a create-race produced.)
-
-8. **Advance the cursor.** Set `Triaged through:` to the timestamp of the newest
-   sighting you processed, and write the full ledger back:
-
-   ```bash
-   bd update "$root" --notes "$(cat ledger.md)"
-   ```
-
-## Verification
-
-- **Label lookup:** `bd list --label gha-flake-log --json` returns exactly the
-  one ledger root (`PP-3w32`).
-- **Logging:** appending a test sighting (`pr=#9999`) via `bd comments add` on
-  this week's `GHA flakes <ISO-week>` bead appears in `bd comments <week-bead>`.
-  Sightings are append-only (no delete), so use an obviously-fake `pr=#9999` for
-  tests — triage ignores it and the whole week bead is eventually closed.
-- **Skill wiring:** the pr-workflow skill points at this runbook at its log-time
-  decision points; the chores checklist item #8 and the
-  `weekly-chore` bead body both carry the triage item.
+1. **Read Issue `#2821` and its comments.** Fetch the issue body and comments via `github-pinpoint` MCP (`issue_read` with `method: "get"` and `method: "get_comments"` on `issue_number: 2821`) or read-only `gh issue view 2821 --repo advacar-dev/PinPoint --json body,comments`.
+2. **Filter sightings past the cursor.** Keep only sighting comments with `created_at` newer than `**Triaged through:**` (ignore obvious test comments such as `pr=#9999`). Optionally sweep recent failed or retried (`run_attempt > 1`) GitHub Actions runs (`CI`, `Deploy Gate`, `Nightly`, `Claude Review`) created since the last sweep date to catch unlogged infra failures.
+3. **Cluster by signature.** Match each new infra sighting to an existing signature row or mint a concise new slug. Exclude non-infra failures (real test assertions, lint/type errors, superseding concurrency cancellations).
+4. **Check for regressions.** If a new sighting matches a row currently marked `fixed`, flip its status to `regression` and either reopen the linked GitHub Issue via `github-pinpoint` MCP or open a fresh `Bug` GitHub Issue referencing the prior fix PR.
+5. **Promote recurring problems.** When an `investigating` or new signature recurs across independent runs/PRs and warrants a fix, open a `Bug` GitHub Issue via `github-pinpoint` MCP (`issue_write` with `method: "create"`, `type: "Bug"`, no labels), add it to Project #1, and set the row to `promoted→#<N>`. Leave single self-healed blips as `accepted-noise`.
+6. **Rewrite `#2821`'s body and advance the cursor.** Update counts, `First seen` / `Last seen`, `**Triaged through:**` (to the newest processed timestamp), and the concise **Triage log** / **Next triage** bullets, then save via `github-pinpoint` MCP (`issue_write` with `method: "update"`, `issue_number: 2821`).
+7. **Rotate if comments exceed ~100.** If `#2821` has accumulated more than ~100 comments, open a fresh `GHA Infra-Flake Log` issue carrying the updated body forward, cross-link and close the old issue, and update the issue number references noted above.
 
 ## Related
 
-- **Chores runbook:** `.agents/skills/pinpoint-chores/SKILL.md` (weekly triage item)
-- **Log-time pointer:** `pinpoint-pr-workflow` (Phase 3.1 + Phase 4.2 escape hatch)
-- **`flaky-test` label** — the _application-test_ flakiness track (distinct owner).
+- **Standing ledger issue:** [`#2821` (`GHA Infra-Flake Log`)](https://github.com/advacar-dev/PinPoint/issues/2821)
+- **Chores checklist:** `.agents/skills/pinpoint-chores/SKILL.md` (item 8)
+- **PR workflow pointers:** `.agents/skills/pinpoint-pr-workflow/SKILL.md` (Phase 3.1 + Phase 4.2)
+- **Issue tracker conventions:** `docs/agents/issue-tracker.md`

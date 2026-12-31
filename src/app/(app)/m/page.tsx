@@ -70,7 +70,7 @@ export default async function MachinesPage({
       canCreateMachine={canCreateMachine}
       canPrintApronCards={canPrintApronCards}
       apronQueueCount={queuedApronCardIds.length}
-      printStickersHref={`/m/stickers/print${stickerQuery ? `?${stickerQuery}` : ""}`}
+      stickerQuery={stickerQuery}
     />
   );
 

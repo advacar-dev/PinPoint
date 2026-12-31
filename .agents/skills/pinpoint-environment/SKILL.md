@@ -1,6 +1,8 @@
 ---
 name: pinpoint-environment
-description: PinPoint environment-variable policy and browser-facing local URL conventions. Use when adding or changing an environment variable; editing next.config.ts, .env files, deployment or workflow configuration; branching server code on the deployment tier (production, preview, local dev); or configuring local URL defaults in browser-facing code or tests.
+description: >-
+  PinPoint env-var policy, runtime tier predicates, and local URLs. Use when
+  adding env vars or editing `next.config.ts`/`.env`.
 ---
 
 # PinPoint Environment

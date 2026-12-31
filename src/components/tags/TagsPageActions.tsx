@@ -23,8 +23,8 @@ interface TagsPageActionsProps {
 type TagsDialog = "add-tag" | "add-tag-type";
 
 /**
- * The Tags page's actions (spec 11.12–11.14; design-bible §26): the
- * Settings tags link, Add tag as the create action, and ⋯ holding Add tag
+ * The Tags page's actions (spec 11.12–11.14; design-bible §26): Add
+ * tag as the create action, the Settings tags link, and ⋯ holding Add tag
  * type. Settings tags folds first and Add tag last.
  */
 export function TagsPageActions({
@@ -44,15 +44,7 @@ export function TagsPageActions({
     onCloseAutoFocus: returnFocus.onCloseAutoFocus,
   });
 
-  // Settings tags label settings sets, not machines (machine-settings §3.7).
-  const actions: PageAction[] = [
-    {
-      key: "settings-tags",
-      label: "Settings tags",
-      icon: Tag,
-      href: SETTINGS_TAGS_HREF,
-    },
-  ];
+  const actions: PageAction[] = [];
   if (manage) {
     actions.push({
       key: "add-tag",
@@ -62,6 +54,13 @@ export function TagsPageActions({
       onSelect: returnFocus.opens(() => setDialog("add-tag")),
     });
   }
+  // Settings tags label settings sets, not machines (machine-settings §3.7).
+  actions.push({
+    key: "settings-tags",
+    label: "Settings tags",
+    icon: Tag,
+    href: SETTINGS_TAGS_HREF,
+  });
 
   return (
     <>
@@ -84,7 +83,7 @@ export function TagsPageActions({
               ]
             : []
         }
-        foldSteps={[["settings-tags"], ["add-tag"]]}
+        foldSteps={[["settings-tags"]]}
       />
       {manage ? (
         <>

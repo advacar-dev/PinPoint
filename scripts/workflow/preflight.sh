@@ -23,6 +23,6 @@ step build pnpm run build
 step integration pnpm run test:integration
 step integration-supabase pnpm run test:integration:supabase
 # Chromium only: one browser against the one worktree DB. CI runs the rest.
-step smoke bash scripts/workflow/heavy-run.sh heavy playwright test \
-  --config=playwright.config.smoke.ts --project=chromium --quiet
+step e2e bash scripts/workflow/heavy-run.sh heavy playwright test \
+  --project=chromium --quiet
 echo "== preflight passed"

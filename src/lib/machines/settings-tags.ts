@@ -4,6 +4,7 @@
  * their queries. Client-safe.
  */
 
+import { printSettingsSheets, type PrintItem } from "~/lib/printables";
 import {
   BUILTIN_SETTINGS_TAGS,
   type SettingsPreferredSlot,
@@ -117,10 +118,10 @@ export function undecidedSetCount(
  * tag as the To starting set (settings-sheets §2.6). A built-in tag starts
  * from its default set.
  */
-export function settingsTagPrintHref(
+export function printTaggedSettingsSheets(
   slug: string,
   machines: readonly Pick<SettingsTagPageMachine, "initials" | "onTheFloor">[]
-): string {
+): PrintItem {
   const slot = builtinSlotOf(slug);
   const to: SheetDefault =
     slot === null ? { kind: "tag", slug } : { kind: slot };
@@ -131,7 +132,7 @@ export function settingsTagPrintHref(
       .map((machine) => machine.initials)
       .join(","),
   });
-  return `/m/settings-sheets?${params.toString()}`;
+  return printSettingsSheets(params.toString());
 }
 
 export function settingsTagHref(slug: string): string {

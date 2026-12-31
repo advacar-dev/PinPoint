@@ -6,7 +6,7 @@ It routes the domain documentation that applies to the work.
 ## Read before product work
 
 - **`CONTEXT.md`** — the project-wide glossary. Use its canonical terms in
-  specifications, Beads, tests, and user-facing discussions.
+  specifications, issues, tests, and user-facing discussions.
 - **`docs/feature-specs/<feature>.md`** — read the relevant feature spec before
   changing behavior it covers. The spec is the intended truth; its divergence
   table describes any known gap with the code.

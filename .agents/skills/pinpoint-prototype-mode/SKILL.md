@@ -1,6 +1,8 @@
 ---
 name: pinpoint-prototype-mode
-description: Opt-in rapid-iteration mode for PinPoint UI/UX prototyping inside the real app under /prototype. Reuse existing routes, components, tokens, types, loaders, and seed data before creating disposable adapters or typed fixtures. Defers selected presentational lint/test/type cleanup while tracking debt, but never relaxes auth, permissions, privacy, accessibility, semantic colors, TypeScript safety, or correctness. Prototype routes stay local and uncommitted and are deleted before normal development resumes. Use when Tim explicitly asks for prototype mode, rapid iteration, a disposable UI exploration, or to exit/make real an active prototype.
+description: >-
+  Opt-in rapid UI prototyping under `/prototype`. Use only when Tim explicitly
+  asks to enter or exit prototype mode.
 ---
 
 # PinPoint Prototype Mode

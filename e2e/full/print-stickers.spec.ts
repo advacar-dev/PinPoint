@@ -28,7 +28,7 @@ import {
 import { STORAGE_STATE } from "../support/auth-state.js";
 import { cleanupTestEntities } from "../support/cleanup.js";
 import { seededMachines } from "../support/constants.js";
-import { clickPageAction } from "../support/page-actions.js";
+import { clickPrintAction } from "../support/page-actions.js";
 import { createTestUser, deleteTestUser } from "../support/supabase-admin.js";
 import { getTestEmail } from "../support/test-isolation.js";
 import { DEV_SHOW_COOKIE_BANNER_KEY } from "~/lib/cookies/constants.js";
@@ -65,7 +65,10 @@ test.describe("Print stickers at desktop width", () => {
       page,
     }) => {
       await page.goto("/m?q=Godzilla");
-      await clickPageAction(page, "Print stickers");
+      await clickPrintAction(page, {
+        item: "Stickers",
+        folded: "Print stickers",
+      });
 
       await expect(page).toHaveURL(/\/m\/stickers\/print\?(.*&)?q=Godzilla/);
       await expect(

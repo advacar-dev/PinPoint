@@ -34,7 +34,6 @@ export function CollectionsPageActions({
           },
         ]}
         menu={[]}
-        foldSteps={[["new-collection"]]}
       />
       <CreateCollectionDialog
         open={open}

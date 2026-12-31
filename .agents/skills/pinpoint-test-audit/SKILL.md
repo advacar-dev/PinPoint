@@ -1,6 +1,8 @@
 ---
 name: pinpoint-test-audit
-description: Audit and prune existing PinPoint tests — find tests that duplicate a stronger owner, assert implementation, prove only their own mocks, or keep test-only production seams alive, then delete, fix, or consolidate them with recorded evidence. Use when asked to audit, sweep, or prune tests, when a test suite feels slow or redundant, or when planning a subsystem-wide test campaign. Writing a new test is `pinpoint-testing`.
+description: >-
+  Audit and prune redundant or mock-bound PinPoint tests. Use when sweeping,
+  auditing, or pruning tests.
 ---
 
 # PinPoint Test Audit

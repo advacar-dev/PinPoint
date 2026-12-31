@@ -9,10 +9,9 @@
 #   GITHUB_OUTPUT            when set, the outputs are appended to it
 #   CLAUDE_REVIEW_MAIN_REF   the base branch ref (default: origin/main)
 #   CLAUDE_REVIEW_SKIP_LEVEL set to 1 to skip the review-level computation
-#                            (level is then empty; ui-approval-scope.sh sets it)
+#                            (level is then empty)
 #   CLAUDE_REVIEW_CHECK_NAME the check run that marks a head covered (default:
-#                            "Claude Review"; ui-approval-scope.sh passes
-#                            "Tim's UI sign-off" to find the newest signed-off head)
+#                            "Claude Review")
 #
 # Outputs, one key=value per line (stdout, and $GITHUB_OUTPUT when set):
 #   mode           full | incremental | skip
@@ -52,8 +51,7 @@ emit() {
 }
 
 main_base=$(git merge-base "$main_ref" "$head")
-# URL-encode the check name for the query: spaces, and the apostrophe in "Tim's UI
-# sign-off", the job ui-approval-scope.sh keys on.
+# URL-encode the check name for the query (spaces and apostrophes).
 check_query=${CHECK_NAME// /%20}
 check_query=${check_query//\'/%27}
 

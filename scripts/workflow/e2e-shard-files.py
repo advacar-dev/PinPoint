@@ -41,7 +41,7 @@ def count_tests(node: Any) -> int:
 # Dependency projects run on every leg whatever --test-list says, so their
 # files are not shardable: listing one would add weight to a leg for nothing,
 # and count toward filling the shards while running no browser spec.
-SETUP_PROJECTS = frozenset({"auth-setup"})
+SETUP_PROJECTS = frozenset({"auth-setup", "query-budgets"})
 
 
 def project_names(node: Any) -> set[str]:

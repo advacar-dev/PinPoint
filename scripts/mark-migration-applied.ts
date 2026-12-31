@@ -10,6 +10,11 @@ import {
   isForceProductionEnabled,
 } from "./lib/db-target.mjs";
 import { entryHiddenByMarking, migrationRecord } from "./lib/migration-record";
+import {
+  formatSanitizedMigrationError,
+  isTransactionPoolerUrl,
+  sanitizeMigrationError,
+} from "./lib/migration-runner";
 
 interface MigrationEntry {
   idx: number;
@@ -104,20 +109,39 @@ if (isProductionTarget && !forceProduction) {
       `   \`migrate:production\` runs SKIP it — prod's schema then diverges from\n` +
       `   the migration history permanently, and nightly backups do not catch it.\n\n` +
       `   This IS the documented stuck-migration recovery path (AGENTS.md §7).\n` +
-      `   To proceed intentionally, re-run with:\n` +
-      `     MARK_MIGRATION_FORCE_PRODUCTION=1 POSTGRES_URL=<url> tsx scripts/mark-migration-applied.ts ${migrationNumber}`
+      `   To proceed intentionally, re-run from an interactive terminal with:\n` +
+      `     MARK_MIGRATION_FORCE_PRODUCTION=1 POSTGRES_URL_NON_POOLING=<url> tsx scripts/mark-migration-applied.ts ${migrationNumber}`
+  );
+  process.exit(1);
+}
+
+// Fail closed in non-TTY shells against remote databases so automated agents
+// or piped scripts can never silently skip the interactive human confirmation.
+if (isProductionTarget && !process.stdin.isTTY) {
+  console.error(
+    `❌ Refusing to skip interactive confirmation in a non-TTY shell for a remote database.\n` +
+      `   Target: ${describeTarget(connectionString)}\n` +
+      `   Migration: ${migrationNumber}\n` +
+      `   Re-run from an interactive human terminal to confirm.`
+  );
+  process.exit(1);
+}
+
+if (isTransactionPoolerUrl(connectionString)) {
+  console.error(
+    `❌ Refusing to write to drizzle.__drizzle_migrations over the :6543 transaction pooler.\n` +
+      `   Target: ${describeTarget(connectionString)}\n` +
+      `   Use POSTGRES_URL_NON_POOLING (:5432 session pooler) or a direct endpoint.`
   );
   process.exit(1);
 }
 
 /**
- * Last-chance interactive confirm, shown only when a human is actually at the
- * terminal. Non-TTY callers (CI, `| tee`, a wrapper script) never reach the
- * prompt — the env token above is their whole gate — so this can never hang a
- * pipeline.
+ * Interactive human confirmation for remote writes. Fails closed (returns false)
+ * if stdin is not a TTY so non-interactive shells can never skip confirmation.
  */
 async function confirmProductionWrite(tag: string): Promise<boolean> {
-  if (!process.stdin.isTTY) return true;
+  if (!process.stdin.isTTY) return false;
 
   console.log(`\n⚠️  About to mark a migration applied on a REMOTE database.`);
   console.log(`   Target:    ${describeTarget(connectionString ?? "")}`);
@@ -255,7 +279,9 @@ async function main() {
       `   This migration will now be skipped in future auto-migration runs`
     );
   } catch (error) {
-    console.error("❌ Failed to mark migration as applied:", error);
+    console.error(
+      `❌ Failed to mark migration as applied:\n${formatSanitizedMigrationError(sanitizeMigrationError(error, migrationNumber))}`
+    );
     process.exit(1);
   } finally {
     await sql.end();

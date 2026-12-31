@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -305,6 +306,30 @@ def test_second_command_waits_then_runs_when_the_first_exits(hold) -> None:
     first_release.touch()
     assert first.wait(timeout=30) == 0
     _wait_for(second_started.exists)
+
+
+@requires_gnu_sem
+def test_output_appears_while_the_command_is_still_running(tmp_path, env) -> None:
+    # sem holds output until the command exits unless told not to, which would
+    # hide a dev server's log for its whole life.
+    release = tmp_path / "release"
+    command = f"echo ready; until [ -e {release} ]; do sleep 0.1; done"
+    process = subprocess.Popen(
+        ["bash", str(HEAVY_RUN), "dev", "bash", "-c", command],
+        env=env,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    lines: list[str] = []
+    assert process.stdout is not None
+    reader = threading.Thread(target=lambda: lines.extend(process.stdout))
+    reader.start()
+    try:
+        _wait_for(lambda: lines == ["ready\n"])
+    finally:
+        release.touch()
+        process.wait(timeout=30)
+        reader.join(timeout=30)
 
 
 @requires_gnu_sem

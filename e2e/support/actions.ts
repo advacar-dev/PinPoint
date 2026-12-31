@@ -339,13 +339,11 @@ export async function selectOwnerBySearch(page: Page, name: string) {
   const item = list
     .locator("[data-slot=command-item]")
     .filter({ hasText: name });
-  await expect(item).toBeVisible({ timeout: 5000 });
+  await expect(item).toBeVisible();
   // Wait for cmdk to mark the item as keyboard-selected (aria-selected="true").
   // cmdk auto-selects the first visible item when the search query changes;
   // pressing Enter on the focused search input then fires onSelect on that item.
-  await expect(item).toHaveAttribute("aria-selected", "true", {
-    timeout: 3000,
-  });
+  await expect(item).toHaveAttribute("aria-selected", "true");
   await searchInput.press("Enter");
 }
 

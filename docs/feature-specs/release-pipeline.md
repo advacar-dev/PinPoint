@@ -43,6 +43,7 @@
 - **2.8** Apart from §2.5, §2.6, and §2.7, no end-to-end tests run on a pull request.
 - **2.9** There is no mandatory local preflight gate before opening or marking a pull request ready; local verification relies on fast static checks and optional offloaded tests, while CI enforces the pre-merge gate (`agent-hooks-and-process.md` §4.5, §7.5).
 - **2.10** A merge to `main` triggers no standalone comprehensive test workflow; the deploy gate and the nightly run test `main`.
+- **2.11** Pre-merge CI runs automatically only for pull requests from a trusted PR source (`pr-lifecycle-monitoring.md` §8.35). A fork pull request runs CI only after the owner approves the run through GitHub's native "Require approval for all external contributors" setting; it gets no secrets and runs only on GitHub-hosted runners. A front-door guard job in `ci.yml`, running on `ubuntu-latest` before any `actions/checkout` or self-hosted runner dispatch, fails a same-repository pull request whose author is outside the §8.35 allowlist. `pinpoint-gate` holds external or fork pull requests in `action_required` (`untrusted_author` / `fork_pr`, `gate:owner-review`) and skips `gemini-decision-2`.
 
 ---
 
@@ -91,6 +92,7 @@
 - **3.27** Production deployment and migration credentials live strictly in `main`-only GitHub Environments and private off-GitHub secret stores, never on local machines and never accessible to pull request workflows.
 - **3.28** Local agent tooling holds no production write credentials; local database inspection runs read-only, and agent hooks across both harnesses enforce defense-in-depth blocks against production migrations, promotions, rollbacks, and schema mutations (`agent-hooks-and-process.md` §4.6, §4.12).
 - **3.29** Every rule in this spec that an agent could break is enforced mechanically by credential isolation, repository rulesets, static checks, or agent hooks across both harnesses — never by written instructions alone.
+- **3.30** Repository GitHub Actions permissions enforce `Allow advacar-dev, and select non-advacar-dev, actions and reusable workflows`, allowing GitHub-authored and Marketplace verified-creator actions plus an explicit allowlist (`anthropics/claude-code-action@*`, `oven-sh/setup-bun@*`, `dorny/paths-filter@*`, `google-github-actions/auth@*`, `google-github-actions/setup-gcloud@*`, `jdx/mise-action@*`, `sethvargo/ratchet@*`, `step-security/harden-runner@*`), together with **Require actions to be pinned to a full-length commit SHA**.
 
 ---
 
@@ -134,4 +136,6 @@
 
 | Date | Amendment |
 | :-- | :-- |
+| 2026-12-28 | Amend §2.11: a fork pull request runs CI, without secrets and on GitHub-hosted runners, once the owner approves the run; the `ci.yml` front-door guard now covers only same-repository authors outside the allowlist. |
+| 2026-12-16 | Add §2.11 (three-layer non-fork PR author allowlist across GitHub external-contributor approval, `ci.yml` `ubuntu-latest` pre-checkout guard, and `pinpoint-gate`) and §3.30 (repository GitHub Actions allowlist and full-length commit SHA pinning enforcement). |
 | 2026-12-14 | Initial draft: pre-merge checks with docs-only fast path, fail-closed `pnpm audit`, merged single E2E suite, coarse folder E2E buckets, pre-merge `:6543` pooler lane for DB changes, batched merge queue, and no mandatory local preflight; waking-hours deploy gate (9a/1p/5p/9p CT + on-demand + `DEPLOY_FREEZE`) over staged Vercel builds with Skew Protection and no hotfix branch train or maintenance window (`CORE-ARCH-017` expand/contract); keyless OIDC KMS-encrypted GCS backup and hardened migration runner (timeouts, Squawk, scrubbed SQLSTATE logs, non-transactional DDL carve-out); `/api/health/db` SHA verification with automatic instant rollback + pause on safe deploys (never on destructive migrations); private `pinpoint-ops` watchdog (Vercel HTTP Log Drain, uptime + 7-cron dead-man monitors, HA -> Resend two-tier alerts) and local Mac Antigravity batch triage poller; nightly run. |

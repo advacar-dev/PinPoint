@@ -7,24 +7,21 @@ import { CollectionDeleteDialog } from "~/components/collections/CollectionDelet
 import { CollectionShareDialog } from "~/components/collections/CollectionShareDialog";
 import { EditCollectionDialog } from "~/components/collections/EditCollectionDialog";
 import {
-  GROUP_FOLD_STEPS,
-  groupPrintEntry,
-} from "~/components/collections/group-page-actions";
-import {
   PageActions,
   usePageExportEntry,
-  usePagePrintEntry,
+  usePagePrint,
   useReturnFocus,
   type PageAction,
   type PageMenuEntry,
 } from "~/components/list-view";
 import type { CollaboratorUser } from "~/lib/collections/collaborators";
 import type { ProseMirrorDoc } from "~/lib/tiptap/types";
+import type { PrintItem } from "~/lib/printables";
 
 interface CollectionPageActionsProps {
   collectionId: string;
   /** Print settings sheets with the group's machines On the Floor added. */
-  settingsSheetsHref: string;
+  settingsSheets: PrintItem;
   /** The owner's sharing controls (3.3–3.7); null for everyone else. */
   share: {
     viewToken: string | null;
@@ -47,19 +44,20 @@ type CollectionDialog = "share" | "edit" | "delete";
 
 /**
  * A Collection page's actions (collections-and-tags 4.14–4.18): Share for
- * the owner, then ⋯ holding Edit collection for the owner and Editors, the
- * current tab's Export and Print issues, Print settings sheets for everyone, and Delete
- * collection for the owner. Share folds into ⋯.
+ * the owner, then Print… for everyone, offering settings sheets and, on the
+ * Issues tab, the issue list, then ⋯ holding Edit collection for the owner
+ * and Editors, the current tab's Export, and Delete collection for the
+ * owner. Share folds into ⋯ after Print….
  */
 export function CollectionPageActions({
   collectionId,
-  settingsSheetsHref,
+  settingsSheets,
   share,
   edit,
 }: CollectionPageActionsProps): React.JSX.Element {
   const [dialog, setDialog] = useState<CollectionDialog | null>(null);
   const exportEntry = usePageExportEntry();
-  const printEntry = usePagePrintEntry();
+  const pagePrint = usePagePrint();
   const returnFocus = useReturnFocus();
   const dialogProps = (
     name: CollectionDialog
@@ -94,11 +92,7 @@ export function CollectionPageActions({
         },
       ]
     : [];
-  const output: PageMenuEntry[] = [
-    ...(exportEntry ? [exportEntry] : []),
-    ...(printEntry ? [printEntry] : []),
-    groupPrintEntry(settingsSheetsHref),
-  ];
+  const output: PageMenuEntry[] = exportEntry ? [exportEntry] : [];
   const deleting: PageMenuEntry[] = edit?.canDelete
     ? [
         {
@@ -115,8 +109,9 @@ export function CollectionPageActions({
     <>
       <PageActions
         actions={actions}
+        print={[...pagePrint, settingsSheets]}
         menu={[editing, output, deleting]}
-        foldSteps={GROUP_FOLD_STEPS}
+        foldSteps={[["share"]]}
       />
       {share ? (
         <CollectionShareDialog

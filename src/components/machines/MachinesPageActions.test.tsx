@@ -3,79 +3,79 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { MachinesPageActions } from "./MachinesPageActions";
 
-async function openActions(): Promise<HTMLElement> {
-  await userEvent.click(screen.getByRole("button", { name: "More" }));
+async function openPrint(): Promise<HTMLElement> {
+  await userEvent.click(screen.getByRole("button", { name: "Print…" }));
   return screen.findByRole("menu");
 }
 
 /** Machine-views §6.6–§6.8 and apron-cards §13.4. */
 describe("MachinesPageActions", () => {
-  it("shows Pinball Map, then Add Machine, then ⋯", () => {
+  it("shows Add Machine, Pinball Map, then Print…", () => {
     render(
       <MachinesPageActions
         canViewLineup
         canCreateMachine
         canPrintApronCards={false}
         apronQueueCount={0}
-        printStickersHref="/m/stickers/print"
+        stickerQuery=""
       />
     );
     const names = [
       ...screen.getAllByRole("link"),
       ...screen.getAllByRole("button"),
     ].map((element) => element.getAttribute("aria-label"));
-    expect(names).toEqual(["Pinball Map", "Add Machine", "More"]);
+    expect(names).toEqual(["Add Machine", "Pinball Map", "Print…"]);
     expect(screen.getByRole("link", { name: "Add Machine" })).toHaveClass(
       "bg-primary"
     );
   });
 
-  it("holds the print entries in ⋯, the queue count on Print apron cards only", async () => {
+  it("holds what can be printed in Print…, the queue count on Apron cards only", async () => {
     render(
       <MachinesPageActions
         canViewLineup={false}
         canCreateMachine={false}
         canPrintApronCards
         apronQueueCount={3}
-        printStickersHref="/m/stickers/print"
+        stickerQuery=""
       />
     );
     expect(screen.queryByText("3")).not.toBeInTheDocument();
 
-    const menu = await openActions();
+    const menu = await openPrint();
     expect(
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.getAttribute("aria-label") ?? item.textContent)
     ).toEqual([
-      "Print stickers",
-      "Print settings sheets",
-      "Print apron cards, 3 in your print queue",
+      "Stickers",
+      "Settings sheets",
+      "Apron cards, 3 in your print queue",
     ]);
     expect(
       within(menu).getByRole("menuitem", {
-        name: "Print apron cards, 3 in your print queue",
+        name: "Apron cards, 3 in your print queue",
       })
     ).toHaveAttribute("href", "/m/apron-cards");
   });
 
-  it("offers everyone Print stickers and Print settings sheets, and apron cards only to those who can print them", async () => {
+  it("offers everyone stickers and settings sheets, and apron cards only to those who can print them", async () => {
     render(
       <MachinesPageActions
         canViewLineup={false}
         canCreateMachine={false}
         canPrintApronCards={false}
         apronQueueCount={0}
-        printStickersHref="/m/stickers/print"
+        stickerQuery=""
       />
     );
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
-    const menu = await openActions();
+    const menu = await openPrint();
     expect(
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent)
-    ).toEqual(["Print stickers", "Print settings sheets"]);
+    ).toEqual(["Stickers", "Settings sheets"]);
   });
 
   it("carries the list's search and filters to Print stickers (coin-door-stickers §4.4)", async () => {
@@ -85,12 +85,12 @@ describe("MachinesPageActions", () => {
         canCreateMachine={false}
         canPrintApronCards={false}
         apronQueueCount={0}
-        printStickersHref="/m/stickers/print?q=god&presence=all"
+        stickerQuery="q=god&presence=all"
       />
     );
-    const menu = await openActions();
+    const menu = await openPrint();
     expect(
-      within(menu).getByRole("menuitem", { name: "Print stickers" })
+      within(menu).getByRole("menuitem", { name: "Stickers" })
     ).toHaveAttribute("href", "/m/stickers/print?q=god&presence=all");
   });
 });

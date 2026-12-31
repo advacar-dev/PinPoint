@@ -5,7 +5,7 @@ import {
   type PageActionWidths,
 } from "./overflow";
 
-// Machines (machine-views §6.6–§6.8): Pinball Map, Add Machine, then ⋯.
+// Two of Machines' actions (machine-views §6.6–§6.8), then ⋯.
 const map: PageActionWidths = { key: "map", labeled: 120, icon: 36 };
 const add: PageActionWidths = { key: "add", labeled: 126, icon: 36 };
 const more = { labeled: 96, icon: 36 };
@@ -179,7 +179,7 @@ describe("planPageActions (list-views §3.7–§3.9, §8.11, §8.12)", () => {
   });
 
   describe("a lone entry (list-views §3.7)", () => {
-    // A tag page: Share, and Print settings sheets as ⋯'s only entry.
+    // Two actions, the second ⋯'s only entry.
     const share: PageActionWidths = { key: "share", labeled: 90, icon: 36 };
     const print: PageActionWidths = { key: "print", labeled: 170, icon: 36 };
     function tag(available: number): ReturnType<typeof planPageActions> {
@@ -211,7 +211,32 @@ describe("planPageActions (list-views §3.7–§3.9, §8.11, §8.12)", () => {
       });
     });
 
-    it("folds it after every fold step, so ⋯ holds it alone only when space forces it", () => {
+    it("folds it with the first step, since ⋯ then holds more than it", () => {
+      // Tags (spec 11.12–11.14): Add tag, Settings tags, Add tag type.
+      const icons = (key: string): PageActionWidths => ({
+        key,
+        labeled: 200,
+        icon: 36,
+      });
+      expect(
+        planPageActions({
+          available: 124 + FIT_TOLERANCE - 1,
+          actions: [icons("add-tag"), icons("settings-tags")],
+          more: { labeled: 200, icon: 36 },
+          moreHasItems: false,
+          loneEntry: icons("add-tag-type"),
+          foldSteps: [["settings-tags"], ["add-tag"]],
+          gap: GAP,
+        })
+      ).toEqual({
+        shown: ["add-tag"],
+        folded: ["settings-tags", "add-tag-type"],
+        labeled: false,
+        showMore: true,
+      });
+    });
+
+    it("⋯ holds it alone only when space forces it", () => {
       expect(tag(36 + FIT_TOLERANCE)).toEqual({
         shown: [],
         folded: ["share", "print"],
@@ -240,6 +265,66 @@ describe("planPageActions (list-views §3.7–§3.9, §8.11, §8.12)", () => {
         shown: [],
         folded: ["export"],
         labeled: false,
+        showMore: true,
+      });
+    });
+  });
+
+  describe("Print… (list-views §3.9, §3.11)", () => {
+    const wide = (key: string): PageActionWidths => ({
+      key,
+      labeled: 500,
+      icon: 36,
+    });
+    const plan = (
+      available: number,
+      input: Partial<Parameters<typeof planPageActions>[0]> = {}
+    ): ReturnType<typeof planPageActions> =>
+      planPageActions({
+        available: available + FIT_TOLERANCE,
+        actions: [wide("add"), wide("map")],
+        print: wide("print"),
+        more: { labeled: 500, icon: 36 },
+        moreHasItems: true,
+        foldSteps: [["map"], ["add"]],
+        gap: GAP,
+        ...input,
+      });
+
+    it("shows after the page's other actions while its icon fits", () => {
+      // Four icons: 4 × 36 + 3 gaps = 168.
+      expect(plan(168)).toMatchObject({
+        shown: ["add", "map", "print"],
+        folded: [],
+      });
+    });
+
+    it("folds before every step the page names", () => {
+      expect(plan(167)).toMatchObject({
+        shown: ["add", "map"],
+        folded: ["print"],
+      });
+      expect(plan(123)).toMatchObject({
+        shown: ["add"],
+        folded: ["map", "print"],
+      });
+    });
+
+    it("takes a lone Export into ⋯ with it", () => {
+      // Issues (issues-list 2.3): two icons need 36 + 8 + 36 = 80.
+      const issues = {
+        actions: [],
+        moreHasItems: false,
+        loneEntry: wide("export"),
+        foldSteps: [],
+      };
+      expect(plan(80, issues)).toMatchObject({
+        shown: ["print", "export"],
+        showMore: false,
+      });
+      expect(plan(79, issues)).toMatchObject({
+        shown: [],
+        folded: ["print", "export"],
         showMore: true,
       });
     });

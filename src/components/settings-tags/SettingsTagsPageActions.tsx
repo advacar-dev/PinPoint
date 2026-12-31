@@ -27,7 +27,6 @@ export function SettingsTagsPageActions(): React.JSX.Element {
           },
         ]}
         menu={[]}
-        foldSteps={[["new-settings-tag"]]}
       />
       <NewSettingsTagDialog
         open={open}

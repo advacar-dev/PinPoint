@@ -1,6 +1,8 @@
 ---
 name: pinpoint-testing
-description: The authoring gate every new or changed PinPoint test passes, and which layer catches which class of bug — the four gate questions, the anti-pattern checklist, the bug-class table AGENTS.md routes to, the canonical file per class so new tests extend rather than duplicate, and the "Test What We Own" boundary with its casework. Also the one mocking pattern worth knowing — forwarding `~/server/db` to the worker-scoped PGlite instance rather than handing a test canned rows. Use before writing or changing any test, when writing a bug-fix regression test, when deciding what layer a test belongs at, when reaching for a mock of the database or an ORM, when tempted to synthesize a third party's internal state in a test, or when reviewing whether a PR's tests earn their place. Auditing or pruning existing tests is `pinpoint-test-audit`. Playwright technique lives in `pinpoint-e2e`; the rules themselves are `CORE-TEST-*` in `docs/NON_NEGOTIABLES.md`; which commands to run is AGENTS.md §5.
+description: >-
+  PinPoint test authoring gate, layer routing, canonical files, and PGlite DB
+  forwarding. Use before writing, changing, or reviewing tests.
 ---
 
 # PinPoint Testing
@@ -60,6 +62,8 @@ If the canonical location doesn't exist yet, that's a signal you may need to cre
 
 General integration tests live in `src/test/integration/` (PGlite-based); tests
 requiring a real Supabase live in `src/test/integration/supabase/`.
+
+- **PGlite vs. `postgres.js` parameter binding:** PGlite cannot catch `postgres.js` driver-encoding bugs — such as JS `Date`s, intervals, or arrays interpolated into raw Drizzle `sql` templates, or `${JSON.stringify(obj)}::jsonb` silently double-encoding a value as a JSON string instead of an object. Prefer typed Drizzle column operators (or `sql.json(obj)` in `.mjs` and `${JSON.stringify(obj)}::text::jsonb` in `.ts`/raw SQL), and put parameter-encoding regression tests in `src/test/integration/supabase/`.
 
 ## Test What We Own
 

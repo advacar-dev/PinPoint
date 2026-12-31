@@ -9,6 +9,7 @@ import {
   RegisterPagePrint,
   type PageExport,
 } from "~/components/list-view";
+import { printIssues, printSettingsSheets } from "~/lib/printables";
 import { CollectionPageActions } from "./CollectionPageActions";
 
 vi.mock("~/app/(app)/c/collections/actions", () => ({
@@ -36,7 +37,7 @@ const edit = {
   currentIds: [],
   canDelete: true,
 };
-const SHEETS = "/m/settings-sheets?m=AFM";
+const SHEETS = printSettingsSheets("m=AFM");
 
 function actionNames(): (string | null)[] {
   return [...screen.getAllByRole("button")].map((button) =>
@@ -54,32 +55,33 @@ async function menuLabels(): Promise<(string | null)[]> {
 
 /** collections-and-tags 4.14–4.18 on a Collection's page. */
 describe("CollectionPageActions", () => {
-  it("shows the owner Share and ⋯ holding editing, Print settings sheets, and Delete last", async () => {
+  it("shows the owner Share, Print…, and ⋯ holding editing and Delete last", async () => {
     render(
       <CollectionPageActions
         collectionId="c1"
-        settingsSheetsHref={SHEETS}
+        settingsSheets={SHEETS}
         share={share}
         edit={edit}
       />
     );
     expect(actionNames()).toEqual(["Share", "More"]);
+    expect(screen.getByRole("link", { name: "Print…" })).toHaveAttribute(
+      "href",
+      SHEETS.href
+    );
     expect(await menuLabels()).toEqual([
       "Edit collection…",
-      "Print settings sheets",
       "Delete collection",
     ]);
-    expect(
-      screen.getByRole("menuitem", { name: "Print settings sheets" })
-    ).toHaveAttribute("href", SHEETS);
-    expect(screen.getAllByRole("separator")).toHaveLength(2);
+    expect(screen.getAllByRole("separator")).toHaveLength(1);
   });
 
-  it("puts the Issues tab's Export and Print issues between editing and Print settings sheets (4.17)", async () => {
+  it("offers the Issues tab's list in Print… and its Export in ⋯ (4.16, 4.17)", async () => {
     const pageExport: PageExport = {
       exportCsv: vi.fn(),
       emptyMessage: "No issues to export.",
     };
+    const issues = printIssues("/c/c1/issues", "");
     function WithExport({
       children,
     }: {
@@ -88,7 +90,7 @@ describe("CollectionPageActions", () => {
       return (
         <PageExportProvider>
           <RegisterPageExport value={pageExport} />
-          <RegisterPagePrint href="/c/c1/issues/print" />
+          <RegisterPagePrint item={issues} />
           {children}
         </PageExportProvider>
       );
@@ -96,7 +98,7 @@ describe("CollectionPageActions", () => {
     render(
       <CollectionPageActions
         collectionId="c1"
-        settingsSheetsHref={SHEETS}
+        settingsSheets={SHEETS}
         share={share}
         edit={edit}
       />,
@@ -105,40 +107,48 @@ describe("CollectionPageActions", () => {
     expect(await menuLabels()).toEqual([
       "Edit collection…",
       "Export to CSV",
-      "Print issues",
-      "Print settings sheets",
       "Delete collection",
     ]);
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Print…" })
+    );
+    const offered = within(await screen.findByRole("menu")).getAllByRole(
+      "menuitem"
+    );
+    expect(offered.map((item) => item.textContent)).toEqual([
+      "Issues",
+      "Settings sheets",
+    ]);
+    expect(offered[0]).toHaveAttribute("href", "/c/c1/issues/print");
   });
 
-  it("shows an Editor ⋯ alone, with no Share and no Delete", async () => {
+  it("shows an Editor no Share and no Delete", async () => {
     render(
       <CollectionPageActions
         collectionId="c1"
-        settingsSheetsHref={SHEETS}
+        settingsSheets={SHEETS}
         share={null}
         edit={{ ...edit, canDelete: false }}
       />
     );
     expect(actionNames()).toEqual(["More"]);
-    expect(await menuLabels()).toEqual([
-      "Edit collection…",
-      "Print settings sheets",
-    ]);
+    expect(await menuLabels()).toEqual(["Edit collection…"]);
   });
 
-  it("shows other viewers Print settings sheets as its own button, with no ⋯ (list-views §3.7)", () => {
+  it("shows other viewers Print… alone, with no ⋯", () => {
     render(
       <CollectionPageActions
         collectionId="c1"
-        settingsSheetsHref={SHEETS}
+        settingsSheets={SHEETS}
         share={null}
         edit={null}
       />
     );
-    expect(
-      screen.getByRole("link", { name: "Print settings sheets" })
-    ).toHaveAttribute("href", SHEETS);
+    expect(screen.getByRole("link", { name: "Print…" })).toHaveAttribute(
+      "href",
+      SHEETS.href
+    );
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
@@ -147,7 +157,7 @@ describe("CollectionPageActions", () => {
     render(
       <CollectionPageActions
         collectionId="c1"
-        settingsSheetsHref={SHEETS}
+        settingsSheets={SHEETS}
         share={share}
         edit={edit}
       />
@@ -178,7 +188,7 @@ describe("CollectionPageActions focus return", () => {
     render(
       <CollectionPageActions
         collectionId="c1"
-        settingsSheetsHref={SHEETS}
+        settingsSheets={SHEETS}
         share={share}
         edit={edit}
       />
@@ -202,7 +212,7 @@ describe("CollectionPageActions focus return", () => {
     render(
       <CollectionPageActions
         collectionId="c1"
-        settingsSheetsHref={SHEETS}
+        settingsSheets={SHEETS}
         share={share}
         edit={edit}
       />
@@ -228,7 +238,7 @@ describe("CollectionPageActions focus return", () => {
     render(
       <CollectionPageActions
         collectionId="c1"
-        settingsSheetsHref={SHEETS}
+        settingsSheets={SHEETS}
         share={share}
         edit={edit}
       />

@@ -1,17 +1,21 @@
-"""Unit tests for the SessionStart weekly-chores nag hook.
+"""Tests for the SessionStart weekly-chores nag hook.
 
-The hook (`.claude/hooks/session-start-chores-nag.sh`) looks up the recurring
-"Weekly Chores" bead BY LABEL via `bd list --label weekly-chore --json`, reads
-its `defer_until`, and injects a one-line nudge when that date has passed.
+The hook (`.claude/hooks/session-start-chores-nag.sh`) reads standing private
+GitHub Issue `advacar-dev/pinpoint-ops#7` ("Weekly Chores") via
+`gh issue view 7 --repo advacar-dev/pinpoint-ops --json body,state`, caches the
+response for 6 hours at `${XDG_CACHE_HOME:-$HOME/.cache}/pinpoint/chores-nag.json`,
+parses the `<!-- chores-state:start -->` block (`next_due` + `state`), and
+injects a one-line nudge when `next_due` has passed.
 
-These tests mock `bd` with a fake executable on PATH (same technique as
-test_worktree_create_hook.py mocks git) so no real beads DB is touched.
+All tests mock `gh` with a fake executable in a temp `PATH` and isolate cache
+paths under `tmp_path` — zero live network calls.
 """
 
 import datetime
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -22,54 +26,103 @@ HOOK_PATH = (
     Path(__file__).parent.parent.parent / ".claude/hooks/session-start-chores-nag.sh"
 )
 
+STDIN = {"transcript_path": "/x/y/transcript.jsonl", "hook_event_name": "SessionStart"}
+
 
 def _iso(dt: datetime.datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _date(dt: datetime.datetime) -> str:
+    return dt.strftime("%Y-%m-%d")
 
 
 def _now() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
-@pytest.fixture
-def mock_bd(tmp_path: Path):
-    """Install a fake `bd` on PATH that prints a canned JSON array.
+def _issue_payload(
+    *,
+    next_due: str | None = None,
+    chores_state: str = "dormant",
+    issue_state: str = "OPEN",
+    include_block: bool = True,
+) -> dict[str, str]:
+    if not include_block:
+        body = "Recurring weekly maintenance tracker without state block.\n"
+    else:
+        lines = ["<!-- chores-state:start -->"]
+        if next_due is not None:
+            lines.append(f"next_due: {next_due}")
+        lines.append(f"state: {chores_state}")
+        lines.append("<!-- chores-state:end -->")
+        lines.append("")
+        lines.append("Recurring weekly maintenance tracker for PinPoint.")
+        body = "\n".join(lines)
+    return {"body": body, "state": issue_state}
 
-    Returns a helper that writes the desired `bd list ... --json` payload.
-    """
+
+@pytest.fixture
+def mock_gh(tmp_path: Path):
+    """Install a fake `gh` on PATH that logs invocations and echoes canned JSON."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    payload_file = tmp_path / "bd_payload.json"
+    payload_file = tmp_path / "gh_payload.json"
+    calls_log = tmp_path / "gh_calls.log"
+    cache_dir = tmp_path / "cache"
 
-    bd_script = bin_dir / "bd"
-    # The hook only ever calls `bd list --label weekly-chore --json`; the fake
-    # ignores its args and echoes the payload file (or exits non-zero to
-    # simulate a bd failure when the payload file is absent).
-    bd_script.write_text(
+    gh_script = bin_dir / "gh"
+    gh_script.write_text(
         f"""#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "{calls_log}"
 if [[ -f "{payload_file}" ]]; then
   cat "{payload_file}"
   exit 0
 fi
 exit 1
-"""
+""",
+        encoding="utf-8",
     )
-    bd_script.chmod(0o755)
+    gh_script.chmod(0o755)
 
-    def set_beads(beads) -> None:
-        payload_file.write_text(json.dumps(beads))
+    def set_issue(payload: dict[str, str]) -> None:
+        payload_file.write_text(json.dumps(payload), encoding="utf-8")
 
-    return {"bin_dir": bin_dir, "set_beads": set_beads, "payload_file": payload_file}
+    def call_count() -> int:
+        if not calls_log.exists():
+            return 0
+        return len(calls_log.read_text(encoding="utf-8").splitlines())
+
+    def calls() -> list[str]:
+        if not calls_log.exists():
+            return []
+        return calls_log.read_text(encoding="utf-8").splitlines()
+
+    return {
+        "bin_dir": bin_dir,
+        "cache_dir": cache_dir,
+        "cache_file": cache_dir / "pinpoint" / "chores-nag.json",
+        "calls": calls,
+        "call_count": call_count,
+        "payload_file": payload_file,
+        "set_issue": set_issue,
+    }
 
 
-def run_hook(stdin_data: dict, mock_bd: dict, tmp_path: Path) -> tuple[int, str, str]:
+def run_hook(
+    stdin_data: dict,
+    mock_gh: dict,
+    tmp_path: Path,
+    extra_env: dict[str, str] | None = None,
+) -> tuple[int, str, str]:
     env = os.environ.copy()
     fake_home = tmp_path / "fake_home"
     fake_home.mkdir(parents=True, exist_ok=True)
     env["HOME"] = str(fake_home)
-    env["XDG_CONFIG_HOME"] = str(fake_home / ".config")
-    # Fake bd wins over any real bd on PATH.
-    env["PATH"] = f"{mock_bd['bin_dir']}:{env['PATH']}"
+    env["XDG_CACHE_HOME"] = str(mock_gh["cache_dir"])
+    env["PATH"] = f"{mock_gh['bin_dir']}:{env['PATH']}"
+    if extra_env:
+        env.update(extra_env)
 
     process = subprocess.Popen(
         ["bash", str(HOOK_PATH)],
@@ -83,153 +136,231 @@ def run_hook(stdin_data: dict, mock_bd: dict, tmp_path: Path) -> tuple[int, str,
     return process.returncode, stdout, stderr
 
 
-def _chore_bead(**overrides) -> dict:
-    bead = {
-        "id": "PP-test",
-        "title": "Weekly Chores",
-        "status": "deferred",
-        "defer_until": _iso(_now() - datetime.timedelta(days=3)),
-    }
-    bead.update(overrides)
-    return bead
-
-
-STDIN = {"transcript_path": "/x/y/transcript.jsonl", "hook_event_name": "SessionStart"}
-
-
-def test_overdue_emits_nag(mock_bd: dict, tmp_path: Path) -> None:
-    # 3 days + a margin so floor lands firmly on 3 (not slop-sensitive).
-    mock_bd["set_beads"](
-        [_chore_bead(defer_until=_iso(_now() - datetime.timedelta(days=3, hours=2)))]
+def test_overdue_emits_nag_and_queries_pinpoint_ops_issue_7(
+    mock_gh: dict, tmp_path: Path
+) -> None:
+    mock_gh["set_issue"](
+        _issue_payload(next_due=_iso(_now() - datetime.timedelta(days=3, hours=2)))
     )
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
+    rc, out, err = run_hook(STDIN, mock_gh, tmp_path)
     assert rc == 0, err
     assert "🧹" in out
     assert "3 days overdue" in out
     assert 'say "let\'s do chores"' in out
+    assert mock_gh["calls"]() == [
+        "issue view 7 --repo advacar-dev/pinpoint-ops --json body,state"
+    ]
 
 
-def test_overdue_one_day_is_singular(mock_bd: dict, tmp_path: Path) -> None:
-    # ~1 day + 5h overdue → floor 1 → singular "1 day".
-    mock_bd["set_beads"](
-        [_chore_bead(defer_until=_iso(_now() - datetime.timedelta(days=1, hours=5)))]
+def test_yyyy_mm_dd_date_format_parses_as_utc_midnight(
+    mock_gh: dict, tmp_path: Path
+) -> None:
+    five_days_ago = _date(_now() - datetime.timedelta(days=5))
+    mock_gh["set_issue"](_issue_payload(next_due=five_days_ago))
+    rc, out, err = run_hook(STDIN, mock_gh, tmp_path)
+    assert rc == 0, err
+    assert "days overdue" in out
+
+
+def test_overdue_one_day_is_singular(mock_gh: dict, tmp_path: Path) -> None:
+    mock_gh["set_issue"](
+        _issue_payload(next_due=_iso(_now() - datetime.timedelta(days=1, hours=5)))
     )
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
+    rc, out, err = run_hook(STDIN, mock_gh, tmp_path)
     assert rc == 0, err
     assert "1 day overdue" in out
     assert "1 days" not in out
 
 
-def test_due_today_when_less_than_a_day_over(mock_bd: dict, tmp_path: Path) -> None:
-    # Passed the defer date but < 1 full day → "due today", not "0 days overdue".
-    mock_bd["set_beads"](
-        [_chore_bead(defer_until=_iso(_now() - datetime.timedelta(hours=6)))]
+def test_due_today_when_less_than_a_day_over(mock_gh: dict, tmp_path: Path) -> None:
+    mock_gh["set_issue"](
+        _issue_payload(next_due=_iso(_now() - datetime.timedelta(hours=6)))
     )
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
+    rc, out, err = run_hook(STDIN, mock_gh, tmp_path)
     assert rc == 0, err
-    assert "due today" in out
-    assert "overdue" not in out
+    assert '🧹 Weekly chores are due today — say "let\'s do chores".' == out.strip()
 
 
-def test_dormant_first_does_not_suppress_overdue(mock_bd: dict, tmp_path: Path) -> None:
-    # A dormant (future-defer) bead ordered before an overdue one must NOT
-    # suppress the nag — the loop must scan past it (continue, not break).
-    mock_bd["set_beads"](
-        [
-            _chore_bead(defer_until=_iso(_now() + datetime.timedelta(days=4))),
-            _chore_bead(defer_until=_iso(_now() - datetime.timedelta(days=2, hours=2))),
-        ]
+def test_dormant_future_due_date_is_silent(mock_gh: dict, tmp_path: Path) -> None:
+    mock_gh["set_issue"](
+        _issue_payload(next_due=_iso(_now() + datetime.timedelta(days=4)))
     )
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
+    rc, out, err = run_hook(STDIN, mock_gh, tmp_path)
     assert rc == 0, err
-    assert "2 days overdue" in out
+    assert out.strip() == ""
 
 
-def test_dormant_future_defer_is_silent(mock_bd: dict, tmp_path: Path) -> None:
-    mock_bd["set_beads"](
-        [_chore_bead(defer_until=_iso(_now() + datetime.timedelta(days=4)))]
+def test_missing_next_due_or_block_is_silent(mock_gh: dict, tmp_path: Path) -> None:
+    mock_gh["set_issue"](_issue_payload(next_due=None))
+    rc, out, err = run_hook(STDIN, mock_gh, tmp_path)
+    assert rc == 0, err
+    assert out.strip() == ""
+
+    mock_gh["cache_file"].unlink(missing_ok=True)
+    mock_gh["set_issue"](_issue_payload(include_block=False))
+    rc2, out2, err2 = run_hook(STDIN, mock_gh, tmp_path)
+    assert rc2 == 0, err2
+    assert out2.strip() == ""
+
+
+def test_in_progress_state_is_silent_when_overdue(
+    mock_gh: dict, tmp_path: Path
+) -> None:
+    mock_gh["set_issue"](
+        _issue_payload(
+            next_due=_iso(_now() - datetime.timedelta(days=3)),
+            chores_state="in_progress",
+        )
     )
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
+    rc, out, err = run_hook(STDIN, mock_gh, tmp_path)
     assert rc == 0, err
     assert out.strip() == ""
 
 
-def test_no_defer_until_is_silent(mock_bd: dict, tmp_path: Path) -> None:
-    # A bead with no defer_until at all (created before its first `bd defer`) is
-    # not armed → no nag. Note this is about the MISSING field only — an
-    # in_progress bead still keeps its defer_until (see the in_progress test).
-    bead = _chore_bead(status="open")
-    bead.pop("defer_until")
-    mock_bd["set_beads"]([bead])
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
-    assert rc == 0, err
-    assert out.strip() == ""
-
-
-def test_due_open_bead_nags(mock_bd: dict, tmp_path: Path) -> None:
-    # DUE + status open (not in_progress, not closed) → nag. Guards the corrected
-    # semantics: the nag keys on status, not just defer_until.
-    mock_bd["set_beads"](
-        [
-            _chore_bead(
-                status="open",
-                defer_until=_iso(_now() - datetime.timedelta(days=2, hours=2)),
-            )
-        ]
+def test_closed_github_issue_is_silent(mock_gh: dict, tmp_path: Path) -> None:
+    mock_gh["set_issue"](
+        _issue_payload(
+            next_due=_iso(_now() - datetime.timedelta(days=3)),
+            issue_state="CLOSED",
+        )
     )
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
+    rc, out, err = run_hook(STDIN, mock_gh, tmp_path)
     assert rc == 0, err
-    assert "2 days overdue" in out
+    assert out.strip() == ""
 
 
-def test_due_in_progress_bead_is_silent(mock_bd: dict, tmp_path: Path) -> None:
-    # DUE (defer_until in the past) BUT status in_progress → chores actively
-    # under way → no nag, even though defer_until has passed.
-    mock_bd["set_beads"](
-        [
-            _chore_bead(
-                status="in_progress",
-                defer_until=_iso(_now() - datetime.timedelta(days=3)),
-            )
-        ]
+def test_subagent_session_is_silent_without_calling_gh(
+    mock_gh: dict, tmp_path: Path
+) -> None:
+    mock_gh["set_issue"](
+        _issue_payload(next_due=_iso(_now() - datetime.timedelta(days=3)))
     )
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
+    rc, out, err = run_hook(
+        {"transcript_path": "/x/subagents/z.jsonl"}, mock_gh, tmp_path
+    )
     assert rc == 0, err
     assert out.strip() == ""
+    assert mock_gh["call_count"]() == 0
+    assert not mock_gh["cache_file"].exists()
 
 
-def test_closed_bead_is_silent(mock_bd: dict, tmp_path: Path) -> None:
-    mock_bd["set_beads"]([_chore_bead(status="closed")])
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
+def test_six_hour_cache_avoids_second_gh_call_until_expired(
+    mock_gh: dict, tmp_path: Path
+) -> None:
+    mock_gh["set_issue"](
+        _issue_payload(next_due=_iso(_now() - datetime.timedelta(days=2, hours=2)))
+    )
+
+    rc1, out1, _ = run_hook(STDIN, mock_gh, tmp_path)
+    assert rc1 == 0
+    assert "2 days overdue" in out1
+    assert mock_gh["call_count"]() == 1
+    assert mock_gh["cache_file"].is_file()
+
+    # Second run within 6h uses cache even if gh payload changes or disappears.
+    mock_gh["payload_file"].unlink()
+    rc2, out2, _ = run_hook(STDIN, mock_gh, tmp_path)
+    assert rc2 == 0
+    assert "2 days overdue" in out2
+    assert mock_gh["call_count"]() == 1
+
+    # Expire cache (>6h old) and provide a fresh dormant response -> re-fetches gh.
+    cached = json.loads(mock_gh["cache_file"].read_text(encoding="utf-8"))
+    cached["fetched_at"] = time.time() - (6 * 3600 + 10)
+    mock_gh["cache_file"].write_text(json.dumps(cached), encoding="utf-8")
+    mock_gh["set_issue"](
+        _issue_payload(next_due=_iso(_now() + datetime.timedelta(days=5)))
+    )
+
+    rc3, out3, _ = run_hook(STDIN, mock_gh, tmp_path)
+    assert rc3 == 0
+    assert out3.strip() == ""
+    assert mock_gh["call_count"]() == 2
+
+
+def test_env_overrides_for_cache_file_repo_and_issue(
+    mock_gh: dict, tmp_path: Path
+) -> None:
+    custom_cache = tmp_path / "custom-cache.json"
+    mock_gh["set_issue"](
+        _issue_payload(next_due=_iso(_now() - datetime.timedelta(days=4, hours=2)))
+    )
+    rc, out, err = run_hook(
+        STDIN,
+        mock_gh,
+        tmp_path,
+        extra_env={
+            "PINPOINT_CHORES_CACHE_FILE": str(custom_cache),
+            "PINPOINT_CHORES_REPO": "example/repo",
+            "PINPOINT_CHORES_ISSUE": "99",
+        },
+    )
     assert rc == 0, err
+    assert "4 days overdue" in out
+    assert custom_cache.is_file()
+    assert mock_gh["calls"]() == ["issue view 99 --repo example/repo --json body,state"]
+
+    # Changing repo/issue against the same cache file must miss cache and re-fetch.
+    mock_gh["set_issue"](
+        _issue_payload(next_due=_iso(_now() + datetime.timedelta(days=2)))
+    )
+    rc2, out2, err2 = run_hook(
+        STDIN,
+        mock_gh,
+        tmp_path,
+        extra_env={
+            "PINPOINT_CHORES_CACHE_FILE": str(custom_cache),
+            "PINPOINT_CHORES_REPO": "example/other",
+            "PINPOINT_CHORES_ISSUE": "100",
+        },
+    )
+    assert rc2 == 0, err2
+    assert out2.strip() == ""
+    assert mock_gh["calls"]()[-1] == (
+        "issue view 100 --repo example/other --json body,state"
+    )
+
+
+def test_gh_failure_fails_open_without_poisoning_cache(
+    mock_gh: dict, tmp_path: Path
+) -> None:
+    mock_gh["payload_file"].unlink(missing_ok=True)
+    rc, out, _ = run_hook(STDIN, mock_gh, tmp_path)
+    assert rc == 0
     assert out.strip() == ""
+    assert not mock_gh["cache_file"].exists()
 
 
-def test_no_chore_bead_is_silent(mock_bd: dict, tmp_path: Path) -> None:
-    mock_bd["set_beads"]([])
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
-    assert rc == 0, err
-    assert out.strip() == ""
+def test_missing_gh_on_path_fails_open(mock_gh: dict, tmp_path: Path) -> None:
+    # Isolate a bin dir containing only python3/bash tools so no real gh is reachable.
+    isolated_bin = tmp_path / "no_gh_bin"
+    isolated_bin.mkdir()
+    for tool in ("bash", "cat", "printf", "python3"):
+        real = subprocess.run(
+            ["bash", "-c", f"command -v {tool}"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        (isolated_bin / tool).symlink_to(real)
 
-
-def test_subagent_session_is_silent(mock_bd: dict, tmp_path: Path) -> None:
-    mock_bd["set_beads"]([_chore_bead()])  # overdue, but subagent → suppressed
-    stdin = {"transcript_path": "/x/subagents/z.jsonl"}
-    rc, out, err = run_hook(stdin, mock_bd, tmp_path)
-    assert rc == 0, err
-    assert out.strip() == ""
-
-
-def test_bd_failure_fails_open(mock_bd: dict, tmp_path: Path) -> None:
-    # No payload file → fake bd exits non-zero → hook must fail open, exit 0, silent.
-    mock_bd["payload_file"].unlink(missing_ok=True)
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
+    rc, out, _ = run_hook(
+        STDIN,
+        mock_gh,
+        tmp_path,
+        extra_env={"PATH": str(isolated_bin)},
+    )
     assert rc == 0
     assert out.strip() == ""
 
 
-def test_malformed_json_fails_open(mock_bd: dict, tmp_path: Path) -> None:
-    mock_bd["payload_file"].write_text("not valid json")
-    rc, out, err = run_hook(STDIN, mock_bd, tmp_path)
+def test_malformed_json_from_gh_or_cache_fails_open(
+    mock_gh: dict, tmp_path: Path
+) -> None:
+    mock_gh["cache_file"].parent.mkdir(parents=True, exist_ok=True)
+    mock_gh["cache_file"].write_text("{corrupt cache", encoding="utf-8")
+    mock_gh["payload_file"].write_text("not valid json", encoding="utf-8")
+
+    rc, out, _ = run_hook(STDIN, mock_gh, tmp_path)
     assert rc == 0
     assert out.strip() == ""

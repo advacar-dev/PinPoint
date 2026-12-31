@@ -65,11 +65,11 @@
 - **4.11** At and above the md breakpoint a Collection's description sits beside the title in a column 280px to 560px wide, and moves under the title when that column cannot get 280px. Below the md breakpoint it always sits under the title.
 - **4.12** A description shows at most three lines, or two below the md breakpoint. Longer text ends its last shown line with an inline "… Show more" control that shows the rest, without the "…" when that line ends its paragraph, list item, or heading, and Show less then returns it to its clamped length.
 - **4.13** Below 390px wide the header's spacing above the title and below the tabs tightens from 12px to 4px.
-- **4.14** A Machine Group page's actions are, in order, Share and ⋯ (list-views §3.7), the same on every tab; 4.15 says who sees Share.
+- **4.14** A Machine Group page's actions are, in order, Share, Print… and ⋯ (list-views §3.7), the same on every tab; 4.15 says who sees Share.
 - **4.15** On a Collection, Share opens the sharing controls for its View Link and Editors (3.3–3.7) and appears only to the owner (3.8). On a tag, Share is available to everyone and shares the tag page's address: on phones it opens the device's share sheet, and on desktop it copies the address.
-- **4.16** ⋯ holds Print settings sheets, for everyone, which opens Print settings sheets with the group's machines On the Floor already added (settings-sheets §2.6). It holds no apron cards entry.
-- **4.17** ⋯ holds the editing actions the viewer holds: on a Collection, Edit collection, for the owner and Editors, and Delete collection, for the owner (3.8); on a hand-applied tag, Edit machines, Rename, Move to another tag type, Merge into another tag, and Delete, for technicians and admins (11.8, 11.9, 11.11, 11.16, 11.17). On the Issues tab it also holds Export and Print issues (issues-list 2.4), and on the Machines tab, Export (machine-views §3.15).
-- **4.18** When the actions do not fit (list-views §3.9), Share folds into ⋯.
+- **4.16** Print… opens Print settings sheets, for everyone, with the group's machines On the Floor already added (settings-sheets §2.6). On the Issues tab it also offers the issue list (issues-list 2.4). It offers no apron cards.
+- **4.17** ⋯ holds the editing actions the viewer holds: on a Collection, Edit collection, for the owner and Editors, and Delete collection, for the owner (3.8); on a hand-applied tag, Edit machines, Rename, Move to another tag type, Merge into another tag, and Delete, for technicians and admins (11.8, 11.9, 11.11, 11.16, 11.17). On the Issues tab it also holds Export (issues-list 2.4), and on the Machines tab, Export (machine-views §3.15).
+- **4.18** When the actions do not fit (list-views §3.9), Print… folds into ⋯ first, then Share.
 
 ---
 
@@ -188,6 +188,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2026-12-30 | 4.14, 4.16–4.18: Print… is a Machine Group page's own action after Share, holding the print entries that were in ⋯, and folds before Share. |
 | 2026-12-10 | 5.2, 7.9: a Collection or tag link beside a machine count opens its page with every presence except Removed, so the count matches the list (it used to open On the Floor only). |
 | 2026-12-10 | 6.4: a person's machines link opens the Machines list with every presence except Removed, so the count beside it matches the list (it used to open On the Floor only). |
 | 2026-12-05 | 12.2: the Tag filter's tag type headings open and close their groups and show how many of their tags are selected; groups start closed unless one of their tags is selected, and a search shows matches in every group. |

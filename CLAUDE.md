@@ -6,7 +6,7 @@
 
 ### Issue tracker
 
-PinPoint tracks durable project work in Beads. See `docs/agents/issue-tracker.md`.
+PinPoint tracks durable project work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1). See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 

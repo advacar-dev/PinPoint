@@ -17,20 +17,28 @@ import {
   selectOwnerBySearch,
 } from "../support/actions.js";
 import { cleanupTestEntities } from "../support/cleanup.js";
-import { seededMachines, TEST_USERS } from "../support/constants.js";
+import { TEST_USERS } from "../support/constants.js";
 import { getSignupLink } from "../support/mailpit.js";
 import {
+  createTestMachine,
+  deleteTestMachine,
   getProfileIdByEmail,
-  setMachineOwner,
 } from "../support/supabase-admin.js";
 
 const testEmails = new Set<string>();
-// Track whether the HD machine owner was changed during a test so afterEach
-// can restore it to the admin user.
-let hdOwnerChanged = false;
+let machineId: string | null = null;
+let machineInitials = "";
+let machineName = "";
 
 test.describe("User Invitation & Signup Flow", () => {
   test.beforeEach(async ({ page }, testInfo) => {
+    machineId = null;
+    const adminId = await getProfileIdByEmail(TEST_USERS.admin.email);
+    const created = await createTestMachine(adminId);
+    machineId = created.id;
+    machineInitials = created.initials;
+    machineName = created.name;
+
     // Login as technician — technicians can invite users (admin.users.invite)
     await ensureLoggedIn(page, testInfo, {
       email: TEST_USERS.technician.email,
@@ -39,12 +47,10 @@ test.describe("User Invitation & Signup Flow", () => {
   });
 
   test.afterEach(async () => {
-    // Restore HD machine owner to admin before deleting the test user so the
-    // foreign key is valid when the user row is removed.
-    if (hdOwnerChanged) {
-      const adminId = await getProfileIdByEmail(TEST_USERS.admin.email);
-      await setMachineOwner(seededMachines.humptyDumpty.initials, adminId);
-      hdOwnerChanged = false;
+    // Delete the isolated machine first so its owner FK never blocks user deletion.
+    if (machineId !== null) {
+      await deleteTestMachine(machineId).catch(() => undefined);
+      machineId = null;
     }
 
     if (testEmails.size > 0) {
@@ -83,10 +89,10 @@ test.describe("User Invitation & Signup Flow", () => {
       .click();
     await expect(page.getByRole("dialog")).not.toBeVisible();
 
-    // 2. Assign the invited user as owner of a machine (use Humpty Dumpty - HD)
-    await page.goto("/m/HD");
+    // 2. Assign the invited user as owner of our isolated test machine
+    await page.goto(`/m/${machineInitials}`);
     await expect(
-      page.getByRole("heading", { name: /Humpty Dumpty/i })
+      page.getByRole("heading", { name: machineName })
     ).toBeVisible();
 
     // Open the machine edit page (admin has edit permission)
@@ -113,7 +119,6 @@ test.describe("User Invitation & Signup Flow", () => {
     await expect(page.getByTestId("open-owner-transfer")).toBeVisible({
       timeout: 10000,
     });
-    hdOwnerChanged = true;
 
     // 3. Logout and complete signup
     await logout(page, testInfo);
@@ -145,9 +150,9 @@ test.describe("User Invitation & Signup Flow", () => {
     await expect(page.getByText(`Owner ${lastName}`)).toBeVisible();
 
     // 4. Verify machine ownership transferred
-    await page.goto("/m/HD");
+    await page.goto(`/m/${machineInitials}`);
     await expect(
-      page.getByRole("heading", { name: /Humpty Dumpty/i })
+      page.getByRole("heading", { name: machineName })
     ).toBeVisible();
 
     // The owner display should show the real user name without "(Invited)" suffix

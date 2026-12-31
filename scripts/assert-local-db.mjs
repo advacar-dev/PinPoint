@@ -15,10 +15,11 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
 /**
  * Hosts named in PINPOINT_DEV_DB_HOSTS (comma-separated), lower-cased.
+ * @param {Readonly<Record<string, string | undefined>>} [env]
  * @returns {Set<string>}
  */
-function devStackHosts() {
-  const raw = process.env.PINPOINT_DEV_DB_HOSTS ?? "";
+function devStackHosts(env = process.env) {
+  const raw = env.PINPOINT_DEV_DB_HOSTS ?? "";
   return new Set(
     raw
       .split(",")
@@ -28,17 +29,30 @@ function devStackHosts() {
 }
 
 /**
+ * Extracts a normalized lowercase hostname from a database URL, stripping
+ * brackets around IPv6 literals (Node's `URL.hostname` keeps `[::1]`).
+ * @param {string} databaseUrl
+ * @returns {string}
+ */
+function normalizedHostname(databaseUrl) {
+  const rawHost = new URL(databaseUrl).hostname.toLowerCase();
+  return rawHost.startsWith("[") && rawHost.endsWith("]")
+    ? rawHost.slice(1, -1)
+    : rawHost;
+}
+
+/**
  * Is this host a local dev stack: loopback, or listed in PINPOINT_DEV_DB_HOSTS
  * and not a managed cloud host? Throws on an unparseable URL.
  * @param {string} databaseUrl
+ * @param {Readonly<Record<string, string | undefined>>} [env]
  * @returns {boolean}
  */
-export function isLocalDatabaseUrl(databaseUrl) {
-  // URL hostname strips brackets from [::1], so compare against bare form.
-  const host = new URL(databaseUrl).hostname.toLowerCase();
+export function isLocalDatabaseUrl(databaseUrl, env = process.env) {
+  const host = normalizedHostname(databaseUrl);
   return (
     LOCAL_HOSTS.has(host) ||
-    (devStackHosts().has(host) && !isCloudDatabaseUrl(databaseUrl))
+    (devStackHosts(env).has(host) && !isCloudDatabaseUrl(databaseUrl))
   );
 }
 

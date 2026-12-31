@@ -12,13 +12,16 @@ BRANCH_CHECKOUT=$3
 #      Linked worktrees have .git as a file — we only alarm in the primary clone.
 #   2. This is a branch checkout ($3 == 1), not a file checkout ($3 == 0).
 #   3. The current HEAD (after the checkout) is not `main`.
+#   4. This machine uses the multi-worktree setup: worktree_setup.py has written
+#      its slot manifest. In a plain clone, branches are normal work.
 #
 # We check the post-checkout state, not the pre-checkout state. This catches all
 # cases: switching from main to a feature branch, switching between two feature
 # branches, or landing on a detached HEAD — all forbidden in the root checkout
 # (AGENTS.md §2.2 "Root Checkout Is Read-Only").
 
-if [ "$BRANCH_CHECKOUT" = "1" ] && [ -d ".git" ]; then
+if [ "$BRANCH_CHECKOUT" = "1" ] && [ -d ".git" ] \
+  && [ -f "$HOME/.config/pinpoint/worktree-slots.json" ]; then
   # Detached HEAD returns empty from `symbolic-ref --short` — treat that as an
   # alarm condition too (the checkout is no longer on `main` in any case).
   CURRENT_BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
@@ -43,45 +46,8 @@ if [ "$BRANCH_CHECKOUT" = "1" ] && [ -d ".git" ]; then
   fi
 fi
 
-# A fresh linked worktree may contain a project mise.toml that has not been
-# trusted at its new path yet. If `bd` resolves through a mise shim, invoking it
-# directly here would make mise parse that branch-controlled config before the
-# worktree bootstrap can run. Resolve the user-global bd binary from HOME
-# instead, then execute that binary in the worktree so Beads still sees the
-# repository's .beads redirect. This is deliberately not `mise trust`: normal
-# project commands keep mise's fail-closed trust behavior.
-_bd_hook_bin=$(command -v bd 2>/dev/null || true)
-if command -v mise >/dev/null 2>&1; then
-  _bd_global_bin=$(mise -C "$HOME" which bd 2>/dev/null || true)
-  if [ -n "$_bd_global_bin" ] && [ -x "$_bd_global_bin" ]; then
-    _bd_hook_bin=$_bd_global_bin
-  fi
-fi
-
-# --- BEGIN BEADS INTEGRATION v1.0.3 ---
-# This section is managed by beads. Do not remove these markers.
-if [ -n "$_bd_hook_bin" ]; then
-  export BD_GIT_HOOK=1
-  _bd_timeout=${BEADS_HOOK_TIMEOUT:-15}
-  _bd_exit=0
-  if command -v timeout >/dev/null 2>&1; then
-    timeout "$_bd_timeout" "$_bd_hook_bin" hooks run post-checkout "$@" || _bd_exit=$?
-    if [ "$_bd_exit" -eq 124 ]; then
-      echo >&2 "beads: hook 'post-checkout' timed out after ${_bd_timeout}s — continuing without beads"
-      _bd_exit=0
-    fi
-  else
-    "$_bd_hook_bin" hooks run post-checkout "$@" || _bd_exit=$?
-  fi
-  if [ "$_bd_exit" -eq 3 ]; then
-    echo >&2 "beads: database not initialized — skipping hook 'post-checkout'"
-    _bd_exit=0
-  fi
-  if [ "$_bd_exit" -ne 0 ]; then exit $_bd_exit; fi
-fi
-# --- END BEADS INTEGRATION v1.0.3 ---
-
-if [ "$BRANCH_CHECKOUT" = "1" ]; then
+# Linked worktrees only (.git is a file); the main checkout needs no setup.
+if [ "$BRANCH_CHECKOUT" = "1" ] && [ ! -d ".git" ]; then
   if [ -f "supabase/config.toml.template" ]; then
     # Find worktree_setup.py in the main worktree
     MAIN_WT=$(git worktree list --porcelain | head -1 | sed 's/^worktree //')

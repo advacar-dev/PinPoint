@@ -135,7 +135,7 @@ afterEach(() => {
 });
 
 describe(".agents/hooks.json manifest", () => {
-  it("wires pinpoint-safety-guards, pinpoint-beads-actor, and pinpoint-workflow-nudges with existing scripts", () => {
+  it("wires pinpoint-safety-guards and pinpoint-workflow-nudges with existing scripts", () => {
     const rawManifest: unknown = JSON.parse(
       fs.readFileSync(hooksManifestPath, "utf8")
     );
@@ -165,17 +165,15 @@ describe(".agents/hooks.json manifest", () => {
     };
 
     const safety = rawManifest["pinpoint-safety-guards"];
-    const actor = rawManifest["pinpoint-beads-actor"];
     const nudges = rawManifest["pinpoint-workflow-nudges"];
 
+    expect("pinpoint-beads-actor" in rawManifest).toBe(false);
     expect(isRecord(safety) && Array.isArray(safety.PreToolUse)).toBe(true);
-    expect(isRecord(actor) && Array.isArray(actor.PreToolUse)).toBe(true);
     expect(isRecord(nudges)).toBe(true);
-    if (!isRecord(safety) || !isRecord(actor) || !isRecord(nudges)) return;
+    if (!isRecord(safety) || !isRecord(nudges)) return;
 
     expect(safety.PreToolUse).toHaveLength(3);
-    expect(actor.PreToolUse).toHaveLength(1);
-    expect(nudges.SessionStart).toHaveLength(5);
+    expect(nudges.SessionStart).toHaveLength(4);
     expect(nudges.PreInvocation).toHaveLength(1);
     expect(nudges.PostToolUse).toHaveLength(1);
 
@@ -185,14 +183,12 @@ describe(".agents/hooks.json manifest", () => {
         expect.stringContaining("session-start-guard-stack"),
         expect.stringContaining("session-start-prototype"),
         expect.stringContaining("session-start-chores"),
-        expect.stringContaining("session-start-bd-prime"),
         expect.stringContaining("session-start-worktree-reap"),
       ])
     );
 
     const allCommands = [
       ...extractGroupedCommands(safety.PreToolUse),
-      ...extractGroupedCommands(actor.PreToolUse),
       ...sessionCommands,
       ...extractCommands(nudges.PreInvocation),
       ...extractGroupedCommands(nudges.PostToolUse),
@@ -252,11 +248,19 @@ describe("SessionStart nudges", () => {
 
   it("session-start-chores injects overdue nag for interactive sessions and skips dispatched subagents", () => {
     const pastIso = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+    const issueJson = JSON.stringify({
+      state: "OPEN",
+      body: `<!-- chores-state:start -->\nnext_due: ${pastIso}\nstate: dormant\n<!-- chores-state:end -->`,
+    });
     const { dir: fakeBinDir } = makeFakeBin(
-      "bd",
-      `cat <<'JSON'\n[{"status":"open","defer_until":"${pastIso}"}]\nJSON`
+      "gh",
+      `cat <<'JSON'\n${issueJson}\nJSON`
     );
-    const env = { PATH: `${fakeBinDir}:${process.env.PATH ?? ""}` };
+    const cacheDir = makeTempDir("agy-chores-cache-");
+    const env = {
+      PATH: `${fakeBinDir}:${process.env.PATH ?? ""}`,
+      XDG_CACHE_HOME: cacheDir,
+    };
 
     const interactive = runNudge(
       "session-start-chores",
@@ -294,37 +298,6 @@ describe("SessionStart nudges", () => {
       expect(sub.status).toBe(0);
       expect(sub.parsed).toEqual({});
     }
-  });
-
-  it("session-start-bd-prime injects bd prime output as systemMessage and fails open on error", () => {
-    const { bin: okBd } = makeFakeBin(
-      "bd",
-      'if [[ "$1" == "prime" ]]; then echo "# Beads workflow context"; fi'
-    );
-    const ok = runNudge(
-      "session-start-bd-prime",
-      { hookEventName: "SessionStart", cwd: repoRoot },
-      { PINPOINT_BD_BIN: okBd }
-    );
-    expect(ok.status).toBe(0);
-    expect(ok.parsed).toEqual({
-      injectSteps: [
-        {
-          systemMessage: {
-            systemMessage: "# Beads workflow context",
-          },
-        },
-      ],
-    });
-
-    const { bin: failBd } = makeFakeBin("bd", "exit 1");
-    const failed = runNudge(
-      "session-start-bd-prime",
-      { hookEventName: "SessionStart", cwd: repoRoot },
-      { PINPOINT_BD_BIN: failBd }
-    );
-    expect(failed.status).toBe(0);
-    expect(failed.parsed).toEqual({});
   });
 
   it("session-start-worktree-reap skips dispatched subagents and fails open cleanly", () => {
@@ -381,7 +354,7 @@ describe("PreInvocation & PostToolUse UI screenshot + prototype nudges", () => {
       firstInvoke.parsed.injectSteps?.[0]?.systemMessage?.systemMessage ?? "";
     expect(msg).toContain("UI-touching change");
     expect(msg).toContain("pr-screenshots.mjs");
-    expect(msg).toContain("UI Approval");
+    expect(msg).toContain("pinpoint-gate");
     expect(
       firstInvoke.parsed.injectSteps?.[0]?.ephemeralMessage
     ).toBeUndefined();

@@ -81,7 +81,7 @@ describe("ui-screenshot-reminder.cjs", () => {
     expect(status).toBe(0);
     expect(stdout).toContain("UI-touching change");
     expect(stdout).toContain("pr-screenshots.mjs");
-    expect(stdout).toContain("UI Approval");
+    expect(stdout).toContain("pinpoint-gate");
     expect(stdout).not.toContain("<PR>");
     expect(stdout).not.toContain("no-visual-change");
   });
