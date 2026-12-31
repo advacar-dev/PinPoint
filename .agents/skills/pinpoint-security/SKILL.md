@@ -11,6 +11,10 @@ The enforced rules live in `docs/NON_NEGOTIABLES.md` (`CORE-SEC-*`, `CORE-SSR-*`
 `CORE-ARCH-008`) and are checked by `pnpm run check`. This skill carries only the
 decisions behind them.
 
+## Security findings & tracking
+
+`advacar-dev/PinPoint` is **public** — never file unpatched vulnerabilities, auth/RLS/CSP bypasses, or production secret/role exposures in public PinPoint Issues, and never spell out live exploit recipes in draft PR bodies before deployment. Track sensitive security findings in private `advacar-dev/pinpoint-ops` (`gh issue create --repo advacar-dev/pinpoint-ops`) or private GitHub Security Advisories.
+
 ## SSR client creation and allowed imports (CORE-SSR-001/002)
 
 Nothing enforces this — it is a convention with a short allowlist, so it is worth

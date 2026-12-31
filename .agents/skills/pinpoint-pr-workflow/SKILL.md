@@ -277,7 +277,7 @@ Work isn't done at "git push" — it's done when the change is **merged, deploye
 
 ### 5.2 Cleanup — non-destructive now, destructive on confirmation
 
-Verify linked GitHub Issues auto-closed on merge via `Fixes #N` (or close any non-PR issue via `gh issue close <N>` now that the work has merged), file genuine follow-up GitHub Issues, and hand off freely. For destructive cleanup beyond the merged branch's own worktree (deleting other branches or volumes), wait for explicit confirmation.
+Verify linked GitHub Issues auto-closed on merge via `Fixes #N` (or close any non-PR issue via `gh issue close <N>` now that the work has merged), file genuine follow-up GitHub Issues (routing unpatched security, PII, billing, or private prod-ops follow-ups to private `advacar-dev/pinpoint-ops`, never public `advacar-dev/PinPoint`), and hand off freely. For destructive cleanup beyond the merged branch's own worktree (deleting other branches or volumes), wait for explicit confirmation.
 
 **Stop the merged branch's services.** Once the PR merges, stop the dev server you started (`pnpm run dev:stop` from inside the worktree, or `preview_stop` for one `preview_start` launched) and the worktree's Supabase stack (`pnpm supabase:stop` from inside the worktree — data is kept, `pnpm supabase:start` brings it back). A merged branch's stack is idle memory on a host running several of them. Skip it when you have a concrete reason the stack is still in use: follow-up work in this same worktree is next, Tim is still looking at the preview, or another session shares the stack. Say which you did in the hand-off.
 

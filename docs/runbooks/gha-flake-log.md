@@ -55,7 +55,7 @@ Field rules:
 - `<class>` — one signature class from the taxonomy below.
 - `<pr#>` — PR number the failed run belongs to (`0` if on `main` / scheduled run).
 - `<run-id>` — numeric GitHub Actions workflow run ID.
-- `<one-line symptom>` — concise single-line symptom description (no embedded newlines).
+- `<one-line symptom>` — concise single-line symptom description (no embedded newlines). Issue `#2821` is public — keep symptoms free of secrets, tokens, emails, and raw env dumps.
 - `rerun=green|red|n/a` — outcome if re-run (`n/a` if not yet re-run; `rerun=green` with no code change is the strongest infra-flake signal).
 - `—<Claude|Antigravity|Codex>` — em-dash harness signature matching `AGENTS.md` §5.
 
