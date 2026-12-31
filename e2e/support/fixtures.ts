@@ -49,7 +49,7 @@
  *
  * 3. **Navigations that are not `goto`/`reload`.** A form submit that redirects
  *    is a real document navigation this fixture never sees, and
- *    `submitFormAndWaitForRedirect` resolves at `waitUntil: "commit"` —
+ *    `submitFormAndWaitForRedirect` stops waiting once the URL commits —
  *    earlier still. That helper therefore calls {@link waitForHydration}
  *    itself. Any future helper that resolves on a navigation must do the same;
  *    a link click followed by `waitForURL` has the identical hole.
@@ -104,9 +104,9 @@ function isAppPage(page: Page): boolean {
 
 /**
  * Thrown when the beacon never appears. Named so that callers which catch
- * broadly — `submitFormAndWaitForRedirect`'s branch races treat a `goto` throw
- * as "a sibling branch got there first" — can re-throw this one instead of
- * swallowing it into a bare test timeout.
+ * broadly — `submitFormAndWaitForRedirect` treats a `goto` throw as "cancelled
+ * by the page's own navigation" — can re-throw this one instead of swallowing
+ * it into a bare test timeout.
  */
 export class HydrationTimeoutError extends Error {
   override readonly name = "HydrationTimeoutError";

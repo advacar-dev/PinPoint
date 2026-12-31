@@ -70,9 +70,10 @@ test.describe("Issues System", () => {
       }
     );
 
-    const urlMatch = /\/m\/TAF\/i\/([0-9]+)$/.exec(page.url());
-    expect(urlMatch).not.toBeNull();
-    const issueNumber = Number(urlMatch?.[1]);
+    // Read once, not `toHaveURL`: the helper promises the page has already
+    // left the form, and a retrying assertion would hide it breaking that.
+    expect(page.url()).toMatch(/\/m\/TAF\/i\/[0-9]+$/);
+    const issueNumber = Number(page.url().split("/").at(-1));
 
     await expect(
       page

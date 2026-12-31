@@ -31,7 +31,7 @@ The `e2e/.auth/` directory is gitignored and auto-created by the `auth-setup` Pl
 ## `e2e/support/page-helpers.ts`
 
 - **`fillReportForm(page, options)`**: Fills the issue report form with defaults.
-- **`submitFormAndWaitForRedirect(page, button, options?)`**: Clicks submit and waits for URL change.
+- **`submitFormAndWaitForRedirect(page, button, options?)`**: Clicks submit, then waits until the page has left the form and hydrated.
   - _Crucial for Safari stability where redirects are slow._
 
 ## `e2e/support/mailpit.ts`
