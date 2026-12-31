@@ -49,11 +49,6 @@
         "type": "command",
         "command": "node ../scripts/hooks/antigravity-nudges.cjs session-start-chores",
         "timeout": 10
-      },
-      {
-        "type": "command",
-        "command": "node ../scripts/hooks/antigravity-nudges.cjs session-start-worktree-reap",
-        "timeout": 25
       }
     ],
     "PreInvocation": [
