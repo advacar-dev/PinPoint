@@ -5,6 +5,7 @@ import {
 import { PHASE_PRODUCTION_SERVER } from "next/constants";
 import { describe, expect, it } from "vitest";
 
+// Relative: `~/` only reaches src/, and the config sits at the repo root.
 import config from "../../../next.config";
 
 const respond = (url: string) =>

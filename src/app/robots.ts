@@ -2,8 +2,7 @@ import type { MetadataRoute } from "next";
 
 /**
  * AI-training, AI-search and SEO crawlers that render many pages here and send
- * no visitors. Search engines and link-preview fetchers (facebookexternalhit,
- * Discordbot) are left off, so search results and shared links keep working.
+ * no visitors. Search engines are left off, so search results keep working.
  */
 const BLOCKED_CRAWLERS = [
   "meta-webindexer",
@@ -17,6 +16,20 @@ const BLOCKED_CRAWLERS = [
 ];
 
 /**
+ * Fetchers that build the preview card for a link someone shared. They read one
+ * page per share, so they may open any link, filtered lists included. A crawler
+ * named here ignores the `*` group.
+ */
+const LINK_PREVIEW_FETCHERS = [
+  "Discordbot",
+  "facebookexternalhit",
+  "Slackbot-LinkExpanding",
+  "TelegramBot",
+  "Twitterbot",
+  "WhatsApp",
+];
+
+/**
  * Crawler rules, served at /robots.txt. The proxy matcher in src/proxy.ts skips
  * this path; without that, crawlers get the login redirect instead of rules.
  *
@@ -26,6 +39,7 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       { userAgent: BLOCKED_CRAWLERS, disallow: "/" },
+      { userAgent: LINK_PREVIEW_FETCHERS, allow: "/" },
       {
         userAgent: "*",
         // The longest matching rule wins, so these survive the query-string
