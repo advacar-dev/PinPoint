@@ -13,4 +13,4 @@ In claude.ai: Customize > Plugins > Add > Add marketplace, enter `advacar-dev/Pi
 
 In Claude Code: `claude plugin marketplace add advacar-dev/PinPoint`, then `claude plugin install pinpoint@pinpoint`.
 
-A new Claude client must be allowlisted on the server (`MCP_OAUTH_ALLOWED_CLIENT_IDS`) by an operator before its calls succeed.
+A new OAuth client must have an enabled row in `public.mcp_oauth_clients` added by an operator before its calls succeed.

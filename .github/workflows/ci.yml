@@ -401,6 +401,10 @@ jobs:
   # ============================================================================
   # Static checks, unit tests, and single shared `next build` artifact.
   # Skipped on docs-only / non-website PRs (§2.1).
+  # Self-hosted lease (`SELF_HOSTED_LEASE` / `SELF_HOSTED_PR_LEASE`): `"0"` or unset disables routing;
+  # otherwise an ISO-8601 UTC expiry timestamp compared lexicographically against the commit/PR timestamp.
+  # `BAZZITE_*` is a transitional fallback while `pinpoint-ops` migrates variables; stranded runs are
+  # recovered externally by the 5-minute `pinpoint-ops` Cloud Run watchdog.
   # ============================================================================
   static:
     name: Static checks, unit tests, build
