@@ -34,7 +34,7 @@
 5. **Root checkout is read-only.** It stays on `main`. All work — including planning docs — happens in a linked worktree.
 6. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. Write to GitHub PRs and issues only via `gh` CLI (`scripts/workflow/pr-threads.py` for review threads) as `timothyfroehlich-agent`, never Tim's account. Merge only through auto-merge (§5 "Handing a PR over to merge"): agents have no `Admin` privileges (ruleset `6326455`) and must never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels.
 7. **Issue tracking:** Track durable work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) via `gh issue` / `gh project` (default to zero sub-issues; link PRs with `Fixes #N` so issues close only on merge). `advacar-dev/PinPoint` is **public** — never include unpatched security vulnerabilities, secrets, member emails/UUIDs, billing figures, or private prod logs/ops in its Issues or PRs (report vulnerabilities privately per `SECURITY.md`; file sensitive security/billing/ops work in private `advacar-dev/pinpoint-ops` via `gh issue create --repo advacar-dev/pinpoint-ops` or private GitHub Security Advisories). See `docs/agents/issue-tracker.md`.
-8. **Early UI review gate (pre-E2E):** a non-trivial UI change needs Tim's visual sign-off before E2E work (§5 "Getting a PR reviewed").
+8. **Early UI review gate (pre-E2E):** every UI change needs Tim's visual sign-off before E2E work (§5 "Getting a PR reviewed").
 
 ## 3. Agent Skills
 
@@ -95,7 +95,7 @@ Compact output by default (`:human` variants stream); compact failure logs live 
 ### Which tests to run
 
 1. **Docs, hooks, config, non-source** → `pnpm run check` (~13s), plus `pnpm run check:python` if touching `scripts/` or `.claude/hooks/`.
-2. **Pure logic / utils / UI components** → `pnpm run check` + targeted unit tests (`pnpm exec vitest run --project unit <path>`). For non-trivial UI changes, **stop for Early UI Review** before authoring/running E2E specs.
+2. **Pure logic / utils / UI components** → `pnpm run check` + targeted unit tests (`pnpm exec vitest run --project unit <path>`). For any UI change, **stop for Early UI Review** before authoring/running E2E specs.
 3. **DB queries / Server Actions / permissions / schema & migrations** → `pnpm run check` + targeted PGlite integration tests (`pnpm run test:integration:target -- <path>`), plus `pnpm run db:migrate` locally for schema/migration changes.
 4. **Auth / permissions / middleware & targeted E2E** → targeted E2E/smoke specs (`pnpm exec playwright test e2e/path/file.spec.ts --project=chromium`, ~15–30s) or let CI cover them. **Never** invoke `pnpm exec playwright test` with no spec path — it runs every spec in one process and cross-contaminates seed state.
 5. **Heavy suites & final pre-review** → do **not** run mandatory local `preflight`, full E2E sweeps, or full DB-reset suites before opening a PR. Push and let **PR CI, the Merge Queue, and the Deploy Gate (`deploy-gate.yml`)** run authoritative full validation (`pnpm run preflight` remains available as an optional local full-stack check for risky migrations, auth, or middleware).
@@ -125,7 +125,7 @@ Never resolve `drizzle/meta` conflicts manually — hand edits corrupt the `prev
 The PR lifecycle is agent-owned: drive every step from here through "Review comments". Full spec: `docs/feature-specs/pr-lifecycle-monitoring.md`.
 
 1. **Open every PR as a draft**: `gh pr create --draft`.
-2. **Early UI review gate**: for a UI-touching PR, capture screenshots at desktop (`1440×900`), large mobile (`430×932`), and small mobile (`320×568`) (`node scripts/workflow/pr-screenshots.mjs`, `pinpoint-design-bible` §4) and show them to Tim while still a draft, before E2E work. Non-trivial UI changes (new layouts, altered components, modified flows) need his visual sign-off before you author or update E2E tests.
+2. **Early UI review gate**: for a UI-touching PR, capture screenshots at desktop (`1440×900`), large mobile (`430×932`), and small mobile (`320×568`) (`node scripts/workflow/pr-screenshots.mjs`, `pinpoint-design-bible` §4) and get Tim's visual sign-off on them while still a draft, before you author or update E2E tests. This covers every UI change, however small.
 3. **Mark it ready**: `gh pr ready <PR>`. This starts the required reviewer, **`Claude Review`** (`.github/workflows/claude-review.yaml`), which also reviews each later push (`/claude-review` re-runs it on the current head). It skips fork PRs, which an agent reviews before Tim approves. Local `/code-review` is optional.
 
 ### Handing a PR over to merge
