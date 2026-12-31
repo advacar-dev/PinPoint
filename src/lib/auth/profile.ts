@@ -8,7 +8,7 @@ import {
   issueWatchers,
   timelineEventPeople,
 } from "~/server/db/schema";
-import { eq, and, isNull } from "drizzle-orm";
+import { eq, and, isNull, sql } from "drizzle-orm";
 import type { User } from "@supabase/supabase-js";
 import { log } from "~/lib/logger";
 import { errorMessage } from "~/lib/errors";
@@ -23,8 +23,8 @@ import type { UserRole } from "~/lib/types";
  * If the profile is missing (e.g. after a database reset), it recreates it
  * using metadata from the Supabase Auth user object.
  *
- * This replicates the logic from the `handle_new_user` SQL trigger
- * (drizzle/0007, updated by drizzle/0014 and drizzle/0064). Notification
+ * This replicates the logic from the `handle_new_user` SQL trigger and
+ * `claim_account_history` (drizzle/0118). Notification
  * preference defaults come from the Drizzle schema, keeping a single source of
  * truth. If you change schema defaults, also update the SQL trigger to match —
  * and the name derivation lives in `~/lib/auth/derive-name`, mirrored by
@@ -61,7 +61,10 @@ export async function ensureUserProfile(user: User): Promise<void> {
           isOrganizationAccount: boolean;
         }
       | undefined;
-    if (user.email) {
+    // The invite and past guest reports belong to whoever holds the address, so
+    // they join the account only once it is confirmed (drizzle/0118).
+    const isConfirmed = Boolean(user.email_confirmed_at);
+    if (user.email && isConfirmed) {
       const invitedUser = await db.query.invitedUsers.findFirst({
         where: eq(invitedUsers.email, user.email.toLowerCase()),
         columns: {
@@ -121,7 +124,7 @@ export async function ensureUserProfile(user: User): Promise<void> {
         role, // Inherited from invited user or default "guest"
         // An invited Organization account stays it after signup (users-list
         // §4.6), unless a profile already holds the mark. Mirrors
-        // handle_new_user in drizzle/0117.
+        // claim_account_history in drizzle/0118.
         isOrganizationAccount:
           (invited?.isOrganizationAccount ?? false) &&
           (await tx.query.userProfiles.findFirst({
@@ -156,7 +159,9 @@ export async function ensureUserProfile(user: User): Promise<void> {
         })
         .where(
           and(
-            eq(issues.reporterEmail, email.toLowerCase()),
+            isConfirmed
+              ? eq(issues.reporterEmail, email.toLowerCase())
+              : sql`false`,
             isNull(issues.reportedBy),
             isNull(issues.invitedReportedBy)
           )

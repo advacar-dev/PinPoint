@@ -71,10 +71,10 @@ agent-visible logs.
 `pnpm run dev:lite` starts Next.js and a small backend in one command. The app code is unchanged; it only receives different connection settings, which win over `.env.local`.
 
 - **Database** (`pg-bridge.ts`): PGlite behind the Postgres protocol. Every start applies pending migrations; the first also runs every step in `supabase/seed-steps.json`. Data stays in `tmp/dev-lite/` until `--reset`. `psql` and other clients can use the printed URL. `COPY … FROM STDIN` (so `\copy … from` and restoring a plain `pg_dump`) is refused; use `pg_dump --inserts`.
-- **Auth and Vault** (`supabase-api.ts`): sign-in, sign-up, sessions, password change, the admin user API, and the Vault-backed RPCs. Keys are fixed and secrets are stored in plain text, so never put a real credential in it.
+- **Auth and Vault** (`supabase-api.ts`): sign-in, sessions, password change, the admin user API, and the Vault-backed RPCs. Keys are fixed and secrets are stored in plain text, so never put a real credential in it.
 - **Email** (`mail-sink.ts`): printed to the console and saved as HTML under `tmp/dev-lite/mail/`.
 - **Ports**: the site takes the first free port from 4000, or `--port N`; the backend picks its own.
 
-Not supported: Discord sign-in and linking, password reset, MCP OAuth, and general Supabase REST (`.from()`) access. An unsupported call fails and is named in the console. The database is one session, so clients take turns per transaction, and a query sent outside an open transaction waits for it to finish.
+Not supported: sign-up, Discord sign-in and linking, password reset, MCP OAuth, and general Supabase REST (`.from()`) access. An unsupported call fails and is named in the console. The database is one session, so clients take turns per transaction, and a query sent outside an open transaction waits for it to finish.
 
 `src/test/integration/dev-lite.test.ts` runs every migration and seed on this backend, so one that PGlite cannot run fails in CI.

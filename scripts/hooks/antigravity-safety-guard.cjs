@@ -241,21 +241,21 @@ function checkGhCommand(argv) {
         return {
           decision: "deny",
           reason:
-            "Raw GitHub merge API calls (`pulls/*/merge`) are blocked (AGENTS.md §2.2.6). Enqueue PRs via `github-pinpoint-mq` (`enqueue_pull_request`).",
+            "Raw GitHub merge API calls (`pulls/*/merge`) are blocked (AGENTS.md §2.2.6). Enqueue PRs via `gh pr merge <PR> --auto --squash`.",
         };
       }
       if (arg.includes("mergePullRequest")) {
         return {
           decision: "deny",
           reason:
-            "Raw GitHub GraphQL merge mutation (`mergePullRequest`) is blocked (AGENTS.md §2.2.6). Enqueue PRs via `github-pinpoint-mq` (`enqueue_pull_request`).",
+            "Raw GitHub GraphQL merge mutation (`mergePullRequest`) is blocked (AGENTS.md §2.2.6). Enqueue PRs via `gh pr merge <PR> --auto --squash`.",
         };
       }
       if (arg.includes("enablePullRequestAutoMerge")) {
         return {
           decision: "deny",
           reason:
-            "Raw GitHub GraphQL auto-merge mutation (`enablePullRequestAutoMerge`) is blocked (AGENTS.md §2.2.6). Use `github-pinpoint` / `github-pinpoint-mq` MCP instead.",
+            "Raw GitHub GraphQL auto-merge mutation (`enablePullRequestAutoMerge`) is blocked (AGENTS.md §2.2.6). Use `gh pr merge <PR> --auto --squash` instead.",
         };
       }
       if (arg.includes("pending_deployments")) {
@@ -781,7 +781,7 @@ function evaluateCallMcpTool(args) {
     const detail =
       toolName === "deploy_to_vercel"
         ? "direct Vercel production deployments via MCP are blocked (`deploy-gate.yml` owns prod deploys)."
-        : "raw MCP merge channels stay denied (AGENTS.md §2.2.6). Use `github-pinpoint-mq` (`enqueue_pull_request`) instead.";
+        : "raw MCP merge channels stay denied (AGENTS.md §2.2.6). Enqueue PRs via `gh pr merge <PR> --auto --squash` instead.";
     return {
       decision: "deny",
       reason: `MCP tool \`${toolName}\` is blocked: ${detail}`,
@@ -807,7 +807,7 @@ function evaluateEagerMcpTool(fullToolName) {
     const detail =
       denyMatch[1] === "deploy_to_vercel"
         ? "direct Vercel production deployments via MCP are blocked (`deploy-gate.yml` owns prod deploys)."
-        : "raw MCP merge channels stay denied (AGENTS.md §2.2.6). Use `github-pinpoint-mq` (`enqueue_pull_request`) instead.";
+        : "raw MCP merge channels stay denied (AGENTS.md §2.2.6). Enqueue PRs via `gh pr merge <PR> --auto --squash` instead.";
     return {
       decision: "deny",
       reason: `MCP tool \`${fullToolName}\` is blocked: ${detail}`,

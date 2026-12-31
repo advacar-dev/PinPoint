@@ -1,18 +1,26 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { isAuthRetryableFetchError } from "@supabase/supabase-js";
+import {
+  isAuthRetryableFetchError,
+  type AuthError,
+} from "@supabase/supabase-js";
 import { createClient } from "~/lib/supabase/server";
 import { type Result, ok, err } from "~/lib/result";
 import {
   loginSchema,
   signupSchema,
+  choosePasswordSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
 } from "./schemas";
 import { log } from "~/lib/logger";
-import { rethrowIfRedirect } from "~/lib/actions/redirect";
-import { errorMessage } from "~/lib/errors";
+import {
+  createProtectedAction,
+  formFields,
+  rethrowIfRedirect,
+  type ProtectedActionResult,
+} from "~/lib/actions";
 import { maskEmail } from "~/lib/logging/mask";
 import {
   serverActionError,
@@ -46,14 +54,11 @@ export type LoginResult = Result<
   { submittedEmail: string }
 >;
 
-export type SignupResult = Result<
-  { userId: string },
-  | "VALIDATION"
-  | "EMAIL_TAKEN"
-  | "WEAK_PASSWORD"
-  | "SERVER"
-  | "CONFIRMATION_REQUIRED"
-  | "RATE_LIMIT"
+export type SignupResult = Result<void, "VALIDATION" | "SERVER" | "RATE_LIMIT">;
+
+export type ChoosePasswordResult = ProtectedActionResult<
+  void,
+  "WEAK_PASSWORD" | "SAME_PASSWORD"
 >;
 
 export type LogoutResult = Result<void, "SERVER">;
@@ -64,6 +69,29 @@ export type ResetPasswordResult = Result<
   void,
   "VALIDATION" | "WEAK_PASSWORD" | "SAME_PASSWORD" | "SERVER"
 >;
+
+/** The auth callback URL to put in an emailed link, landing on `next`. */
+function authCallbackUrl(action: string, next: string): string {
+  const url = new URL("/auth/callback", requireSiteUrl(action));
+  url.searchParams.set("next", next);
+  return url.toString();
+}
+
+/** What the person sees when Supabase refuses a new password. */
+function passwordUpdateError(
+  error: AuthError
+): Result<never, "VALIDATION" | "WEAK_PASSWORD" | "SAME_PASSWORD" | "SERVER"> {
+  const mapped = getUserMessageForAuthError(error);
+  if (
+    mapped?.code === "WEAK_PASSWORD" ||
+    mapped?.code === "SAME_PASSWORD" ||
+    mapped?.code === "SERVER" ||
+    mapped?.code === "VALIDATION"
+  ) {
+    return err(mapped.code, mapped.message);
+  }
+  return err("SERVER", "Failed to update password");
+}
 
 /**
  * Login Action
@@ -221,12 +249,13 @@ export async function loginAction(
 /**
  * Signup Action
  *
- * Creates a new user account with email and password.
- * User profile is auto-created via database trigger (see supabase/seed.sql).
+ * Emails the address a link that activates the account. The person chooses a
+ * password after opening it (`choosePasswordAction`); the profile comes from a
+ * database trigger (drizzle/0118).
  *
  * @param _prevState - The previous state of the form
- * @param formData - Form data containing name, email, and password
- * @returns SignupResult with user ID or error
+ * @param formData - Form data containing name, email, and terms acceptance
+ * @returns SignupResult; success means the link was sent
  */
 export async function signupAction(
   _prevState: SignupResult | undefined,
@@ -237,8 +266,6 @@ export async function signupAction(
     firstName: formData.get("firstName"),
     lastName: formData.get("lastName"),
     email: formData.get("email"),
-    password: formData.get("password"),
-    confirmPassword: formData.get("confirmPassword"),
     termsAccepted: formData.get("termsAccepted") === "on",
   });
 
@@ -259,7 +286,7 @@ export async function signupAction(
     return err("VALIDATION", "Invalid input");
   }
 
-  const { firstName, lastName, email, password } = parsed.data;
+  const { firstName, lastName, email } = parsed.data;
 
   try {
     // Rate limiting: Check IP-based limit
@@ -279,11 +306,13 @@ export async function signupAction(
 
     const supabase = await createClient();
 
-    // Create user with Supabase Auth
-    const { data, error } = await supabase.auth.signUp({
+    // An address that already has an account gets a sign-in link instead, and
+    // the page says the same thing either way.
+    const { error } = await supabase.auth.signInWithOtp({
       email,
-      password,
       options: {
+        shouldCreateUser: true,
+        emailRedirectTo: authCallbackUrl("signup", "/choose-password"),
         data: {
           first_name: firstName,
           last_name: lastName,
@@ -298,90 +327,19 @@ export async function signupAction(
       );
 
       const mapped = getUserMessageForAuthError(error);
-      if (mapped) {
-        const signupCodes = new Set<string>([
-          "WEAK_PASSWORD",
-          "EMAIL_TAKEN",
-          "RATE_LIMIT",
-          "SERVER",
-          "VALIDATION",
-        ]);
-        if (signupCodes.has(mapped.code)) {
-          return err(
-            mapped.code as
-              | "WEAK_PASSWORD"
-              | "EMAIL_TAKEN"
-              | "RATE_LIMIT"
-              | "SERVER"
-              | "VALIDATION",
-            mapped.message
-          );
-        }
+      if (
+        mapped?.code === "RATE_LIMIT" ||
+        mapped?.code === "SERVER" ||
+        mapped?.code === "VALIDATION"
+      ) {
+        return err(mapped.code, mapped.message);
       }
 
       return err("SERVER", "An unexpected error occurred during signup");
     }
 
-    if (!data.user) {
-      log.error({ action: "signup" }, "Signup failed: no user returned");
-      return err("SERVER", "No user returned");
-    }
-
-    // Record terms acceptance timestamp
-    // The user profile is created by database trigger, so we update it here
-    const termsAcceptedAt = new Date();
-    try {
-      await db
-        .update(userProfiles)
-        .set({ termsAcceptedAt })
-        .where(eq(userProfiles.id, data.user.id));
-
-      log.info(
-        { userId: data.user.id, action: "signup" },
-        "Terms of service accepted"
-      );
-    } catch (termsError) {
-      // Log the error but allow signup to proceed
-      // The user account was already created in Supabase Auth
-      // We can address missing terms acceptance separately (e.g., prompt on next login)
-      log.error(
-        {
-          userId: data.user.id,
-          action: "signup",
-          err: errorMessage(termsError, "Unknown"),
-        },
-        "Failed to record terms acceptance timestamp"
-      );
-      reportError(termsError, {
-        action: "signup.termsAcceptance",
-        userId: data.user.id,
-        bestEffort: true,
-      });
-    }
-
-    // Check if email confirmation is required (user created but no session)
-    if (!data.session) {
-      log.info(
-        { userId: data.user.id, action: "signup", email: data.user.email },
-        "User signed up, confirmation required (no session)"
-      );
-
-      return err(
-        "CONFIRMATION_REQUIRED",
-        "Check your email to confirm account"
-      );
-    }
-
-    log.info(
-      {
-        userId: data.user.id,
-        action: "signup",
-        hasSession: !!data.session,
-        email: data.user.email,
-      },
-      "User signed up successfully, redirecting to dashboard"
-    );
-    redirect("/dashboard");
+    log.info({ action: "signup" }, "Signup link sent");
+    return ok(undefined);
   } catch (error) {
     rethrowIfRedirect(error);
 
@@ -389,6 +347,65 @@ export async function signupAction(
       action: "signup",
     });
   }
+}
+
+const choosePasswordProtected = createProtectedAction({
+  actionName: "choosePasswordAction",
+  schema: choosePasswordSchema,
+  mapInput: (formData: FormData) =>
+    formFields(formData, [
+      "firstName",
+      "lastName",
+      "password",
+      "confirmPassword",
+    ]),
+  handler: async (
+    { firstName, lastName, password },
+    { user }
+  ): Promise<
+    Result<void, "VALIDATION" | "WEAK_PASSWORD" | "SAME_PASSWORD" | "SERVER">
+  > => {
+    // Before the password, so a failure here leaves the step repeatable: the
+    // same password again would be refused as unchanged.
+    await db
+      .update(userProfiles)
+      .set({ firstName, lastName, termsAcceptedAt: new Date() })
+      .where(eq(userProfiles.id, user.id));
+
+    const supabase = await createClient();
+    const { error } = await supabase.auth.updateUser({ password });
+
+    if (error) {
+      log.warn(
+        authErrorLogContext(error, "choose-password"),
+        "Choosing a password failed"
+      );
+      return passwordUpdateError(error);
+    }
+
+    log.info(
+      { userId: user.id, action: "choose-password" },
+      "Password chosen; signup complete"
+    );
+    redirect("/dashboard");
+  },
+});
+
+/**
+ * Choose Password Action
+ *
+ * The last step of signup: the person arrives signed in from the emailed link,
+ * checks their name, and chooses a password.
+ *
+ * @param _prevState - The previous state of the form
+ * @param formData - Form data containing name, password and confirmation
+ * @returns ChoosePasswordResult, or redirects to the dashboard
+ */
+export async function choosePasswordAction(
+  _prevState: ChoosePasswordResult | undefined,
+  formData: FormData
+): Promise<ChoosePasswordResult> {
+  return await choosePasswordProtected(formData);
 }
 
 /**
@@ -482,11 +499,7 @@ export async function forgotPasswordAction(
 
     const supabase = await createClient();
 
-    const siteUrl = requireSiteUrl("forgot-password");
-
-    const callbackUrl = new URL("/auth/callback", siteUrl);
-    callbackUrl.searchParams.set("next", "/reset-password");
-    const redirectTo = callbackUrl.toString();
+    const redirectTo = authCallbackUrl("forgot-password", "/reset-password");
 
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo,
@@ -572,24 +585,7 @@ export async function resetPasswordAction(
         "Password update failed"
       );
 
-      const mapped = getUserMessageForAuthError(error);
-      if (mapped) {
-        const resetCodes = new Set<string>([
-          "WEAK_PASSWORD",
-          "SAME_PASSWORD",
-          "SERVER",
-          "VALIDATION",
-        ]);
-        if (resetCodes.has(mapped.code)) {
-          return err(
-            mapped.code as
-              "WEAK_PASSWORD" | "SAME_PASSWORD" | "SERVER" | "VALIDATION",
-            mapped.message
-          );
-        }
-      }
-
-      return err("SERVER", "Failed to update password");
+      return passwordUpdateError(error);
     }
 
     log.info(

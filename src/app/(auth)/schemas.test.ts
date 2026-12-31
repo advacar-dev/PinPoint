@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   loginSchema,
   signupSchema,
+  choosePasswordSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
 } from "./schemas";
@@ -183,13 +184,11 @@ describe("resetPasswordSchema", () => {
 });
 
 describe("signupSchema", () => {
-  it("should validate correct name, email, password, and terms", () => {
+  it("should validate correct name, email, and terms", () => {
     const result = signupSchema.safeParse({
       firstName: "John",
       lastName: "Doe",
       email: "john@example.com",
-      password: "SecurePass123",
-      confirmPassword: "SecurePass123",
       termsAccepted: true,
     });
 
@@ -198,7 +197,6 @@ describe("signupSchema", () => {
       expect(result.data.firstName).toBe("John");
       expect(result.data.lastName).toBe("Doe");
       expect(result.data.email).toBe("john@example.com");
-      expect(result.data.password).toBe("SecurePass123");
       expect(result.data.termsAccepted).toBe(true);
     }
   });
@@ -208,8 +206,6 @@ describe("signupSchema", () => {
       firstName: "  John  ",
       lastName: "  Doe  ",
       email: "john@example.com",
-      password: "SecurePass123",
-      confirmPassword: "SecurePass123",
       termsAccepted: true,
     });
 
@@ -225,8 +221,6 @@ describe("signupSchema", () => {
       firstName: "",
       lastName: "",
       email: "john@example.com",
-      password: "SecurePass123",
-      confirmPassword: "SecurePass123",
       termsAccepted: true,
     });
 
@@ -243,8 +237,6 @@ describe("signupSchema", () => {
       firstName: "a".repeat(51),
       lastName: "Doe",
       email: "john@example.com",
-      password: "SecurePass123",
-      confirmPassword: "SecurePass123",
       termsAccepted: true,
     });
 
@@ -259,8 +251,6 @@ describe("signupSchema", () => {
       firstName: "John",
       lastName: "Doe",
       email: "invalid-email",
-      password: "SecurePass123",
-      confirmPassword: "SecurePass123",
       termsAccepted: true,
     });
 
@@ -270,107 +260,11 @@ describe("signupSchema", () => {
     }
   });
 
-  it("should reject password shorter than 8 characters", () => {
-    const result = signupSchema.safeParse({
-      firstName: "John",
-      lastName: "Doe",
-      email: "john@example.com",
-      password: "short",
-      confirmPassword: "short",
-      termsAccepted: true,
-    });
-
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.message).toContain("at least 8");
-    }
-  });
-
-  it("should reject password longer than 128 characters", () => {
-    const result = signupSchema.safeParse({
-      firstName: "John",
-      lastName: "Doe",
-      email: "john@example.com",
-      password: "a".repeat(129),
-      confirmPassword: "a".repeat(129),
-      termsAccepted: true,
-    });
-
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.message).toContain("less than 128");
-    }
-  });
-
-  it("should accept password exactly 8 characters", () => {
-    const result = signupSchema.safeParse({
-      firstName: "John",
-      lastName: "Doe",
-      email: "john@example.com",
-      password: "12345678",
-      confirmPassword: "12345678",
-      termsAccepted: true,
-    });
-
-    expect(result.success).toBe(true);
-  });
-
-  it("should accept password exactly 128 characters", () => {
-    const result = signupSchema.safeParse({
-      firstName: "John",
-      lastName: "Doe",
-      email: "john@example.com",
-      password: "a".repeat(128),
-      confirmPassword: "a".repeat(128),
-      termsAccepted: true,
-    });
-
-    expect(result.success).toBe(true);
-  });
-
-  it("should reject mismatched passwords", () => {
-    const result = signupSchema.safeParse({
-      firstName: "John",
-      lastName: "Doe",
-      email: "john@example.com",
-      password: "SecurePass123",
-      confirmPassword: "DifferentPass456",
-      termsAccepted: true,
-    });
-
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.message).toContain(
-        "Passwords do not match"
-      );
-      expect(result.error.issues[0]?.path).toContain("confirmPassword");
-    }
-  });
-
-  it("should reject confirmPassword exceeding 128 characters", () => {
-    const result = signupSchema.safeParse({
-      firstName: "John",
-      lastName: "Doe",
-      email: "john@example.com",
-      password: "SecurePass123",
-      confirmPassword: "a".repeat(129),
-      termsAccepted: true,
-    });
-
-    expect(result.success).toBe(false);
-    const confirmPasswordError = result.error?.issues.find(
-      (i) => i.path.includes("confirmPassword") && i.code === "too_big"
-    );
-    expect(confirmPasswordError).toBeDefined();
-  });
-
   it("should reject when terms are not accepted", () => {
     const result = signupSchema.safeParse({
       firstName: "John",
       lastName: "Doe",
       email: "john@example.com",
-      password: "SecurePass123",
-      confirmPassword: "SecurePass123",
       termsAccepted: false,
     });
 
@@ -388,10 +282,92 @@ describe("signupSchema", () => {
       firstName: "John",
       lastName: "Doe",
       email: "john@example.com",
-      password: "SecurePass123",
-      confirmPassword: "SecurePass123",
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("choosePasswordSchema", () => {
+  it("should reject password shorter than 8 characters", () => {
+    const result = choosePasswordSchema.safeParse({
+      firstName: "John",
+      lastName: "Doe",
+      password: "short",
+      confirmPassword: "short",
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.message).toContain("at least 8");
+    }
+  });
+
+  it("should reject password longer than 128 characters", () => {
+    const result = choosePasswordSchema.safeParse({
+      firstName: "John",
+      lastName: "Doe",
+      password: "a".repeat(129),
+      confirmPassword: "a".repeat(129),
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.message).toContain("less than 128");
+    }
+  });
+
+  it("should accept password exactly 8 characters", () => {
+    const result = choosePasswordSchema.safeParse({
+      firstName: "John",
+      lastName: "Doe",
+      password: "12345678",
+      confirmPassword: "12345678",
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("should accept password exactly 128 characters", () => {
+    const result = choosePasswordSchema.safeParse({
+      firstName: "John",
+      lastName: "Doe",
+      password: "a".repeat(128),
+      confirmPassword: "a".repeat(128),
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  it("should reject mismatched passwords", () => {
+    const result = choosePasswordSchema.safeParse({
+      firstName: "John",
+      lastName: "Doe",
+      password: "SecurePass123",
+      confirmPassword: "DifferentPass456",
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.message).toContain(
+        "Passwords do not match"
+      );
+      expect(result.error.issues[0]?.path).toContain("confirmPassword");
+    }
+  });
+
+  it("should reject confirmPassword exceeding 128 characters", () => {
+    const result = choosePasswordSchema.safeParse({
+      firstName: "John",
+      lastName: "Doe",
+      password: "SecurePass123",
+      confirmPassword: "a".repeat(129),
+    });
+
+    expect(result.success).toBe(false);
+    const confirmPasswordError = result.error?.issues.find(
+      (i) => i.path.includes("confirmPassword") && i.code === "too_big"
+    );
+    expect(confirmPasswordError).toBeDefined();
   });
 });

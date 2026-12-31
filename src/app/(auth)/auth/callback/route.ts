@@ -75,7 +75,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const next = resolveRedirectPath(nextParam);
   const siteUrl = getSiteUrl();
 
-  const shouldUseLoadingScreen = next === "/reset-password";
+  const shouldUseLoadingScreen =
+    next === "/reset-password" || next === "/choose-password";
   const redirectPath = shouldUseLoadingScreen
     ? `/auth/callback-loading?next=${encodeURIComponent(next)}`
     : next;

@@ -17,12 +17,12 @@ All GHA infra-flake state lives on standing GitHub Issue **[`#2821` (`GHA Infra-
 
 1. **Issue `#2821` body = bounded signature ledger + `Triaged through:` cursor.**
    - Holds one table row per flake **signature** (not per raw sighting), plus the `**Triaged through:** <ISO timestamp>` cursor and brief per-pass triage log bullets.
-   - **Single-writer:** only the weekly chores triage pass rewrites `#2821`'s body (via `github-pinpoint` MCP `issue_write` with `method: "update"`).
+   - **Single-writer:** only the weekly chores triage pass rewrites `#2821`'s body (via `gh issue edit 2821 --repo advacar-dev/PinPoint --body-file ...`).
 2. **Issue `#2821` comments = append-only raw sightings.**
-   - Any session encountering a confirmed infra flake posts a single-line signed comment on `#2821` via `github-pinpoint` MCP (`add_issue_comment`).
+   - Any session encountering a confirmed infra flake posts a single-line signed comment on `#2821` via `gh issue comment 2821 --repo advacar-dev/PinPoint --body ...`.
    - Comments are independent inserts, so concurrent sessions never collide on the issue body.
 3. **Promoted `Bug` GitHub Issues = real recurring problems.**
-   - When weekly triage identifies a recurring or regressed signature worth engineering work, it creates a normal top-level `Bug` GitHub Issue via `github-pinpoint` MCP (`issue_write` with `method: "create"`, `type: "Bug"`, no labels), adds it to [PinPoint org Project #1](https://github.com/orgs/advacar-dev/projects/1), and records `promoted→#<N>` in the ledger row.
+   - When weekly triage identifies a recurring or regressed signature worth engineering work, it creates a normal top-level `Bug` GitHub Issue via `gh issue create --repo advacar-dev/PinPoint` (no labels), adds it to [PinPoint org Project #1](https://github.com/orgs/advacar-dev/projects/1), and records `promoted→#<N>` in the ledger row.
 4. **Comment-volume rotation (~100 comments).**
    - Issue `#2821` stays open across weeks. If its comment count exceeds ~100 during a weekly triage pass, open a fresh `GHA Infra-Flake Log` (`Task`) issue carrying the updated bounded body ledger forward, cross-link both issues, close the old ledger issue, and update `#2821` references in this runbook, `.agents/skills/pinpoint-chores/SKILL.md`, `.agents/skills/pinpoint-pr-workflow/SKILL.md`, and `docs/agents/issue-tracker.md`.
 
@@ -44,7 +44,7 @@ Log a sighting **only when you have judged the failure to be infrastructure**, n
    step=${job_step#*$'\t'}; [ "$job_step" = "$step" ] && step=unknown; step=${step:-unknown}
    ```
 
-2. Post **one single-line signed comment** on Issue `#2821` via **`github-pinpoint` MCP** (`add_issue_comment` with `owner: "advacar-dev"`, `repo: "PinPoint"`, `issue_number: 2821`):
+2. Post **one single-line signed comment** on Issue `#2821` via `gh issue comment 2821 --repo advacar-dev/PinPoint --body ...`:
 
    ```text
    class=<class> pr=#<pr#> run=https://github.com/advacar-dev/PinPoint/actions/runs/<run-id> job=<job> step=<step> — <one-line symptom> [rerun=green|red|n/a] —<Claude|Antigravity|Codex>
@@ -99,12 +99,12 @@ The issue body holds the bounded markdown table — **one row per flake signatur
 
 This pass can read substantial run/comment history; the chores lead may delegate data gathering to a subagent and review the synthesis before writing.
 
-1. **Read Issue `#2821` and its comments.** Fetch the issue body and comments via `github-pinpoint` MCP (`issue_read` with `method: "get"` and `method: "get_comments"` on `issue_number: 2821`) or read-only `gh issue view 2821 --repo advacar-dev/PinPoint --json body,comments`.
+1. **Read Issue `#2821` and its comments.** Fetch the issue body and comments via `gh issue view 2821 --repo advacar-dev/PinPoint --json body,comments`.
 2. **Filter sightings past the cursor.** Keep only sighting comments with `created_at` newer than `**Triaged through:**` (ignore obvious test comments such as `pr=#9999`). Optionally sweep recent failed or retried (`run_attempt > 1`) GitHub Actions runs (`CI`, `Deploy Gate`, `Nightly`, `Claude Review`) created since the last sweep date to catch unlogged infra failures.
 3. **Cluster by signature.** Match each new infra sighting to an existing signature row or mint a concise new slug. Exclude non-infra failures (real test assertions, lint/type errors, superseding concurrency cancellations).
-4. **Check for regressions.** If a new sighting matches a row currently marked `fixed`, flip its status to `regression` and either reopen the linked GitHub Issue via `github-pinpoint` MCP or open a fresh `Bug` GitHub Issue referencing the prior fix PR.
-5. **Promote recurring problems.** When an `investigating` or new signature recurs across independent runs/PRs and warrants a fix, open a `Bug` GitHub Issue via `github-pinpoint` MCP (`issue_write` with `method: "create"`, `type: "Bug"`, no labels), add it to Project #1, and set the row to `promoted→#<N>`. Leave single self-healed blips as `accepted-noise`.
-6. **Rewrite `#2821`'s body and advance the cursor.** Update counts, `First seen` / `Last seen`, `**Triaged through:**` (to the newest processed timestamp), and the concise **Triage log** / **Next triage** bullets, then save via `github-pinpoint` MCP (`issue_write` with `method: "update"`, `issue_number: 2821`).
+4. **Check for regressions.** If a new sighting matches a row currently marked `fixed`, flip its status to `regression` and either reopen the linked GitHub Issue via `gh issue reopen` or open a fresh `Bug` GitHub Issue referencing the prior fix PR.
+5. **Promote recurring problems.** When an `investigating` or new signature recurs across independent runs/PRs and warrants a fix, open a `Bug` GitHub Issue via `gh issue create --repo advacar-dev/PinPoint` (no labels), add it to Project #1, and set the row to `promoted→#<N>`. Leave single self-healed blips as `accepted-noise`.
+6. **Rewrite `#2821`'s body and advance the cursor.** Update counts, `First seen` / `Last seen`, `**Triaged through:**` (to the newest processed timestamp), and the concise **Triage log** / **Next triage** bullets, then save via `gh issue edit 2821 --repo advacar-dev/PinPoint --body-file ...`.
 7. **Rotate if comments exceed ~100.** If `#2821` has accumulated more than ~100 comments, open a fresh `GHA Infra-Flake Log` issue carrying the updated body forward, cross-link and close the old issue, and update the issue number references noted above.
 
 ## Related

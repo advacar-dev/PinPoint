@@ -201,6 +201,7 @@ describe("updateSession public route access", () => {
     "/signup",
     "/forgot-password",
     "/reset-password",
+    "/choose-password",
     "/auth/callback",
     "/auth/confirm",
     "/report",

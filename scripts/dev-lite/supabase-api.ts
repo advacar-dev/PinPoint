@@ -11,11 +11,11 @@ import type { DatabaseLock } from "./pg-bridge";
 
 /**
  * The Supabase HTTP endpoints PinPoint calls: password auth, the admin user
- * API, the Vault-backed RPCs, and one table read. Anything else (OAuth,
- * password reset, account linking) fails and says so in the console.
+ * API, the Vault-backed RPCs, and one table read. Anything else (sign-up,
+ * OAuth, password reset, account linking) fails and says so in the console.
  *
- * Local development only. The keys below are public constants, tokens cannot be
- * revoked before they expire, and new accounts need no email confirmation.
+ * Local development only. The keys below are public constants, and tokens
+ * cannot be revoked before they expire.
  */
 
 export const PUBLISHABLE_KEY = "dev-lite-publishable-key";
@@ -152,10 +152,10 @@ class ApiError extends Error {
   }
 }
 
-const emailTaken = (code: string): ApiError =>
+const emailTaken = (): ApiError =>
   new ApiError(
     422,
-    code,
+    "email_exists",
     "A user with this email address has already been registered"
   );
 
@@ -207,11 +207,7 @@ class LiteSupabase {
     return row;
   }
 
-  async #insertUser(
-    input: UserInput,
-    confirmed: boolean,
-    duplicateCode: string
-  ): Promise<UserRow> {
+  async #insertUser(input: UserInput, confirmed: boolean): Promise<UserRow> {
     const [row] = await this.#query<UserRow>(
       `insert into auth.users
          (id, email, encrypted_password, email_confirmed_at, raw_user_meta_data, raw_app_meta_data)
@@ -229,7 +225,7 @@ class LiteSupabase {
       ]
     );
     if (!row) {
-      throw emailTaken(duplicateCode);
+      throw emailTaken();
     }
     return row;
   }
@@ -257,7 +253,7 @@ class LiteSupabase {
     ).catch((error: unknown) => {
       const isDuplicate =
         error instanceof Error && "code" in error && error.code === "23505";
-      throw isDuplicate ? emailTaken("email_exists") : error;
+      throw isDuplicate ? emailTaken() : error;
     });
     return row;
   }
@@ -304,7 +300,7 @@ class LiteSupabase {
       if (method === "POST") {
         const input = await readInput();
         const confirmed = input.email_confirm === true;
-        return toUser(await this.#insertUser(input, confirmed, "email_exists"));
+        return toUser(await this.#insertUser(input, confirmed));
       }
       if (method !== "GET") return undefined;
       const perPage = Number(url.searchParams.get("per_page")) || 50;
@@ -342,20 +338,6 @@ class LiteSupabase {
       return this.#token(
         url.searchParams.get("grant_type"),
         await readBody(req)
-      );
-    }
-    if (path === "/auth/v1/signup") {
-      const input = await readInput();
-      if (!input.email || !input.password) {
-        throw new ApiError(400, "validation_failed", "Email required");
-      }
-      return toSession(
-        await this.#insertUser(
-          // An id is the admin API's to choose, never the caller's.
-          { email: input.email, password: input.password, data: input.data },
-          true,
-          "user_already_exists"
-        )
       );
     }
     if (path === "/auth/v1/logout") return null;

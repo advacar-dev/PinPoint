@@ -1,16 +1,15 @@
 "use client";
 
-import React, { useState, useActionState } from "react";
+import type React from "react";
+import { useActionState } from "react";
 import Link from "next/link";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { PasswordInput } from "~/components/ui/password-input";
-import { PasswordMismatch } from "~/components/password-mismatch";
 import { Label } from "~/components/ui/label";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Alert, AlertDescription } from "~/components/ui/alert";
-import { PasswordStrength } from "~/components/password-strength";
 import { signupAction, type SignupResult } from "~/app/(auth)/actions";
+import { NameFields } from "../name-fields";
 
 interface SignupFormProps {
   initialData?:
@@ -29,10 +28,8 @@ export function SignupForm({
     SignupResult | undefined,
     FormData
   >(signupAction, undefined);
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
 
-  if (state && !state.ok && state.code === "CONFIRMATION_REQUIRED") {
+  if (state?.ok) {
     return (
       <div className="flex flex-col items-center justify-center space-y-4 py-6 text-center">
         <div className="rounded-full bg-primary/10 p-3 text-primary">
@@ -56,8 +53,8 @@ export function SignupForm({
             Check your email
           </h3>
           <p className="text-muted-foreground text-sm text-balance">
-            We sent a confirmation link to your email address. Please click the
-            link to verify your account.
+            Open the link we sent you to choose a password and finish creating
+            your account.
           </p>
         </div>
         <Button variant="outline" className="mt-4 w-full" asChild>
@@ -70,49 +67,16 @@ export function SignupForm({
   return (
     <form action={formAction} className="space-y-4">
       {/* Error Message */}
-      {state && !state.ok && (
+      {state && (
         <Alert variant="destructive">
           <AlertDescription>{state.message}</AlertDescription>
         </Alert>
       )}
 
-      <div className="grid grid-cols-2 gap-4">
-        {/* First Name */}
-        <div className="space-y-2">
-          <Label htmlFor="firstName">
-            First Name{" "}
-            <span aria-hidden="true" className="text-destructive-text">
-              *
-            </span>
-          </Label>
-          <Input
-            id="firstName"
-            name="firstName"
-            type="text"
-            autoComplete="given-name"
-            required
-            enterKeyHint="next"
-            maxLength={50}
-            className="bg-surface-variant"
-            defaultValue={initialData?.firstName}
-          />
-        </div>
-
-        {/* Last Name — not required: only a first name is (PP-if48). */}
-        <div className="space-y-2">
-          <Label htmlFor="lastName">Last Name</Label>
-          <Input
-            id="lastName"
-            name="lastName"
-            type="text"
-            autoComplete="family-name"
-            enterKeyHint="next"
-            maxLength={50}
-            className="bg-surface-variant"
-            defaultValue={initialData?.lastName}
-          />
-        </div>
-      </div>
+      <NameFields
+        firstName={initialData?.firstName}
+        lastName={initialData?.lastName}
+      />
 
       {/* Email */}
       <div className="space-y-2">
@@ -128,60 +92,10 @@ export function SignupForm({
           type="email"
           autoComplete="username"
           required
-          enterKeyHint="next"
+          enterKeyHint="done"
           className="bg-surface-variant"
           defaultValue={initialData?.email}
           readOnly={!!initialData?.email}
-        />
-      </div>
-
-      {/* Password */}
-      <div className="space-y-2">
-        <Label htmlFor="password">
-          Password{" "}
-          <span aria-hidden="true" className="text-destructive-text">
-            *
-          </span>
-        </Label>
-        <PasswordInput
-          id="password"
-          name="password"
-          autoComplete="new-password"
-          required
-          enterKeyHint="next"
-          minLength={8}
-          maxLength={128}
-          className="bg-surface-variant"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <p className="text-xs text-muted-foreground">Minimum 8 characters</p>
-
-        {/* Password strength indicator */}
-        <PasswordStrength password={password} />
-      </div>
-
-      {/* Confirm Password */}
-      <div className="space-y-2">
-        <Label htmlFor="confirmPassword">
-          Confirm Password{" "}
-          <span aria-hidden="true" className="text-destructive-text">
-            *
-          </span>
-        </Label>
-        <PasswordInput
-          id="confirmPassword"
-          name="confirmPassword"
-          autoComplete="off"
-          required
-          enterKeyHint="done"
-          className="bg-surface-variant"
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-        />
-        <PasswordMismatch
-          password={password}
-          confirmPassword={confirmPassword}
         />
       </div>
 
