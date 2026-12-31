@@ -5,13 +5,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { createClient } from "~/lib/supabase/server";
 import { OAuthButtonList } from "../oauth-button-list";
 import { SignupForm } from "./signup-form";
-import { getInvitationByEmail } from "./_data";
 
 /**
  * Signup Page
  *
- * User registration with email, password, and name.
- * Password strength indicator (client-side enhancement).
+ * Name and email only: the person chooses a password after opening the emailed
+ * link. Invite emails and the report success page link here with fields filled
+ * in from the URL alone.
  */
 export default async function SignupPage({
   searchParams,
@@ -33,33 +33,11 @@ export default async function SignupPage({
   }
 
   const { email, firstName, lastName } = await searchParams;
-  let initialData = undefined;
-
-  if (email) {
-    const invited = await getInvitationByEmail(email.toLowerCase());
-
-    if (invited) {
-      initialData = {
-        email: invited.email,
-        firstName: invited.firstName,
-        lastName: invited.lastName,
-      };
-    } else {
-      // If email is provided but no invited user found, we still pre-fill the email
-      // Also include firstName and lastName from query params if provided
-      initialData = {
-        email,
-        ...(firstName && { firstName }),
-        ...(lastName && { lastName }),
-      };
-    }
-  } else if (firstName || lastName) {
-    // No email but name provided (e.g., from report success page)
-    initialData = {
-      ...(firstName && { firstName }),
-      ...(lastName && { lastName }),
-    };
-  }
+  const initialData = {
+    ...(email && { email }),
+    ...(firstName && { firstName }),
+    ...(lastName && { lastName }),
+  };
 
   return (
     <Card className="border-outline-variant bg-surface shadow-xl">
@@ -75,7 +53,6 @@ export default async function SignupPage({
       <CardContent className="space-y-4">
         <OAuthButtonList />
 
-        {/* Signup form - Client Component for password strength */}
         <SignupForm initialData={initialData} />
 
         {/* Login link */}

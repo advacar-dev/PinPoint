@@ -484,6 +484,7 @@ describe("Invited Users Integration", () => {
     const mockUser = {
       id: userId,
       email: "fallback@example.com",
+      email_confirmed_at: "2026-01-01T00:00:00Z",
       user_metadata: {
         first_name: "Fallback",
         last_name: "Test",
@@ -572,6 +573,7 @@ describe("Invited Users Integration", () => {
     await ensureUserProfile({
       id: userId,
       email: "gus@example.com",
+      email_confirmed_at: "2026-01-01T00:00:00Z",
       user_metadata: { first_name: "Gus", last_name: "Account" },
       app_metadata: {},
       aud: "authenticated",
@@ -639,6 +641,7 @@ describe("Invited Users Integration", () => {
     const user: User = {
       id: userId,
       email: "timeline-owner@example.com",
+      email_confirmed_at: "2026-01-01T00:00:00Z",
       user_metadata: {},
       app_metadata: {},
       aud: "authenticated",
@@ -695,6 +698,7 @@ describe("Invited Users Integration", () => {
     const mockUser = {
       id: userId,
       email: "admin-invite@example.com",
+      email_confirmed_at: "2026-01-01T00:00:00Z",
       user_metadata: {
         first_name: "Admin",
         last_name: "Invite",
@@ -733,6 +737,7 @@ describe("Invited Users Integration", () => {
     const user: User = {
       id: userId,
       email: "org-invite@example.com",
+      email_confirmed_at: "2026-01-01T00:00:00Z",
       user_metadata: { first_name: "APC", last_name: "" },
       app_metadata: {},
       aud: "authenticated",
@@ -762,6 +767,7 @@ describe("Invited Users Integration", () => {
     const mockUser = {
       id: userId,
       email: "prefs-test@example.com",
+      email_confirmed_at: "2026-01-01T00:00:00Z",
       user_metadata: { first_name: "Prefs", last_name: "Test" },
     } as any;
 

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   loginAction,
   signupAction,
+  choosePasswordAction,
   forgotPasswordAction,
   resetPasswordAction,
   logoutAction,
@@ -78,7 +79,7 @@ describe("Auth Actions Security - Error Handling", () => {
     const { AuthApiError } = await import("@supabase/supabase-js");
     vi.mocked(createClient).mockResolvedValue({
       auth: {
-        signUp: vi.fn().mockResolvedValue({
+        signInWithOtp: vi.fn().mockResolvedValue({
           error: new AuthApiError(
             "Database connection failed: 5432",
             500,
@@ -92,8 +93,6 @@ describe("Auth Actions Security - Error Handling", () => {
 
     const formData = new FormData();
     formData.set("email", "test@example.com");
-    formData.set("password", "Password123!");
-    formData.set("confirmPassword", "Password123!");
     formData.set("firstName", "John");
     formData.set("lastName", "Doe");
     formData.set("termsAccepted", "on");
@@ -108,69 +107,79 @@ describe("Auth Actions Security - Error Handling", () => {
     }
   });
 
-  it("signupAction should return specific error for duplicate email", async () => {
+  it("signupAction reports a repeated request as a rate limit", async () => {
     const { AuthApiError } = await import("@supabase/supabase-js");
     vi.mocked(createClient).mockResolvedValue({
       auth: {
-        signUp: vi.fn().mockResolvedValue({
+        signInWithOtp: vi.fn().mockResolvedValue({
           error: new AuthApiError(
-            "User already registered",
-            409,
-            "user_already_exists"
+            "For security purposes, you can only request this after 50 seconds",
+            429,
+            "over_email_send_rate_limit"
           ),
-          data: { user: null },
         }),
-        getUser: vi.fn().mockResolvedValue({ data: { user: null } }),
-      },
-    } as any);
-
-    const formData = new FormData();
-    formData.set("email", "taken@example.com");
-    formData.set("password", "Password123!");
-    formData.set("confirmPassword", "Password123!");
-    formData.set("firstName", "John");
-    formData.set("lastName", "Doe");
-    formData.set("termsAccepted", "on");
-
-    const result = await signupAction(undefined, formData);
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.code).toBe("EMAIL_TAKEN");
-      expect(result.message).toBe("This email is already registered.");
-    }
-  });
-
-  it("signupAction should return WEAK_PASSWORD for breached password", async () => {
-    const { AuthWeakPasswordError } = await import("@supabase/supabase-js");
-    vi.mocked(createClient).mockResolvedValue({
-      auth: {
-        signUp: vi.fn().mockResolvedValue({
-          error: new AuthWeakPasswordError("Password is too weak", 422, [
-            "pwned",
-          ]),
-          data: { user: null },
-        }),
-        getUser: vi.fn().mockResolvedValue({ data: { user: null } }),
       },
     } as any);
 
     const formData = new FormData();
     formData.set("email", "test@example.com");
-    formData.set("password", "Password123!");
-    formData.set("confirmPassword", "Password123!");
     formData.set("firstName", "John");
     formData.set("lastName", "Doe");
     formData.set("termsAccepted", "on");
 
     const result = await signupAction(undefined, formData);
 
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.code).toBe("WEAK_PASSWORD");
-      expect(result.message).toContain("data breach");
-      expect(result.message).not.toContain("Password is too weak");
-    }
+    expect(result).toMatchObject({
+      ok: false,
+      code: "RATE_LIMIT",
+      message: "Too many attempts. Please try again in a few minutes.",
+    });
+  });
+
+  it("signupAction emails a link that lands on choosing a password", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://pinpoint.example.com");
+    const signInWithOtp = vi.fn().mockResolvedValue({ error: null });
+    vi.mocked(createClient).mockResolvedValue({
+      auth: { signInWithOtp },
+    } as any);
+
+    const formData = new FormData();
+    formData.set("email", "John@Example.com");
+    formData.set("firstName", "John");
+    formData.set("lastName", "Doe");
+    formData.set("termsAccepted", "on");
+
+    expect(await signupAction(undefined, formData)).toMatchObject({ ok: true });
+    expect(signInWithOtp).toHaveBeenCalledWith({
+      email: "john@example.com",
+      options: {
+        shouldCreateUser: true,
+        emailRedirectTo:
+          "https://pinpoint.example.com/auth/callback?next=%2Fchoose-password",
+        data: { first_name: "John", last_name: "Doe" },
+      },
+    });
+  });
+
+  it("choosePasswordAction refuses a visitor who is not signed in", async () => {
+    const updateUser = vi.fn();
+    vi.mocked(createClient).mockResolvedValue({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({ data: { user: null } }),
+        updateUser,
+      },
+    } as any);
+
+    const formData = new FormData();
+    formData.set("firstName", "John");
+    formData.set("lastName", "");
+    formData.set("password", "StrongUniquePass99!");
+    formData.set("confirmPassword", "StrongUniquePass99!");
+
+    const result = await choosePasswordAction(undefined, formData);
+
+    expect(result).toMatchObject({ ok: false, message: "Not authenticated" });
+    expect(updateUser).not.toHaveBeenCalled();
   });
 
   it("signupAction should return SERVER when createClient() throws", async () => {
@@ -180,8 +189,6 @@ describe("Auth Actions Security - Error Handling", () => {
 
     const formData = new FormData();
     formData.set("email", "test@example.com");
-    formData.set("password", "StrongUniquePass99!");
-    formData.set("confirmPassword", "StrongUniquePass99!");
     formData.set("firstName", "John");
     formData.set("lastName", "Doe");
     formData.set("termsAccepted", "on");
@@ -400,6 +407,7 @@ describe("Auth Actions Security - Error Handling", () => {
   it.each([
     ["loginAction", loginAction],
     ["signupAction", signupAction],
+    ["choosePasswordAction", choosePasswordAction],
     ["resetPasswordAction", resetPasswordAction],
   ])(
     "%s rethrows a Next.js redirect instead of returning a SERVER error",
