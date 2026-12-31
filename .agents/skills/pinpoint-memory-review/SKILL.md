@@ -99,7 +99,7 @@ Report at the end: what applied, what was skipped, what is waiting on Tim.
 
 ## Phase 6 — close out
 
-File follow-up GitHub Issues via `github-pinpoint` MCP (`docs/agents/issue-tracker.md`) for anything actionable that the review itself should not fix.
+File follow-up GitHub Issues via `gh issue create` (`docs/agents/issue-tracker.md`) for anything actionable that the review itself should not fix.
 
 ## Constraints
 
