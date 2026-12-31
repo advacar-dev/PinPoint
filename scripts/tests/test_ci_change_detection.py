@@ -209,8 +209,6 @@ def test_package_json_prs_trigger_tests(
         ],
         "PR #2067 (feat: compact E2E output)": [
             "package.json",
-            "scripts/tests/test_e2e_all_isolated.py",
-            "scripts/workflow/e2e-all-isolated.sh",
         ],
         "PR #2063 (feat: quiet status output)": [
             "package.json",

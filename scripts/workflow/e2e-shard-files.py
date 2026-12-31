@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pick one shard's spec files for the post-merge comprehensive E2E job.
+"""Pick one shard's spec files for the nightly E2E job.
 
   e2e-shard-files.py <list-json> <shard>/<total>
 
@@ -10,7 +10,7 @@ report uses and the form `--test-list` matches against).
 
 Why files, not Playwright's own `--shard`: `--shard` splits the run's test
 groups in project order, so with three browser projects shard 1 is mostly
-chromium and shard 3 mostly Mobile Safari. The comprehensive job is the only
+chromium and shard 3 mostly Mobile Safari. The nightly job is the only
 place all three projects run a spec against ONE database, which is how it
 catches a spec that leaks seeded state (pinpoint-e2e skill, PP-168u). Keeping
 every project of a file in the same shard keeps that check.

@@ -38,16 +38,14 @@ test.describe("My Feature", () => {
 ### Smoke Tests (`e2e/smoke/`)
 
 - **Goal**: Fast verification of critical paths (Login, Dashboard load).
-- **Frequency**: Run on every commit (Preflight).
-- **Config**: `playwright.config.smoke.ts`.
-- **Parallelism**: Files run in parallel, tests within files run in parallel.
+- **Frequency**: PR and merge-queue CI (when the change selects the spec) and nightly.
 
 ### Full Suite (`e2e/full/`)
 
 - **Goal**: Comprehensive coverage of all features.
-- **Frequency**: Run before merge / nightly.
-- **Config**: `playwright.config.full.ts`.
-- **Parallelism**: Files run in parallel (`fullyParallel: false` by default in config, though we aim for true), tests within files run sequentially (`test.describe.serial` recommended for complex flows).
+- **Frequency**: PR and merge-queue CI (when the change selects the spec) and nightly.
+
+Both directories share `playwright.config.ts`: spec files run in parallel across workers and tests within a file run sequentially (`fullyParallel: false`). Use `test.describe.serial` for complex flows.
 
 ## Parallel Execution & Worker Isolation
 

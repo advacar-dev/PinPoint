@@ -1,6 +1,6 @@
 """Unit tests for scripts/workflow/e2e-shard-files.py.
 
-The comprehensive post-merge E2E job runs one leg per shard, and each leg runs
+The nightly E2E job runs one leg per shard, and each leg runs
 this script to pick its files. A file in no shard is a spec that silently stops
 running on main; a file in two shards runs twice against different databases.
 Both are invisible from any single leg's green verdict, so the partition is

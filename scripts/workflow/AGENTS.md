@@ -84,13 +84,13 @@ Terminal JSON schema for `--phase ci` (`stdout`):
 
 `quiet-run.py` keeps child stdout/stderr in a private `0600` log under
 `tmp/validation-logs/` and prints only a bounded verdict (used for `check`, `test`,
-`e2e:all` and `preflight`). On a clean pass the log is deleted; on a warning or
+`test:changed`, `e2e` and `preflight`). On a clean pass the log is deleted; on a warning or
 failure a bounded excerpt is shown and the log is kept.
 
 `preflight.sh` runs the canonical preflight phases in order, printing `== <phase>`
 before each and stopping at the first failure: readiness, `check:human`, `test:human`,
 `db:fast-reset`, `build`, `test:integration`, `test:integration:supabase`,
-chromium-only smoke. `pnpm run preflight` wraps it in `quiet-run.py`;
+chromium-only E2E (every spec). `pnpm run preflight` wraps it in `quiet-run.py`;
 `pnpm run preflight:human` streams it.
 
 ### UI Screenshots
