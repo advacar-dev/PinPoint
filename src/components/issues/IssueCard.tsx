@@ -97,7 +97,7 @@ export function IssueCard({
                 as={titleAs}
                 className={cn(
                   "text-foreground mb-1 truncate",
-                  variant === "compact" ? "text-sm" : "text-base"
+                  variant === "compact" && "text-sm"
                 )}
               >
                 <span className="text-muted-foreground font-mono mr-2">

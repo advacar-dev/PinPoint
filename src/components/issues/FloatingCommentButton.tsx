@@ -109,7 +109,7 @@ export function FloatingCommentButton({
           }}
         >
           <SheetHeader className="pb-2">
-            <SheetTitle className="text-base">Add a comment</SheetTitle>
+            <SheetTitle>Add a comment</SheetTitle>
             <SheetDescription className="sr-only">
               Comment on this issue. Mentions and image attachments are
               supported.

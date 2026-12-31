@@ -821,7 +821,7 @@ export function PinballMapConfigForm({
 
         <section className="space-y-3" aria-labelledby="pinballmap-sync-health">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 id="pinballmap-sync-health" className="font-medium">
+            <h3 id="pinballmap-sync-health" className="text-base font-medium">
               Sync health
             </h3>
             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -862,7 +862,7 @@ export function PinballMapConfigForm({
           aria-labelledby="pinballmap-region-alerts"
         >
           <SectionAnchor id={INTEGRATIONS_SECTION_IDS.regionAlerts} />
-          <h3 id="pinballmap-region-alerts" className="font-medium">
+          <h3 id="pinballmap-region-alerts" className="text-base font-medium">
             Region alerts
           </h3>
 

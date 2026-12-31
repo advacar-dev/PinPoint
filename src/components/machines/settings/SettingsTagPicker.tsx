@@ -111,7 +111,7 @@ export function SettingsTagPicker({
           />
           <PickerPanel
             {...panel}
-            title={<SheetTitle className="text-base">Tags</SheetTitle>}
+            title={<SheetTitle>Tags</SheetTitle>}
             onClose={close}
           />
         </SheetContent>

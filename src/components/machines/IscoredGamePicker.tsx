@@ -221,13 +221,12 @@ export function IscoredGamePicker({
     onDirty?.();
   };
 
-  // Boxed fields use the Model Details grid's label and help style; the
-  // help is a <span> because a <p> picks up the prose margin from globals.
+  // Boxed fields use the Model Details grid's label and help style.
   const wrapperClass = boxed ? "flex min-w-0 flex-col gap-1.5" : "space-y-1.5";
   const labelClass = boxed
     ? "text-xs text-muted-foreground"
     : "text-foreground";
-  const helpClass = "block text-xs leading-4 text-muted-foreground";
+  const helpClass = "text-xs leading-4 text-muted-foreground";
 
   const handleClear = (): void => {
     setSelectedGameId("");
@@ -256,9 +255,9 @@ export function IscoredGamePicker({
           className="border-outline bg-surface text-foreground placeholder:text-muted-foreground"
           data-testid="edit-machine-iscored-game-id"
         />
-        <span className={helpClass}>
+        <p className={helpClass}>
           Game identifier on iScored.info. Leave blank to unlink.
-        </span>
+        </p>
       </div>
     );
   }
@@ -365,10 +364,10 @@ export function IscoredGamePicker({
           </Button>
         )}
       </div>
-      <span className={helpClass}>
+      <p className={helpClass}>
         Link this machine to its iScored scoreboard game. Leave unselected to
         unlink.
-      </span>
+      </p>
     </div>
   );
 }
