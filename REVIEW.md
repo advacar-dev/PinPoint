@@ -65,7 +65,7 @@ Reviewers read agent skills. Consult the relevant one for the area a PR touches 
 
 ## How review runs
 
-**The reviewer is `Claude Review`**, a required CI check (`.github/workflows/claude-review.yaml`) that reads this rubric from `main`. It reviews the whole PR when it is marked ready, then each later push's new commits, and posts findings as inline comments. It skips fork PRs, which get no secrets; one of Tim's agents reviews those before he approves. A comment starting with `/claude-review` re-runs it on the current head. A local `/code-review` by the owning agent is optional, useful before marking a large change ready. **If you're reviewing, assume the commit you were handed is the one the author intends to be final.** Full author-side rules: `.agents/skills/pinpoint-pr-workflow/SKILL.md` Phase 3.4.
+**The reviewer is `Claude Review`**, a required CI check (`.github/workflows/claude-review.yaml`) that reads this rubric from `main`. It reviews the whole PR when it is marked ready, then each later push's new commits, and posts findings as inline comments. It skips fork PRs, which get no secrets; one of Tim's agents reviews those before he approves. A comment starting with `/claude-review` re-runs it on the current head. A local `/code-review` by the owning agent is optional, useful before marking a large change ready. **If you're reviewing, assume the commit you were handed is the one the author intends to be final.** Full author-side rules: `AGENTS.md` §5 ("Getting a PR reviewed").
 
 ## Review mechanics
 
@@ -75,7 +75,7 @@ Sign every review comment or reply with your agent name (`—Claude`, `—Gemini
 
 Reviewers never merge a PinPoint PR merely by reviewing it. GitHub's ruleset `6326455` enforces the gates natively: required checks `CI Gate`, `Claude Review`, and `pinpoint-gate` (pinned by GitHub App `integration_id`), every conversation resolved, and merging through the merge queue.
 
-Low-risk PRs auto-pass `pinpoint-gate`; UI and sensitive-path PRs wait for Tim's native GitHub `Approve` review, which the owning agent requests (`pinpoint-pr-workflow` §3.5). Agents enqueue ready PRs via `gh pr merge <PR> --auto --squash` (under `timothyfroehlich-agent`). A refused merge means a gate is unmet: fix the gate. `--admin` is Tim's own emergency bypass and is denied to agents, as are raw REST/GraphQL merge APIs and `mcp__*__merge_pull_request`.
+Low-risk PRs auto-pass `pinpoint-gate`; UI and sensitive-path PRs wait for Tim's native GitHub `Approve` review, which the owning agent requests (`AGENTS.md` §5). Agents enqueue ready PRs via `gh pr merge <PR> --auto --squash`. A refused merge means a gate is unmet: fix the gate. `--admin` is Tim's own emergency bypass; agents run without `Admin` privileges (ruleset `6326455`) and must never use `--admin`, raw REST/GraphQL merge APIs, or `mcp__*__merge_pull_request`.
 
 Without an explicit merge request, report the PR as ready: its URL and `gh pr checks <PR> --required`.
 

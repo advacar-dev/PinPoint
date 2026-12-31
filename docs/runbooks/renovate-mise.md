@@ -32,16 +32,16 @@ A Renovate proposal is a version-discovery artifact, not compatibility approval.
 Review release and migration notes, the `mise.toml` change, and all regenerated
 `mise.lock` platform entries before merging.
 
-Supabase CLI proposals additionally require the existing Bazzite
-rootless-Podman/SELinux compatibility check and a successful local-stack start on
-an SELinux host. Major Node, Python, Ruff, or Supabase releases require the same
+Supabase CLI proposals additionally require a rootless-Podman/SELinux
+compatibility check and a successful local-stack start on an SELinux host
+(see `pinpoint-deployment`, PP-9mg0). Major Node, Python, Ruff, or Supabase releases require the same
 explicit migration assessment as a manual proposal. The Supabase CLI stays out of
 the `toolchain` group because that compatibility check is its own gate: in a shared
 PR a failing Supabase bump would hold back every other tool. Review the `toolchain`
 PR as one diff, checking each tool's release notes.
 
 The `packageManager` pnpm pin in `package.json` remains outside Renovate because
-enabling the npm manager would overlap Dependabot. The weekly chores procedure
+enabling the npm manager would overlap Dependabot. Manual periodic maintenance
 continues to own that 30-day-cooldown check.
 
 ## Enable the hosted app

@@ -92,7 +92,7 @@ Destructive changes follow the same steps, after the PR that removes the last re
 
 **Fixed by the CLI pin bump to 2.113.0 (#1837). Recorded because the symptom is unrecognizable from its error message, and the trigger was a CLI version — so an older CLI reintroduces it.**
 
-Symptom on Bazzite (Fedora Atomic, SELinux enforcing, `docker` is a shim over rootless podman): `supabase start` never completes, the `supabase_db_*` container restart-loops, and the log reads
+Symptom on Fedora Atomic / SELinux-enforcing Linux hosts where `docker` is a shim over rootless Podman: `supabase start` never completes, the `supabase_db_*` container restart-loops, and the log reads
 
 ```
 pgsodium_getkey.sh: /etc/postgresql-custom/pgsodium_root.key: Read-only file system
@@ -101,7 +101,7 @@ FATAL:  invalid secret key
 
 Cause: **CLI 2.111.0 only**. Older CLIs wrote the pgsodium root key from _inside_ the container. 2.111.0 staged it on the host at `supabase/.temp/start-secrets/<container>/secret-0` and bind-mounted it `:ro` — with no `z`/`Z` relabel. The staged file inherits `user_home_t` from the repo, the container runs as `container_t`, so SELinux denies the `stat`. That makes `pgsodium_getkey.sh`'s `[[ ! -f "$KEY_FILE" ]]` true (`test -f` is false on `EACCES`), so it tries to _create_ the key — writing through a read-only mount. Both messages, one cause. Kong and pooler staged secrets the same way; db just failed first.
 
-Why it is gone: 2.112.0 replaced the bind mount with `docker cp` from a short-lived temp file, and the 2.113.0 `secretFiles` doc says it is never a host bind mount (supabase/cli#6022). Verified on Bazzite at 2.113.0 — the stack is healthy, `supabase/.temp/start-secrets/` is never created, and no Supabase container has any host bind mount into the repo.
+Why it is gone: 2.112.0 replaced the bind mount with `docker cp` from a short-lived temp file, and the 2.113.0 `secretFiles` doc says it is never a host bind mount (supabase/cli#6022). Verified on a Fedora Atomic (SELinux enforcing, rootless Podman) host at 2.113.0 — the stack is healthy, `supabase/.temp/start-secrets/` is never created, and no Supabase container has any host bind mount into the repo.
 
 If it ever returns: check the CLI version first. Either bump it, or label the staging directory once — `chcon -R -t container_file_t -l s0 supabase/.temp/start-secrets` — which is enough because the directory survives a restart (the CLI removes only the per-container subdirectory) and staged files inherit the parent's label. macOS and CI have no SELinux and were never affected.
 

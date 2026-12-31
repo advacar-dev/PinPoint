@@ -24,8 +24,8 @@ If all five say "E2E is the right layer", write it. Otherwise, the cheapest laye
 ## Quick Start
 
 - **One Playwright config**: `playwright.config.ts` holds every project. A suite is a spec directory: `e2e/smoke` (fast, critical paths) or `e2e/full`.
-- **Run Smoke Tests**: `crabbox-slot job run smoke`, or locally `pnpm exec playwright test e2e/smoke --project=chromium`
-- **Run Full Suite**: `crabbox-slot job run e2e-full`, or locally `pnpm exec playwright test e2e/full --project=chromium` (CI's job by default; a Supabase stack and a Next server, peaking at several GB)
+- **Run Smoke Tests**: `pnpm exec playwright test e2e/smoke --project=chromium`
+- **Run Full Suite**: `pnpm exec playwright test e2e/full --project=chromium` (CI's job by default; a Supabase stack and a Next server, peaking at several GB)
 - **Query budgets**: `smoke/query-budgets.spec.ts` is its own project that the browser projects ignore: `pnpm exec playwright test --project=query-budgets`
 - **Debug Mode**: `pnpm exec playwright test e2e/path/to/test.spec.ts --debug`
 
@@ -33,12 +33,12 @@ If all five say "E2E is the right layer", write it. Otherwise, the cheapest laye
 
 `playwright.config.ts` starts the app itself, and `PLAYWRIGHT_WEB_SERVER` picks which server:
 
-- **Unset or `dev`** (default): `pnpm run dev`. Local runs, `preflight`, and crabbox jobs use this. Playwright reuses a server already on the port outside CI.
+- **Unset or `dev`** (default): `pnpm run dev`. Local runs and `preflight` use this. Playwright reuses a server already on the port outside CI.
 - **`start`**: `next build && next start` with `VERCEL_ENV=development` and `MOCK_BLOB_STORAGE=true`, so `isProductionRuntime()` stays false and test-only behavior keeps working under `NODE_ENV=production`. All CI E2E jobs set it, because `next dev` compiles each route on first visit and that compile can exceed the 20s navigation timeout (PP-rj2x, PP-po96). It never reuses a running server, and it refuses a checkout that holds `.env.production` or `.env.production.local`, which `next build` would load.
 
-A production build sends the local Supabase auth container (GoTrue) several times more `/user` calls than `next dev`, because every link prefetch runs the middleware's `getUser()`. GoTrue opens a new Postgres connection for most queries, and its network namespace can run out of ephemeral ports (TIME_WAIT pinned at the 28k limit). `/user` then returns 500 with `cannot assign requested address`, and tests look like lost sessions: a report submits anonymously, a member action does nothing, a login stays on `/login`. `.github/actions/setup-supabase` therefore sets `net.ipv4.tcp_tw_reuse=1` in the auth container's namespace and fails the job if it does not stick. The setting is lost if the auth container restarts: global setup's full-reset fallback (`supabase db reset`, or `db:reset` on a remote backend) does that, and global setup then prints a warning. The crabbox `smoke` and `e2e-full` jobs apply the same setting themselves. A local stack run under `start` needs it too; under `dev` it does not (PP-izj5).
+A production build sends the local Supabase auth container (GoTrue) several times more `/user` calls than `next dev`, because every link prefetch runs the middleware's `getUser()`. GoTrue opens a new Postgres connection for most queries, and its network namespace can run out of ephemeral ports (TIME_WAIT pinned at the 28k limit). `/user` then returns 500 with `cannot assign requested address`, and tests look like lost sessions: a report submits anonymously, a member action does nothing, a login stays on `/login`. `.github/actions/setup-supabase` therefore sets `net.ipv4.tcp_tw_reuse=1` in the auth container's namespace and fails the job if it does not stick. The setting is lost if the auth container restarts: global setup's full-reset fallback (`supabase db reset`, or `db:reset` on a remote backend) does that, and global setup then prints a warning. A local stack run under `start` needs it too; under `dev` it does not (PP-izj5).
 
-The switch is deliberately not keyed on `CI`: crabbox jobs set `CI=1` and stay on dev. To reproduce a CI-only failure, set `PLAYWRIGHT_WEB_SERVER=start` on the run. The build runs inside the Playwright step, so it inlines the `NEXT_PUBLIC_*` values that step sees.
+The switch is deliberately not keyed on `CI`: runners that set `CI=1` stay on `dev` unless `PLAYWRIGHT_WEB_SERVER=start` is set too. To reproduce a CI-only failure, set `PLAYWRIGHT_WEB_SERVER=start` on the run. The build runs inside the Playwright step, so it inlines the `NEXT_PUBLIC_*` values that step sees.
 
 ## Which Tests to Run (Decision Tree)
 
@@ -95,7 +95,7 @@ PR and merge-queue CI (`ci.yml`) run chromium and Mobile Chrome in **one** Playw
 - **Isolation Patterns**: See [references/isolation-patterns.md](references/isolation-patterns.md) for how to use `test-isolation.ts` and `supabase-admin.ts`.
 - **Helpers**: See [references/common-helpers.md](references/common-helpers.md) for `actions.ts`, `page-helpers.ts`, and `mailpit.ts`.
 
-## Sandbox & Playwright (macOS only — does not apply on the Bazzite Linux host)
+## Sandbox & Playwright (macOS only — does not apply on Linux hosts)
 
 - The macOS sandbox blocks Chromium's Mach port IPC, causing `MachPortRendezvousServer: Permission denied` crashes.
 - Playwright commands are excluded from sandboxing via `excludedCommands` in `.claude/settings.local.json`. If you see Mach port errors, verify the command prefix matches an entry there (env var prefixes like `SKIP_SUPABASE_RESET=true` need separate entries).

@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for PinPoint's PR lifecycle monitoring: how agents watch PRs in the background, which gates a pull request passes before it merges, and how agents act on results. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** `docs/feature-specs/release-pipeline.md` (pre-merge checks, deploy gate, and migration classification), `docs/feature-specs/agent-hooks-and-process.md` (local agent permissions and guards), `scripts/workflow/AGENTS.md` (exit code and terminal JSON semantics), `.agents/skills/pinpoint-pr-workflow/SKILL.md` (PR workflow phases).
+**Related records.** `docs/feature-specs/release-pipeline.md` (pre-merge checks, deploy gate, and migration classification), `scripts/workflow/AGENTS.md` (exit code and terminal JSON semantics), `AGENTS.md` §5 (PR review and merge-queue flow).
 
 ---
 

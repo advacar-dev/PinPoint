@@ -2,7 +2,7 @@
 
 A campaign prunes one subsystem's whole test surface, such as a feature area (machines, issues, notifications) or a test layer (the E2E suite, PGlite integration). Everything in [SKILL.md](SKILL.md) applies to every lane: the retention bar, candidate evidence, edit shape, and validation.
 
-A campaign is tracked as a **parent GitHub Issue** (`Task`) with **one sub-issue per lane** (`docs/agents/issue-tracker.md` — each lane lands as its own independent PR, which is an earned multi-PR sub-issue slice). A baseline pass runs first. Each lane sub-issue then lands as its own PR so every review covers one production owner. The GitHub Issues are the durable record (`gh issue` as `timothyfroehlich-agent`), and each session reads its lane issue before starting:
+A campaign is tracked as a **parent GitHub Issue** (`Task`) with **one sub-issue per lane** (`docs/agents/issue-tracker.md` — each lane lands as its own independent PR, which is an earned multi-PR sub-issue slice). A baseline pass runs first. Each lane sub-issue then lands as its own PR so every review covers one production owner. The GitHub Issues are the durable record (`gh issue`), and each session reads its lane issue before starting:
 
 | Issue           | Body holds                              | Comments hold                                |
 | --------------- | --------------------------------------- | -------------------------------------------- |
@@ -18,7 +18,7 @@ Each phase ends on a completion criterion; finish it before starting the next.
 
 ### 1. Baseline
 
-Record the subsystem's production and test line counts, and run every in-scope suite at the starting `main` SHA (offload heavy suites with the `crabbox` skill). Each baseline failure is evidence of a product bug or an unmigrated contract (CORE-TEST-010). File a `Bug` sub-issue for each one under the parent campaign issue (`docs/agents/issue-tracker.md`).
+Record the subsystem's production and test line counts, and run every in-scope suite at the starting `main` SHA. Each baseline failure is evidence of a product bug or an unmigrated contract (CORE-TEST-010). File a `Bug` sub-issue for each one under the parent campaign issue (`docs/agents/issue-tracker.md`).
 
 **Done when:** every in-scope test file has a recorded pass/fail result and line count in the campaign issue body, and every failure has a `Bug` issue.
 
@@ -81,7 +81,7 @@ Read the ledger as a whole to find redundant layers, not just redundant tests:
 
 Merge `origin/main`. When `main` added tests to a file this lane deleted, port those contracts into the keeper. Run `pnpm run check` and the keepers again, then land per SKILL.md. Add the lane's line diff (production and test), `Fixes #<lane-issue>`, and mutation results to the PR body.
 
-**Done when:** the PR is open per `pinpoint-pr-workflow`, CI and Claude Review pass with every conversation resolved, and the lane sub-issue references the PR.
+**Done when:** the PR is open per `AGENTS.md` §5, CI and Claude Review pass with every conversation resolved, and the lane sub-issue references the PR.
 
 ## Defect issue
 

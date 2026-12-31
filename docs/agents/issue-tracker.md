@@ -4,7 +4,7 @@ PinPoint tracks durable project work in **GitHub Issues** paired with **[PinPoin
 
 ## Public-repository safety (`advacar-dev/PinPoint` is public)
 
-- **Never file unpatched security vulnerabilities, private credentials/UUIDs, billing invoices, or personal/internal ops details in public `advacar-dev/PinPoint` Issues.**
+- **Never file unpatched security vulnerabilities, private credentials/UUIDs, billing invoices, or personal/internal ops details in public `advacar-dev/PinPoint` Issues** (see `SECURITY.md`).
 - Route all sensitive security findings, role/backup incidents, billing baselines, and private ops work to **private `advacar-dev/pinpoint-ops` Issues** (`gh issue create --repo advacar-dev/pinpoint-ops`, which can also join org Project #1) or **private GitHub Security Advisories**.
 
 ## Structure & fields
@@ -26,7 +26,7 @@ Keep the issue tracker high-signal and coarse-grained:
 
 ## Tooling & write paths
 
-Perform GitHub issue, comment, and Project #1 writes via **`gh` CLI** running as **`timothyfroehlich-agent`** (`GH_CONFIG_DIR=~/.config/gh-agent` locally, `GH_TOKEN`/OAuth in cloud) so Tim's personal GitHub account stays reserved for human actions:
+Perform GitHub issue, comment, and Project #1 writes via **`gh` CLI**:
 
 - **Read & list issues:** `gh issue list`, `gh issue view <N>` (pass `--repo advacar-dev/pinpoint-ops` for private ops issues)
 - **Create & update issues/comments:** `gh issue create --title ... --body ...`, `gh issue edit <N> ...`, `gh issue comment <N> --body ...`, `gh issue close <N>` (same commands work for both `advacar-dev/PinPoint` and private `advacar-dev/pinpoint-ops`)
@@ -35,7 +35,7 @@ Perform GitHub issue, comment, and Project #1 writes via **`gh` CLI** running as
 - **Project #1 board state (`gh project`):**
   - Inspect board items: `gh project item-list 1 --owner advacar-dev --format json`
   - Add an issue to Project #1: `gh project item-add 1 --owner advacar-dev --url <issue-url>`
-  - Update `Status` or `Priority`: `gh project item-edit --id <item-id> --project-id <project-id> --field-id <field-id> --single-select-option-id <option-id>` (discover field/option IDs via `gh project field-list 1 --owner advacar-dev --format json`; `timothyfroehlich-agent` carries the `project` token scope and board write access).
+  - Update `Status` or `Priority`: `gh project item-edit --id <item-id> --project-id <project-id> --field-id <field-id> --single-select-option-id <option-id>` (discover field/option IDs via `gh project field-list 1 --owner advacar-dev --format json`; requires the `project` token scope and board write access).
 
 ## Formatting & attribution
 
@@ -45,15 +45,8 @@ Perform GitHub issue, comment, and Project #1 writes via **`gh` CLI** running as
 
 ## Closing timing
 
-- **Close on merge via PR link:** Include `Fixes #N` or `Closes #N` in the PR description (`pinpoint-pr-workflow` Phase 2) so GitHub closes the issue automatically when the PR merges to `main`.
+- **Close on merge via PR link:** Include `Fixes #N` or `Closes #N` in the PR description (`AGENTS.md` §5) so GitHub closes the issue automatically when the PR merges to `main`.
 - **Never close early:** Never close a code-tied issue upon committing, pushing, or opening a draft/ready PR. If an issue is resolved without a new PR (already fixed on `main`, duplicate, or `not_planned`), explain why in a signed comment before closing via `gh issue close <N>`.
-
-## Standing operational issues
-
-Two permanent open issues hold operational state and are **never closed** during normal work:
-
-- **[`advacar-dev/pinpoint-ops#7` (`Weekly Chores`, private)](https://github.com/advacar-dev/pinpoint-ops/issues/7)** — holds the `<!-- chores-state:start -->` (`next_due`, `state`) block read by `.claude/hooks/session-start-chores-nag.sh`, plus weekly chores run summaries and private monthly cost baselines (`.agents/skills/pinpoint-chores/SKILL.md`).
-- **[`advacar-dev/PinPoint#2821` (`GHA Infra-Flake Log`, public)](https://github.com/advacar-dev/PinPoint/issues/2821)** — holds the bounded CI infra-flake signature ledger in its body and raw one-line sighting comments (`docs/runbooks/gha-flake-log.md`).
 
 ## Issues or PRs that introduce a shared helper
 

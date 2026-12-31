@@ -6,7 +6,7 @@ Bash/Node/Python scripts for the GitHub PR lifecycle: CI monitoring, UI screensh
 
 Scripts are designed for the **PinPoint orchestrator workflow** where multiple subagents work in parallel worktrees. The orchestrator (or a human) uses these from the main repo to monitor and manage PRs created by agents.
 
-Merging is native GitHub. Ruleset `6326455` enforces the gates: required checks `CI Gate`, `Claude Review`, and `pinpoint-gate` (pinned by GitHub App `integration_id`), every conversation resolved, and merging through the merge queue. Agents perform PR writes and merge-queue enqueues under `timothyfroehlich-agent` via `gh` CLI (`scripts/workflow/pr-threads.py` for review threads; `gh pr merge <PR> --auto --squash` to enqueue), never `--admin` (AGENTS.md §2.2 "Process rules", `pinpoint-pr-workflow` Phase 4). When `pinpoint-gate` holds a PR for Tim, the owning agent requests his review (`pinpoint-pr-workflow` §3.5).
+Merging is native GitHub. Ruleset `6326455` enforces the gates: required checks `CI Gate`, `Claude Review`, and `pinpoint-gate` (pinned by GitHub App `integration_id`), every conversation resolved, and merging through the merge queue. Agents perform PR writes and merge-queue enqueues via `gh` CLI (`scripts/workflow/pr-threads.py` for review threads; `gh pr merge <PR> --auto --squash` to enqueue), never `--admin` (AGENTS.md §2.2 "Process rules", AGENTS.md §5 "Handing a PR over to merge"). When `pinpoint-gate` holds a PR for Tim, the owning agent requests his review (AGENTS.md §5 "Getting a PR reviewed").
 
 ## Scripts
 
@@ -99,7 +99,7 @@ chromium-only E2E (every spec). `pnpm run preflight` wraps it in `quiet-run.py`;
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `pr-screenshots.mjs [--pages=a,b,c] [--out=<dir>] [--force-auth]` | Local only: shoots the pages in `ui-screenshot-manifest.json` at the three review viewports (desktop 1440×900, large mobile 430×932, small mobile 320×568; `pinpoint-design-bible` §4) into `tmp/pr-screenshots/<short-sha>/` (or `--out`) as `<viewport>-<page-id>.png`, then prints one absolute path per PNG on stdout (progress on stderr) so the agent can send the files to Tim in chat before the PR's `pinpoint-gate` check passes via his native GitHub `Approve` review. Nothing is uploaded to GitHub. Agent-runnable — not a merge action. `--pages` needs the **equals** form; the space form errors. |
 | `ui-screenshot-manifest.json`                                     | Page manifest: id → `{ label, route, authRole, seedNeeds }`. Edit to add/remove shot targets.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `ui-paths.txt`                                                    | The one UI path list (extended regexes, matched case-insensitively), read by the reminder hook and mirrored by `pinpoint-gate`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `ui-paths.txt`                                                    | The one UI path list (extended regexes, matched case-insensitively), mirrored by `pinpoint-gate`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ### Shared helpers
 
@@ -124,7 +124,7 @@ The agent reads these tokens from script stdout to decide next steps. Continuati
 
 ## `gh` CLI vs Script — When to use which
 
-Agents act as `timothyfroehlich-agent` via `gh` CLI (locally via `GH_CONFIG_DIR=~/.config/gh-agent`, in cloud via `GH_TOKEN`/OAuth). Dedicated scripts cover multi-step polling, screenshots, and GraphQL review-thread operations.
+Agents use `gh` CLI for single-command GitHub operations, while dedicated scripts cover multi-step polling, screenshots, and GraphQL review-thread operations.
 
 | Operation                                     | Command / Script                                                                              |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -140,17 +140,17 @@ Agents act as `timothyfroehlich-agent` via `gh` CLI (locally via `GH_CONFIG_DIR=
 
 ## Key Design Decisions
 
-- **Unified `gh` CLI + `timothyfroehlich-agent` identity**: works identically in local Antigravity, local Claude Code, cloud Antigravity, and cloud Claude with zero custom MCP server plumbing.
+- **Unified `gh` CLI workflow**: works identically across local and cloud agent harnesses without custom MCP server plumbing.
 - **Mechanical script output**: scripts emit status tokens (PASS, WARN, WAIT, FAIL, BLOCK) and the table above says what to do per token.
 - **GitHub enforces the merge gates**: the ruleset is the one gate implementation, so no script re-evaluates it. A green check alone is not merge authorization; Tim's explicit request is. The ruleset's admin bypass is Tim's alone; agents never pass `--admin`.
 - **Fail closed on API errors**: a script that cannot determine state exits non-zero.
 
 ## Dependencies
 
-- `gh` CLI (authenticated as `timothyfroehlich-agent`)
+- `gh` CLI (authenticated with repository access)
 - `jq` for JSON processing
 - `python3` (for `pr-watch.py` and `pr-threads.py`)
 
 ## Related Docs
 
-- `.agents/skills/pinpoint-pr-workflow/SKILL.md` — Full skill: the review flow, merge queue, and `gh` / `pr-threads.py` command sequences. Status-token responses are the table above, not there.
+- `AGENTS.md` §5 ("Getting a PR reviewed", "Handing a PR over to merge") and `docs/feature-specs/pr-lifecycle-monitoring.md` — Review flow, `pinpoint-gate`, merge queue, and watcher contract.
