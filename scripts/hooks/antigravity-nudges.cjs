@@ -3,12 +3,11 @@
 
 // Antigravity workflow nudge wrappers (`SessionStart`, `PreInvocation`, `PostToolUse`).
 //
-// Spec: docs/feature-specs/agent-hooks-and-process.md (§3.4–3.6, §6.6, §7.1, §7.2, §7.4, §7.8).
+// Spec: docs/feature-specs/agent-hooks-and-process.md (§3.4–3.6, §7.1, §7.2, §7.4, §7.8).
 //
 // Modes (passed as process.argv[2]):
 //   - session-start-guard-stack   : guard-stack canary (verify-guard-stack.cjs)
 //   - session-start-chores        : weekly chores nag (skips dispatched subagents)
-//   - session-start-worktree-reap : 6-hourly dry-run worktree reap audit (skips subagents)
 //   - pre-invocation              : pending post-commit UI screenshot reminder (any invocationNum)
 //   - post-tool-ui-reminder       : arms per-conversation UI screenshot reminder after a
 //                                   UI-touching `git commit` (always outputs `{}`)
@@ -153,7 +152,7 @@ function canonicalDir(dirPath) {
 /**
  * Resolve the enclosing git worktree root for `cwd` (falling back to `cwd`
  * when not inside a git worktree). Ensures subdirectory `cwd` values still
- * locate `scripts/worktree_reap.py` and consistent state keys.
+ * locate consistent state keys.
  */
 function resolveWorktreeRoot(cwd, repoRoot = REPO_ROOT) {
   const base = cwd || repoRoot;
@@ -292,32 +291,6 @@ function handleSessionStartChores(payload, options = {}) {
   return buildInjectResult([out]);
 }
 
-function handleSessionStartWorktreeReap(payload, options = {}) {
-  if (isSubagent(payload)) {
-    return {};
-  }
-  const repoRoot = options.repoRoot || REPO_ROOT;
-  const cwd = resolveCwd(payload, repoRoot);
-  const worktreeRoot = resolveWorktreeRoot(cwd, repoRoot);
-  const env = options.env || process.env;
-  const reapScript = path.join(
-    repoRoot,
-    ".claude",
-    "hooks",
-    "session-start-worktree-reap.sh"
-  );
-  if (!fs.existsSync(reapScript)) {
-    return {};
-  }
-  const out = runCommandSafe("bash", [reapScript], {
-    cwd: worktreeRoot,
-    env: { ...env, CLAUDE_PROJECT_DIR: worktreeRoot },
-    timeout: typeof options.timeoutMs === "number" ? options.timeoutMs : 24000,
-    input: "",
-  });
-  return buildInjectResult([out]);
-}
-
 function handlePostToolUiReminder(payload, options = {}) {
   try {
     if (!isPlainObject(payload)) return {};
@@ -409,7 +382,6 @@ function handlePreInvocation(payload, options = {}) {
 const MODE_HANDLERS = {
   "session-start-guard-stack": handleSessionStartGuardStack,
   "session-start-chores": handleSessionStartChores,
-  "session-start-worktree-reap": handleSessionStartWorktreeReap,
   "post-tool-ui-reminder": handlePostToolUiReminder,
   "pre-invocation": handlePreInvocation,
 };
@@ -457,6 +429,5 @@ module.exports = {
   handleRawInput,
   handleSessionStartChores,
   handleSessionStartGuardStack,
-  handleSessionStartWorktreeReap,
   isSubagent,
 };

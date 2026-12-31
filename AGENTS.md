@@ -56,7 +56,7 @@ Husky's `post-checkout` hook runs `scripts/worktree_setup.py`, allocating an iso
 
 - **Create**: `git worktree add --no-track -b <branch> <path> origin/main` (`--no-track` keeps `origin/main` from becoming upstream; `git push -u origin <branch>` sets it).
 - **Cleanup**: `python3 scripts/worktree_cleanup.py <worktree-path>` stops the pinned Supabase project, removes its volumes, prunes the worktree, and releases its slot. Never use plain `git worktree remove` or `rm -rf`.
-- **Reap after merge**: `python3 scripts/worktree_reap.py --apply --branch <branch>` (dry-run by default; requires positive proof of a clean tree at the merged head; audited 6-hourly at SessionStart).
+- **Reap after merge**: `python3 scripts/worktree_reap.py --apply --branch <branch>` (dry-run by default; requires positive proof of a clean tree at the merged head).
 - **Ports & pinned `project_id`**: main uses `3000 / 54321 / 54322`; slot N uses `3000+N*10`, `54321+N*100`, `54322+N*100` (CI remaps Supabase to `24xxx`). `project_id` is pinned in `supabase/config.toml` on first setup so later checkouts don't orphan containers. Edit `supabase/config.toml.template`, never the chmod-444 generated file.
 
 ### Starting the local stack (self-service)
