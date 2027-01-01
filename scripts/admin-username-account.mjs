@@ -10,7 +10,7 @@
  *   Create:  ./scripts/admin-username-account.mjs --username jdoe --first "John" --last "Doe" --role member
  *   Reset:   ./scripts/admin-username-account.mjs --reset-password --username jdoe
  *
- * Requires: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY)
+ * Requires: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY)
  * Load env: node --env-file=.env.local scripts/admin-username-account.mjs ...
  */
 
@@ -64,12 +64,12 @@ if (!/^[a-zA-Z0-9_]{2,32}$/.test(values.username)) {
 // Environment
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SERVICE_KEY =
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
+  process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!SUPABASE_URL || !SERVICE_KEY) {
   console.error("Error: Missing environment variables.");
   console.error(
-    "  Required: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY"
+    "  Required: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY)"
   );
   console.error(
     "  Tip: node --env-file=.env.local scripts/admin-username-account.mjs ..."
