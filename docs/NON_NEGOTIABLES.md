@@ -163,6 +163,15 @@
 - **Don't:** Use raw SQL or Drizzle queries against `auth.users` in Server Actions or services
 - **Exception:** Database triggers (`supabase/seed.sql`) and test setup may reference `auth.users` for bootstrapping — `pglite.ts`, and the integration-test fixtures that seed paired `auth.users` + `user_profiles` rows through the `authUsers` Drizzle wrapper. In addition, `src/app/(app)/admin/users/actions.ts` (`getAdminClient`) has an intentional test-only carve-out behind `process.env.NODE_ENV === "test"` to simulate GoTrue's paginated `auth.admin.listUsers` API directly against PGlite in integration test environments where the Supabase Auth daemon is not running.
 
+**CORE-SSR-008:** Use Supabase Auth only as documented
+
+- **Severity:** Critical
+- **Why:** Sign-in that depends on undocumented behavior can break, or quietly stop protecting accounts, when Supabase updates
+- **Do:** Sign people in, check their sessions, and manage passkeys, codes, and linked accounts through the documented Supabase client and admin methods, settings, and hooks. Keep PinPoint's own rules, such as who needs a second step, in PinPoint code that calls those methods or in a documented hook.
+- **Do:** Get development and test sessions from Supabase Auth through documented methods, and hold them to the same second-step check as any other session. A test may use a different documented method than a member would, such as `auth.admin.generateLink` then `verifyOtp`, but at least one E2E test signs an admin in through the real screens. Code that signs someone in with the secret key is for development and tests only and must be absent from production builds.
+- **Don't:** Replace or wrap methods on the Supabase client, write to tables in the `auth` schema, build sessions or tokens by hand, keep a parallel store of codes or sessions, or add a switch that skips or weakens a sign-in check. A helper function that calls Supabase methods is fine, and so is a switch that only starts a normal sign-in, such as `DEV_AUTOLOGIN_ENABLED`.
+- **Exceptions:** `dev:lite` and the PGlite tests run without Supabase. Their stand-in may issue tokens, hold codes, and write its own `auth` tables, but it copies Supabase's behavior and is never evidence of how Supabase behaves; auth behavior is tested on a real Supabase stack. Code that predates this rule is brought in line when sign-in work touches it: the `getUser` wrapper in `src/lib/supabase/server.ts`, the current-password check in `changePasswordAction`, and the `auth` table writes in `handle_user_confirming()`, whose protection stays in place until a documented replacement does the same job.
+
 ---
 
 ## Security
