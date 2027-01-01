@@ -82,7 +82,7 @@ function main() {
         timeout: CLI_TIMEOUT_MS,
         stdio: ["ignore", "pipe", "pipe"],
         // libpq's default (`prefer`) falls back to plain text.
-        env: { ...process.env, PGSSLMODE: "require" },
+        env: { PGSSLMODE: "require", ...process.env },
       }
     );
     console.log(output);

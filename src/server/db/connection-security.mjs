@@ -32,16 +32,24 @@ export function isLocalDatabaseUrl(databaseUrl) {
  * TLS; `undefined` leaves the driver's default.
  *
  * `require` encrypts but does not verify the server certificate: Supabase signs
- * it with its own CA, which Node does not trust.
+ * it with its own CA, which Node does not trust. It is a minimum: a URL or
+ * `PGSSLMODE` that asks for verification keeps it.
  *
  * An unparseable URL gets `require`, so the driver reports the bad URL.
  *
  * @param {string} databaseUrl
- * @returns {"require" | undefined}
+ * @returns {"require" | "verify-full" | undefined}
  */
 export function databaseSsl(databaseUrl) {
   try {
-    return isLocalDatabaseUrl(databaseUrl) ? undefined : "require";
+    if (isLocalDatabaseUrl(databaseUrl)) return undefined;
+    const params = new URL(databaseUrl).searchParams;
+    const requested =
+      params.get("sslmode") ?? params.get("ssl") ?? process.env["PGSSLMODE"];
+    return requested?.startsWith("verify-") ||
+      params.get("sslrootcert") === "system"
+      ? "verify-full"
+      : "require";
   } catch {
     return "require";
   }

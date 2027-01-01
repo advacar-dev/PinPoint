@@ -77,6 +77,14 @@ describe("transaction-pooler client options", () => {
       "require",
     ],
     ["postgresql://u:localhost@db.example.com:5432/postgres", "require"],
+    [
+      "postgresql://u:p@db.example.com:5432/postgres?sslmode=verify-full",
+      "verify-full",
+    ],
+    [
+      "postgresql://u:p@db.example.com:5432/postgres?sslrootcert=system",
+      "verify-full",
+    ],
     ["not a url", "require"],
   ])("TLS mode for %s", async (url, expected) => {
     const { databaseSsl } = await import("~/server/db/connection-security.mjs");
