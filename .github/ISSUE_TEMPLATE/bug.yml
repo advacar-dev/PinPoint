@@ -1,0 +1,34 @@
+name: Report a bug
+description: Something in PinPoint does not work as it should
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Leave out passwords, email addresses, and other personal details.
+
+        **Security problem?** [Report it privately](https://github.com/advacar-dev/PinPoint/security/advisories/new) instead.
+
+        For a pinball machine that needs repair, use the PinPoint site instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      placeholder: |
+        1. Go to …
+        2. Select …
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where did you see it?
+      placeholder: Live site or dev:lite, browser, phone or computer
+    validations:
+      required: false

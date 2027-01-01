@@ -49,7 +49,7 @@ export function LoginForm({
         {/* Email */}
         <div className="space-y-3">
           <Label htmlFor="email">
-            Email or Username{" "}
+            Email{" "}
             <span aria-hidden="true" className="text-destructive-text">
               *
             </span>
@@ -57,9 +57,8 @@ export function LoginForm({
           <Input
             id="email"
             name="email"
-            type="text"
-            inputMode="email"
-            placeholder="you@example.com or username"
+            type="email"
+            placeholder="you@example.com"
             autoComplete="username"
             required
             enterKeyHint="next"

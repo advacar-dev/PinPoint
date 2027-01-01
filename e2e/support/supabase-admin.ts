@@ -452,8 +452,8 @@ export async function getProfileIdByEmail(email: string): Promise<string> {
  * `auth.users` rows — the Postgres role can't DELETE from the auth schema, so
  * only the Admin API can. Left unswept, these rows pile up unbounded and once
  * `auth.users` exceeds a page (~50) they broke unpaginated `listUsers()` email
- * lookups (PP-ph46). Seed users are `@test.com` / `@pinpoint.internal`, so the
- * `@example.com` filter never touches them.
+ * lookups (PP-ph46). Seed users are `@test.com`, so the `@example.com` filter
+ * never touches them.
  *
  * Pagination is count-based — we page until an empty page rather than trusting
  * the auth-js `nextPage`/Link-header derivation, which is unreliable (PP-a4st,

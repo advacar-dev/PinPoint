@@ -67,7 +67,7 @@ Take one coherent batch per PR, grouped by production owner. Move retained regre
 
 ## Landing
 
-Follow `AGENTS.md` §5 ("Getting a PR reviewed" and "Handing a PR over to merge"): dedicated worktree, draft PR, CI, mark ready, arm auto-merge once the `Claude Review` run shows, every Claude Review finding adjudicated, then report the PR ready. The PR body carries the landing report:
+In a contributor's fork, follow `CONTRIBUTING.md`. Otherwise follow `AGENTS.md` §5 ("Getting a PR reviewed" and "Handing a PR over to merge"): dedicated worktree, draft PR, CI, mark ready, arm auto-merge once the `Claude Review` run shows, every Claude Review finding adjudicated, then report the PR ready. The PR body carries the landing report:
 
 - Categories of low-value tests removed, with the candidate evidence;
 - Production simplifications and deleted test-only seams;

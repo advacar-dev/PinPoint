@@ -2,6 +2,8 @@
 
 @AGENTS.md
 
+**In a contributor's fork**, `CONTRIBUTING.md` replaces "Issue tracker" and "Code review" below.
+
 ## Agent skills
 
 ### Issue tracker

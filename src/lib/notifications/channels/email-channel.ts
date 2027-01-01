@@ -1,5 +1,4 @@
 import "server-only";
-import { isInternalAccount } from "~/lib/auth/internal-accounts";
 import { getSiteUrl } from "~/lib/url";
 import { generateUnsubscribeToken } from "~/lib/notifications/unsubscribe-token";
 import { getThreadingHeaders } from "~/lib/notifications/email-threading";
@@ -253,7 +252,7 @@ export const emailChannel: DeliveryChannel = {
     );
   },
   async deliver(ctx: ChannelContext): Promise<DeliveryResult> {
-    if (!ctx.email || isInternalAccount(ctx.email)) {
+    if (!ctx.email) {
       return { ok: false, reason: "skipped" };
     }
 

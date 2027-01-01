@@ -24,13 +24,7 @@ const FAQ_ITEMS = [
   {
     id: "change-password",
     question: "How do I change my password?",
-    answer: (
-      <>
-        Go to Settings and use the password change option. If you have a
-        username-only account (no email), you&rsquo;ll need to contact an admin
-        to reset your password.
-      </>
-    ),
+    answer: <>Go to Settings and use the password change option.</>,
   },
   {
     id: "email-visibility",

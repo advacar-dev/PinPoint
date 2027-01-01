@@ -55,13 +55,13 @@ describe("LoginForm", () => {
     expect(spinner).toBeInTheDocument();
   });
 
-  it("renders the email/username input as type=text so browsers accept bare usernames", () => {
+  it("renders a type=email input that password managers can autofill", () => {
     mockUseActionState.mockReturnValue([null, vi.fn(), false]);
 
     render(<LoginForm />);
 
-    const emailInput = screen.getByLabelText(/email or username/i);
-    expect(emailInput).toHaveAttribute("type", "text");
+    const emailInput = screen.getByLabelText(/^email/i);
+    expect(emailInput).toHaveAttribute("type", "email");
     expect(emailInput).toHaveAttribute("autocomplete", "username");
   });
 });

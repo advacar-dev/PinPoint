@@ -1001,8 +1001,6 @@ async function seedUsersAndData() {
   console.log("  admin@test.com (Admin role)");
   console.log("  member@test.com (Member role)");
   console.log("  guest@test.com (Guest role)");
-  console.log("  testuser@pinpoint.internal (Username account, Member role)");
-  console.log("    └─ Login with username: testuser");
   console.log(`  Password: ${usersData.admin.password}`);
 
   await sql.end();

@@ -1,5 +1,7 @@
 # Issue Tracker
 
+**In a contributor's fork, stop here.** This file is for Tim's own agents. `CONTRIBUTING.md` covers bugs and pull requests; `SECURITY.md` covers vulnerabilities.
+
 PinPoint tracks durable project work in **GitHub Issues** paired with **[PinPoint org Project #1](https://github.com/orgs/advacar-dev/projects/1)** (`advacar-dev/PinPoint` for normal product/code work, and private `advacar-dev/pinpoint-ops` for sensitive security/billing/ops work). Do not use markdown TODO files or retired Beads (`bd`) for project task tracking.
 
 ## Public-repository safety (`advacar-dev/PinPoint` is public)
