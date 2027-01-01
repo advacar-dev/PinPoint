@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for PinPoint's Pinball Map integration: what the system does and what users can do. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** `docs/pbm-listing-redesign-refresher.md`, `docs/feature-specs/admin-integrations.md`.
+**Related records.** `docs/feature-specs/admin-integrations.md`.
 
 ---
 

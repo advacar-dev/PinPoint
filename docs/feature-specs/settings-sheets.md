@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for printable settings sheets: the paper reference volunteers carry to change machines from their House settings to a tournament's settings before an event, and back afterward. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** `docs/feature-specs/machine-settings.md` (settings sets, settings tags, default sets — this document uses those concepts and does not redefine them), `docs/feature-specs/apron-cards.md` §12 (Print apron cards, the batch page this one follows), `docs/feature-specs/list-views.md` and `docs/feature-specs/machine-views.md` (the machine list), `docs/feature-specs/collections-and-tags.md` (Collections and machine tags). Bead PP-k3km.
+**Related records.** `docs/feature-specs/machine-settings.md` (settings sets, settings tags, default sets — this document uses those concepts and does not redefine them), `docs/feature-specs/apron-cards.md` §12 (Print apron cards, the batch page this one follows), `docs/feature-specs/list-views.md` and `docs/feature-specs/machine-views.md` (the machine list), `docs/feature-specs/collections-and-tags.md` (Collections and machine tags).
 
 ---
 

@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for reporting machine issues: the reporting modes, the information each mode collects, report templates, draft continuity, and duplicate-report awareness. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** Bead `PP-ek0e`; `docs/superpowers/specs/2026-07-12-quick-report-design.md`; `docs/superpowers/specs/2026-07-16-tabbed-report-page-design.md`.
+**Related records.** `docs/superpowers/specs/2026-07-12-quick-report-design.md`; `docs/superpowers/specs/2026-07-16-tabbed-report-page-design.md`.
 
 ---
 

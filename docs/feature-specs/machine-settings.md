@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for machine settings sets: who can create, see, and edit them, how they are tagged, and how each machine's default sets are chosen. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** `docs/feature-specs/collections-and-tags.md` (machine tags), `docs/superpowers/specs/2026-07-22-shareable-settings-sets-design.md` (earlier owner/community design). Beads PP-k3km (settings sheets), PP-7gm5, PP-tn6t.
+**Related records.** `docs/feature-specs/collections-and-tags.md` (machine tags), `docs/superpowers/specs/2026-07-22-shareable-settings-sets-design.md` (earlier owner/community design).
 
 ---
 
