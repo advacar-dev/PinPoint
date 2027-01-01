@@ -1,6 +1,6 @@
 /**
- * E2E smoke: Settings page loads for an authenticated user and links to their
- * public profile page without 500s.
+ * E2E smoke: Settings and Authentication & Accounts load for an authenticated
+ * user, and Settings links to their public profile page, without 500s.
  *
  * Full OAuth round-trip behaviour is covered by unit tests (oauth-actions.test.ts,
  * connected-accounts-section.test.tsx); full profile editing is in
@@ -14,17 +14,27 @@ import { assertNoA11yViolations } from "../support/actions.js";
 test.describe("Settings page (smoke)", () => {
   test.use({ storageState: STORAGE_STATE.member });
 
-  test("Settings loads Connected Accounts and links to own profile", async ({
+  test("Settings links to Authentication & Accounts and to own profile", async ({
     page,
   }) => {
     await page.goto("/settings");
-
     await expect(
-      page.getByRole("heading", { name: /connected accounts/i })
+      page.getByRole("heading", { name: "App Preferences" })
     ).toBeVisible();
-
     await assertNoA11yViolations(page);
 
+    await page.getByRole("link", { name: /manage how you sign in/i }).click();
+    await expect(page).toHaveURL(/\/settings\/accounts$/);
+    await expect(
+      page.getByRole("heading", { name: "Connected Accounts" })
+    ).toBeVisible();
+    await assertNoA11yViolations(page);
+
+    await page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("link", { name: "Settings" })
+      .click();
+    await expect(page).toHaveURL(/\/settings$/);
     await page.getByRole("link", { name: /view your public profile/i }).click();
 
     await expect(page).toHaveURL(/\/u\//);

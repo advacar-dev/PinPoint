@@ -22,7 +22,7 @@ test.describe("Change Password", () => {
     await deleteTestUser(changePasswordUserId);
   });
 
-  test("user can change password from settings page", async ({
+  test("user can change password from the accounts page", async ({
     page,
   }, testInfo) => {
     const newPassword = "NewTestPassword456";
@@ -32,10 +32,10 @@ test.describe("Change Password", () => {
       password: originalPassword,
     });
 
-    await page.goto("/settings");
+    await page.goto("/settings/accounts");
 
     await expect(
-      page.getByRole("heading", { name: "Authentication" })
+      page.getByRole("heading", { name: "Authentication", exact: true })
     ).toBeVisible();
 
     const form = page.getByTestId("change-password-form");
