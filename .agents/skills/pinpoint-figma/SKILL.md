@@ -54,30 +54,41 @@ Build from library parts: search for each one, import it, and set its component 
 Run this audit on the mockup's page. It finds hand-drawn copies, which are the usual way a mockup stops being authentic.
 
 ```js
+const RESTYLED = ["fills", "strokes", "textStyleId", "fontName", "fontSize"];
+const bound = (n, key) =>
+  !Array.isArray(n[key]) ||
+  n[key].every(
+    (p) => p.visible === false || p.type !== "SOLID" || p.boundVariables?.color
+  );
 const report = [];
 for (const frame of figma.currentPage.children.filter(
   (n) => n.type === "FRAME"
 )) {
-  // Ids starting with "I" are layers inside a library part.
+  // Ids starting with "I" are layers inside a library part. Those count only
+  // where the mockup restyled them.
   const own = frame.findAll((n) => !n.id.startsWith("I"));
-  const bound = (n, key) =>
-    !Array.isArray(n[key]) ||
-    n[key].every(
-      (p) =>
-        p.visible === false || p.type !== "SOLID" || p.boundVariables?.color
-    );
   const instances = own.filter((n) => n.type === "INSTANCE");
   const mains = await Promise.all(
     instances.map((n) => n.getMainComponentAsync())
   );
+  const restyled = await Promise.all(
+    instances
+      .flatMap((n) => n.overrides)
+      .filter((o) => o.overriddenFields.some((f) => RESTYLED.includes(f)))
+      .map((o) => figma.getNodeByIdAsync(o.id))
+  );
+  const layers = [
+    ...new Map(
+      [...own, ...restyled.filter(Boolean)].map((n) => [n.id, n])
+    ).values(),
+  ];
   const edge = frame.absoluteBoundingBox;
   report.push({
     frame: frame.name,
-    rawColor: own
-      .filter((n) => n.type !== "INSTANCE" && "fills" in n)
+    rawColor: layers
       .filter((n) => !bound(n, "fills") || !bound(n, "strokes"))
       .map((n) => [n.id, n.name]),
-    unstyledText: own
+    unstyledText: layers
       .filter((n) => n.type === "TEXT" && !n.textStyleId)
       .map((n) => [n.id, n.characters.slice(0, 30)]),
     newParts: instances
@@ -112,13 +123,13 @@ An approved mockup settles the layout before implementation. The built UI still 
 The agent that owns the PR brings Figma up to date with `main`, so the next mockup starts from the real app. This applies when the PR changed how a baselined page or a library part looks.
 
 1. **List what changed.** From the merged diff, list the library parts whose source files changed and the baselined pages that render them. A change to a token, a font, or a shared component can reach every baseline.
-2. **Measure the app.** Run `pnpm run dev:lite` on current `main` and open each listed page, signed in as the seeded admin, at 1440, 430, and 320. Read text positions and box sizes from the DOM; a screenshot hides errors of a few pixels.
+2. **Measure the app.** Put the worktree on current `main` with `git fetch origin && git switch --detach origin/main`, and switch back to the PR's branch before reaping, because the reaper checks that the branch is at its merged head. Then run `pnpm run dev:lite` and open each listed page, signed in as the seeded admin, at 1440, 430, and 320. Read text positions and box sizes from the DOM; a screenshot hides errors of a few pixels.
 3. **Edit the library in place.** Fix the part first, then the baselines. Other files link to a component by its key, so change the existing component. Deleting and recreating one breaks every mockup that uses it. If the change adds a reusable component, add it to the library too, including one that was built in the mockup file.
 4. **Compare.** Every text layer and box on the listed baselines is within 3px of the app, apart from the known differences below.
 5. **Date it.** Set "as of `<date>` (main `<sha>`)" in the description of each baseline you checked, including those that needed no edit.
-6. **Publish.** Edits reach other files only after publishing, and only the Figma app can do it: open the library file, then Assets → Libraries (book icon) → This file → Publish. Check that the list holds your changes and no removals. If you can't reach a browser signed in to Figma, ask Tim to publish.
+6. **Publish.** Edits reach other files only after publishing, and only the Figma app can do it: open the library file, then Assets → Libraries (book icon) → This file → Publish. Check that the list holds your changes and no removals.
 
-Done means that Figma reports the library as published and each listed baseline carries the new date.
+Done means that each listed baseline carries the new date and Figma reports the library as published. If you can't reach a browser signed in to Figma, tell Tim the edits are waiting for him to publish. If you have no Figma tools at all, give him the list from step 1. Either report finishes this section, so go on to cleanup.
 
 Known differences, left alone because Figma can't wrap text the way the browser does: in dashboard issue cards the app wraps a long title back under the issue ID, and at 320 some chips and links wrap to another line. Relative times differ with the data.
 
