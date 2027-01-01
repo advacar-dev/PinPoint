@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for how a change moves from a pull request to the live production deployment members use: pre-merge verification, the scheduled deploy gate, migration and rollback safety, production observability and alerting, and the nightly run. No implementation detail — workflows, scripts, and infrastructure configs carry that. It describes the intended final state only; what the code does today lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** `PP-fux8a` (release pipeline and ops redesign), `PP-7whay` (production-shaped test coverage: transaction-pooler lane and synthetic scale suite), `docs/feature-specs/pr-lifecycle-monitoring.md` (`pinpoint-gate`, sensitive paths, review and auto-merge gates), `.agents/skills/pinpoint-deployment/SKILL.md`, `docs/NON_NEGOTIABLES.md` (`CORE-ARCH-017`, `CORE-SEC-007`, `CORE-SEC-010`).
+**Related records.** `docs/feature-specs/pr-lifecycle-monitoring.md` (`pinpoint-gate`, sensitive paths, review and auto-merge gates), `.agents/skills/pinpoint-deployment/SKILL.md`, `docs/NON_NEGOTIABLES.md` (`CORE-ARCH-017`, `CORE-SEC-007`, `CORE-SEC-010`).
 
 ---
 
@@ -41,7 +41,7 @@
 - **2.6** A pull request touching a sensitive path (`pr-lifecycle-monitoring.md` §1) or updating dependencies runs the whole end-to-end suite on the quick browsers before it merges.
 - **2.7** A pull request touching the database access layer or database client dependencies runs its pre-merge end-to-end tests through a transaction pooler in transaction mode (`:6543`) so connection-pooling and pipelining regressions are caught before they reach `main`.
 - **2.8** Apart from §2.5, §2.6, and §2.7, no end-to-end tests run on a pull request.
-- **2.9** There is no mandatory local preflight gate before opening or marking a pull request ready; local verification relies on fast static checks and optional offloaded tests, while CI enforces the pre-merge gate (`agent-hooks-and-process.md` §4.5, §7.5).
+- **2.9** There is no mandatory local preflight gate before opening or marking a pull request ready; local verification relies on fast static checks and optional offloaded tests, while CI enforces the pre-merge gate.
 - **2.10** A merge to `main` triggers no standalone comprehensive test workflow; the deploy gate and the nightly run test `main`.
 - **2.11** Pre-merge CI runs automatically only for pull requests from a trusted PR source (`pr-lifecycle-monitoring.md` §8.35). A fork pull request runs CI only after the owner approves the run through GitHub's native "Require approval for all external contributors" setting; it gets no secrets and runs only on GitHub-hosted runners. A front-door guard job in `ci.yml`, running on `ubuntu-latest` before any `actions/checkout` or self-hosted runner dispatch, fails a same-repository pull request whose author is outside the §8.35 allowlist. `pinpoint-gate` holds external or fork pull requests in `action_required` (`untrusted_author` / `fork_pr`, `gate:owner-review`) and skips `gemini-decision-2`.
 
@@ -89,9 +89,9 @@
 
 ### Credential & security boundaries
 
-- **3.27** Production deployment and migration credentials live strictly in `main`-only GitHub Environments and private off-GitHub secret stores, never on local machines and never accessible to pull request workflows.
-- **3.28** Local agent tooling holds no production write credentials; local database inspection runs read-only, and agent hooks across both harnesses enforce defense-in-depth blocks against production migrations, promotions, rollbacks, and schema mutations (`agent-hooks-and-process.md` §4.6, §4.12).
-- **3.29** Every rule in this spec that an agent could break is enforced mechanically by credential isolation, repository rulesets, static checks, or agent hooks across both harnesses — never by written instructions alone.
+- **3.27** Production deployment and migration credentials live strictly in `main`-only GitHub Environments and private off-GitHub secret stores, never on local machines and never accessible to pull request workflows. The one exception is the temporary database write token of an owner-approved data fix, which expires within 24 hours (`CORE-SEC-010`).
+- **3.28** Outside the §3.27 exception, local agent tooling holds no production database write credentials, and local database inspection runs read-only.
+- **3.29** Every rule in this spec that an agent could break is enforced mechanically by credential isolation, repository rulesets, or static checks — never by written instructions alone.
 - **3.30** Repository GitHub Actions permissions enforce `Allow advacar-dev, and select non-advacar-dev, actions and reusable workflows`, allowing GitHub-authored and Marketplace verified-creator actions plus an explicit allowlist (`anthropics/claude-code-action@*`, `oven-sh/setup-bun@*`, `dorny/paths-filter@*`, `google-github-actions/auth@*`, `google-github-actions/setup-gcloud@*`, `jdx/mise-action@*`, `sethvargo/ratchet@*`, `step-security/harden-runner@*`), together with **Require actions to be pinned to a full-length commit SHA**.
 
 ---
@@ -101,11 +101,11 @@
 - **4.1** The private ops service (`pinpoint-ops`) receives Vercel production HTTP log drains outside Vercel, catching platform-level `504` timeouts and out-of-memory kills that bypass in-app error SDKs, forwarding sanitized events to Sentry, and firing burst alerts.
 - **4.2** The private ops service runs external `/api/health/db` uptime checks and dead-man heartbeat monitors for all seven production scheduled crons (verified against `vercel.json`, 2026-12-14), firing an immediate alert when uptime checks fail or any cron misses its schedule.
 - **4.3** Sentry's free-tier event quota is reserved strictly for real production application and platform errors; CI, deploy-gate, and nightly run history stays in GitHub Actions rather than consuming Sentry quota.
-- **4.4** Operational alerts deliver primarily via a single-purpose Home Assistant notification webhook and fall back automatically to an independent email channel (Resend) whenever Home Assistant delivery fails.
+- **4.4** Operational alerts deliver primarily as a phone push and fall back automatically to email, sent through an independent provider, whenever the push fails.
 - **4.5** Immediate 24/7 phone alerts fire only for live-production impact: live uptime or health failures, `504`/OOM bursts, missed production cron heartbeats, failed production migrations or promotions, post-promotion health verification failures, and automatic rollbacks.
 - **4.6** Non-urgent operational notices — a red scheduled deploy gate while live production stays healthy, a failed nightly run, non-blocking mobile Safari failures, `main` remaining unpromoted for more than a day, or pull requests waiting on owner approval (including destructive migrations) — are collected into a single 8 a.m. CT morning summary and deduplicated across repeated runs while the underlying condition persists.
 - **4.7** Operational alerts and production diagnostics never publish member data to the public repository, public workflow logs, or public pull requests (`CORE-SEC-007`).
-- **4.8** A lightweight local poller on the owner's Mac checks the private ops service for pending unhandled production alerts on a schedule and on wake, atomically claims all pending alerts into one batch, and launches a single local Antigravity triage session so production alert context stays private on the owner's machine.
+- **4.8** The private ops service hands all pending unhandled production alerts to one triage session as a single batch that no other session can also claim, and that session runs on the owner's machine so alert context stays private.
 
 ---
 
@@ -122,13 +122,24 @@
 
 | § | Requirement | Code today | Resolution |
 | :-- | :-- | :-- | :-- |
-| 1, 2.1–2.10 | Docs-only fast path, fail-closed `pnpm audit`, merged single E2E suite, coarse E2E buckets, `:6543` pooler pre-merge, batched merge queue, no `push: main` E2E | Separate smoke and full suites run on every code PR and on `push: main`; `pnpm audit` fails open on registry blips; no pooler lane; unbatched merge queue | PR 1D (`PP-7whay.2`), PR 4A, Setup B |
-| 3.1–3.10 | Staged Vercel builds, Skew Protection, waking-hours `deploy-gate.yml` + `DEPLOY_FREEZE`, isolated `:6543` pooler E2E | Vercel auto-promotes every `main` build; no deploy gate workflow or pooler test lane exists | PR 1D, PR 3A, Setup B |
-| 3.11–3.21 | Migrations outside `vercel-build`, Squawk + destructive classifier, hardened runner (timeouts, non-transactional carve-out, scrubbed SQLSTATE logs), keyless OIDC KMS backup, `/api/health/db` SHA + multi-query probe | `vercel-build` runs `migrate:production`; runner lacks timeouts, non-transactional carve-out, and error scrubbing; `/api/health/db` returns verdict-only `{ status: "ok" }`; no pre-migration GCP backup job | PR 1C, Wave 2C, PR 3A, PR 3B |
-| 3.23–3.26 | Automatic Vercel Instant Rollback + pause on safe-deploy health failure; manual rollback pause via SHA mismatch | No automatic rollback or rollback-pause detection | PR 3A |
-| 2.9, 3.27–3.28 | Prod credentials strictly off local machines and PR workflows; `/preview` retired; local agent safety guards and `agent-hooks-and-process` citations | `/preview` is retired and prod deploy/migration credentials live strictly off local machines, while personal harness hooks/permissions and the agent-hooks spec moved out of the public repository to operator dotfiles; an attended session may also hold a production database write token for up to 24 hours for one Tim-approved data fix (`CORE-SEC-010` exception) | Amend §2.9 and §3.28 in a dedicated spec-amendment PR with Tim's exact-diff approval |
-| 4.1–4.8 | Private `pinpoint-ops` Cloud Run watchdog (`/vercel-drain`, uptime + 7-cron heartbeats, HA -> Resend fallback, two-tier alerts), Mac Antigravity alert poller | No `pinpoint-ops` service, Vercel HTTP Log Drain, 7-cron heartbeat coverage, Resend fallback, or Mac alert poller | Wave 2B, PR 3A, 4C |
-| 5.1–5.4 | Nightly whole-suite run on quiet days + synthetic scale suite | No nightly workflow or scale fixture/suite | PR 4A, `PP-7whay.3`, `PP-7whay.6` |
+| 1, 3.8 | One end-to-end suite; the gate runs all of it on the release browsers | Separate `e2e/smoke` and `e2e/full` suites; the gate runs only `e2e/smoke`, on desktop and mobile Chrome | Undecided |
+| 2.2, 2.3 | Every non-docs pull request is audited, and any vulnerability fails | The audit runs only when the lockfile or workspace file changes, and fails on high or critical findings. Script-only changes take the docs path | Undecided |
+| 2.4 | 3–5 pull requests per merge queue batch | 2–5: the queue waits 5 minutes, then merges as few as 2 | Undecided |
+| 2.6, 2.8 | Every sensitive path runs the whole end-to-end suite, and nothing else does | Sensitive paths outside application code (such as `.husky/` and workflow scripts) run none; ordinary code that matches no bucket runs the whole suite | Undecided |
+| 3.2 | Runs at 9 a.m., 1, 5, and 9 p.m. CT | The schedule is fixed in UTC, so winter runs are an hour early | Undecided |
+| 3.3, 3.4 | An on-demand run proceeds with no code delta and during a freeze | It skips both unless `force` is set. A forced run re-promotes the existing build, so a changed environment variable does not go live | Undecided |
+| 3.6 | The gate builds a candidate that is missing | It waits 10 minutes for Vercel's build, then fails and alerts. The wait comes after migrations | Undecided |
+| 3.9 | A run retries once after an infrastructure failure | Only the promotion call retries | Undecided |
+| 3.10, 4.6, 5.3 | Nightly and mobile Safari failures reach the morning summary | The nightly workflow cannot reach the ops service, so neither is sent. Nothing reports a `main` unpromoted for over a day or pull requests waiting on approval | Undecided |
+| 3.12 | Static checks run Squawk and keep destructive migrations in expand/contract order | Squawk runs only in the local `pnpm run check`, not in CI. The ordering is a written rule, and the classifier does not flag a default that rewrites rows | Undecided |
+| 3.14, 4.2, 4.5 | Backup, restore verification, uptime checks, and alert urgency in the private ops service | Partly met | Tracked in the private ops repo |
+| 3.16 | All transactional migrations apply as one unit | A non-transactional migration between them splits them into units that commit separately | Undecided |
+| 3.19 | Logs show only SQLSTATE codes and migration tags | Logs also show schema, table, column, and constraint names, never row data | Undecided |
+| 3.24, 3.25 | A destructive deployment is never rolled back automatically, and a rollback target fits the current schema | The gate does not check the hour or the target's schema. A forced re-run of the live commit reports no migrations, so a failed health check could roll back past an earlier destructive deployment | Undecided |
+| 3.29 | Every rule an agent could break is enforced mechanically | The ordering in §3.12 is not | Undecided |
+| 5.1 | Runs on days when no deployable commits landed | Runs every day | Undecided |
+| 5.2 | Scale suite against a synthetic production-sized database | None exists | Undecided |
+| 5.4 | A failed nightly run blocks scheduled promotions | The gate does not read nightly results | Undecided |
 
 ---
 
@@ -136,6 +147,7 @@
 
 | Date | Amendment |
 | :-- | :-- |
+| 2027-01-01 | Amend §2.9, §3.27–§3.29, §4.4, and §4.8: remove the maintainer's personal hooks, alert path, and triage tool; add the approved data-fix exception. Rewrite Known divergences from a check of every requirement against the code. |
 | 2026-12-28 | Amend §2.11: a fork pull request runs CI, without secrets and on GitHub-hosted runners, once the owner approves the run; the `ci.yml` front-door guard now covers only same-repository authors outside the allowlist. |
 | 2026-12-16 | Add §2.11 (three-layer non-fork PR author allowlist across GitHub external-contributor approval, `ci.yml` `ubuntu-latest` pre-checkout guard, and `pinpoint-gate`) and §3.30 (repository GitHub Actions allowlist and full-length commit SHA pinning enforcement). |
 | 2026-12-14 | Initial draft: pre-merge checks with docs-only fast path, fail-closed `pnpm audit`, merged single E2E suite, coarse folder E2E buckets, pre-merge `:6543` pooler lane for DB changes, batched merge queue, and no mandatory local preflight; waking-hours deploy gate (9a/1p/5p/9p CT + on-demand + `DEPLOY_FREEZE`) over staged Vercel builds with Skew Protection and no hotfix branch train or maintenance window (`CORE-ARCH-017` expand/contract); keyless OIDC KMS-encrypted GCS backup and hardened migration runner (timeouts, Squawk, scrubbed SQLSTATE logs, non-transactional DDL carve-out); `/api/health/db` SHA verification with automatic instant rollback + pause on safe deploys (never on destructive migrations); private `pinpoint-ops` watchdog (Vercel HTTP Log Drain, uptime + 7-cron dead-man monitors, HA -> Resend two-tier alerts) and local Mac Antigravity batch triage poller; nightly run. |
