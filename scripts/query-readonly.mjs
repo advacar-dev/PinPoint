@@ -21,10 +21,9 @@
  *    the `SET` ran on. Any query can also `SET … = off` first regardless.
  *
  * So on the FALLBACK path (`POSTGRES_URL`, a role that CAN write), a determined
- * multi-statement query can still write. That path is a convenience for before
- * the role exists, not a safe place to run untrusted SQL. Set up the role — its
- * write-refusal depends on none of the above, because the privilege to write is
- * simply absent.
+ * multi-statement query can still write. That path exists only for non-production
+ * databases: a `POSTGRES_URL` that targets PinPoint production is refused, so
+ * production is only ever read through the read-only role.
  *
  * This exists because investigating a production bug means reading production,
  * and doing that over a service-role connection makes every read one typo away
@@ -190,18 +189,37 @@ function mainCheckoutEnvFile() {
  * default is never ambiguous (reading a non-production database is harmless), so
  * only a production default is gated.
  *
+ * Production is only reachable through `POSTGRES_URL_READONLY`. A `POSTGRES_URL`
+ * that targets production is never a candidate, because its role can write.
+ *
  * `dedicated` tracks the ROLE of the chosen URL (read-only vs. can-write), not
  * its environment, because that is what the banner has to be honest about.
  */
 function resolveUrl({ prod, local }) {
   // Preference order: the dedicated read-only role first, then the can-write
-  // fallback. `isPinPointProductionTarget` treats preview branches as
-  // non-production, which is correct here — only the one live project is gated.
+  // fallback, which never applies to production. `isPinPointProductionTarget`
+  // treats preview branches as non-production, which is correct here — only the
+  // one live project is gated.
   const candidates = [];
   const readonly = process.env.POSTGRES_URL_READONLY;
   const fallback = process.env.POSTGRES_URL;
   if (readonly) candidates.push({ url: readonly, dedicated: true });
-  if (fallback) candidates.push({ url: fallback, dedicated: false });
+  const fallbackIsProduction =
+    Boolean(fallback) && isPinPointProductionTarget(fallback);
+  if (fallback && !fallbackIsProduction) {
+    candidates.push({ url: fallback, dedicated: false });
+  }
+
+  if (
+    fallbackIsProduction &&
+    !local &&
+    !(readonly && (!prod || isPinPointProductionTarget(readonly)))
+  ) {
+    throw new UsageError(
+      "Refusing to query PRODUCTION through POSTGRES_URL: its role can write.\n" +
+        "   Set POSTGRES_URL_READONLY to the production pinpoint_readonly role: scripts/sql/readonly-role.sql"
+    );
+  }
 
   if (candidates.length === 0) {
     throw new UsageError(
@@ -221,7 +239,7 @@ function resolveUrl({ prod, local }) {
     if (production.length === 0) {
       throw new UsageError(
         "--prod: no production database is configured.\n" +
-          "   Neither POSTGRES_URL_READONLY nor POSTGRES_URL targets PinPoint production."
+          "   POSTGRES_URL_READONLY does not target PinPoint production."
       );
     }
     return production[0];
