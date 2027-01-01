@@ -1,8 +1,9 @@
 ---
 name: pinpoint-deployment
 description: >-
-  PinPoint deployment, Supavisor poolers, Drizzle migrations, and `pnpm audit`.
-  Use when editing `src/server/db/**`, migrations, `drizzle/meta`, or deploys.
+  PinPoint deploys, Supavisor poolers, Drizzle migrations, `pnpm audit`, and
+  production data changes. Use when editing `src/server/db/**` or migrations,
+  deploying, or refused production access.
 ---
 
 # PinPoint Deployment
@@ -134,6 +135,14 @@ Production migrations and domain promotion are owned exclusively by `.github/wor
 4. **Automatic Instant Rollback:** If post-promotion health verification fails on a safe or additive deployment, the gate automatically executes Vercel Instant Rollback to the prior live deployment and pauses future scheduled promotions. Destructive migrations are **never** auto-rolled back — they require attended `workflow_dispatch` with `allow_destructive` and alert immediately on failure.
 
 Because `vercel-build` runs `next build` only, a failed Vercel build never mutates the production database. If a migration succeeds inside `deploy-gate.yml` and promotion subsequently fails or rolls back, production continues serving the previous deployment against the newly migrated schema (migrations never run backward), so additive migrations must stay forward-compatible with the currently live build (`CORE-ARCH-017`).
+
+### Changing production data
+
+Agents have read-only production access. For a data fix, or when Supabase refuses a request, stop and follow the `production-database-access` skill in the private `advacar-dev/pinpoint-ops` repo (maintainer only):
+
+```bash
+gh api repos/advacar-dev/pinpoint-ops/contents/.agents/skills/production-database-access/SKILL.md -H 'Accept: application/vnd.github.raw'
+```
 
 ### Stuck migration fix
 
