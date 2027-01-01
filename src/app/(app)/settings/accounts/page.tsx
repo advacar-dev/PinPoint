@@ -1,5 +1,6 @@
 import type React from "react";
 
+import { OAuthErrorAlert } from "~/components/auth/oauth-error-alert";
 import { Breadcrumb } from "~/components/layout/Breadcrumb";
 import { PageContainer } from "~/components/layout/PageContainer";
 import { PageHeader } from "~/components/layout/PageHeader";
@@ -14,9 +15,15 @@ import { ConnectedAccountsSection } from "../connected-accounts/connected-accoun
 import { DeleteAccountSection } from "../delete-account-section";
 
 /** Authentication & Accounts (accounts spec 5.10). */
-export default async function AccountsPage(): Promise<React.JSX.Element> {
+export default async function AccountsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ oauth_error?: string | string[] }>;
+}): Promise<React.JSX.Element> {
   const { userId, profile, account } =
     await requireSettingsViewer(ACCOUNTS_HREF);
+
+  const { oauth_error: oauthError } = await searchParams;
 
   // The reassignment-target query lives in account-deletion.ts so the
   // integration test in src/test/integration/account-deletion.test.ts can
@@ -38,6 +45,8 @@ export default async function AccountsPage(): Promise<React.JSX.Element> {
       </div>
 
       <div className="space-y-6">
+        <OAuthErrorAlert code={oauthError} />
+
         <div>
           <h2 className="text-balance text-xl font-semibold mb-4">
             Authentication

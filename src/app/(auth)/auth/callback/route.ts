@@ -8,6 +8,8 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { after, NextResponse } from "next/server";
 import { type NextRequest } from "next/server";
 import type { EmailOtpType, SupabaseClient } from "@supabase/supabase-js";
+import { ACCOUNTS_HREF } from "~/lib/accounts-href";
+import { oauthErrorFromCallback } from "~/lib/auth/oauth-errors";
 import { getSupabaseEnv } from "~/lib/supabase/env";
 import { getSiteUrl, isInternalUrl } from "~/lib/url";
 import { reportError } from "~/lib/observability/report-error";
@@ -49,9 +51,7 @@ export function resolveRedirectPath(nextParam: string | null): string {
 /**
  * Auth callback route for OAuth flows.
  *
- * Active providers: Discord (PP-7kq). Google is wired as a config stub
- * (see supabase/config.toml) — add a registry entry in
- * `src/lib/auth/providers.ts` to enable it end-to-end.
+ * Serves every provider in the registry, Google and Discord.
  *
  * Required for CORE-SSR-004 compliance.
  *
@@ -60,6 +60,9 @@ export function resolveRedirectPath(nextParam: string | null): string {
  * 2. Supabase redirects through the provider → back to this route with a code
  * 3. exchangeCodeForSession resolves the code into a session cookie
  * 4. Redirect to `next` (defaults to `/`)
+ *
+ * When the provider refuses, Supabase sends an error instead of a code. The
+ * person goes back to where they started, which says what happened.
  *
  * @see https://supabase.com/docs/guides/auth/server-side/nextjs
  * @see src/lib/auth/providers.ts for the provider registry
@@ -91,6 +94,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   const redirectToTarget = (): NextResponse => {
     return NextResponse.redirect(targetUrl);
   };
+
+  const oauthError = oauthErrorFromCallback(searchParams);
+  if (oauthError) {
+    const startedFrom = next === ACCOUNTS_HREF ? ACCOUNTS_HREF : "/login";
+    return NextResponse.redirect(
+      `${siteUrl}${startedFrom}?oauth_error=${oauthError}`
+    );
+  }
 
   const supabaseClient = createSupabaseClient(request);
   const { supabase, pendingCookies } = supabaseClient;

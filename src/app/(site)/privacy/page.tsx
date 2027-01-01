@@ -22,7 +22,7 @@ export default function PrivacyPage(): React.JSX.Element {
         <CardHeader>
           <CardTitle className="text-2xl">Privacy Policy</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Last updated: February 2026
+            Last updated: January 2027
           </p>
         </CardHeader>
         <CardContent className="prose prose-invert max-w-none">

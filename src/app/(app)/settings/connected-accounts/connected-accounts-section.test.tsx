@@ -18,6 +18,7 @@ describe("ConnectedAccountRow", () => {
         displayName="Discord"
         isLinked={false}
         canUnlink={false}
+        canConnect
       />
     );
     expect(
@@ -32,6 +33,7 @@ describe("ConnectedAccountRow", () => {
         displayName="Discord"
         isLinked={true}
         canUnlink={true}
+        canConnect
       />
     );
     const btn = screen.getByRole("button", { name: /disconnect discord/i });
@@ -45,12 +47,31 @@ describe("ConnectedAccountRow", () => {
         displayName="Discord"
         isLinked={true}
         canUnlink={false}
+        canConnect
       />
     );
     const btn = screen.getByRole("button", { name: /disconnect discord/i });
     expect(btn).toBeDisabled();
     expect(
       screen.getByText(/add a password or another provider/i)
+    ).toBeInTheDocument();
+  });
+
+  it("disables Connect when the provider refuses this browser", () => {
+    render(
+      <ConnectedAccountRow
+        providerKey="google"
+        displayName="Google"
+        isLinked={false}
+        canUnlink={false}
+        canConnect={false}
+      />
+    );
+    expect(
+      screen.getByRole("button", { name: /connect google/i })
+    ).toBeDisabled();
+    expect(
+      screen.getByText("Unavailable in this app's browser")
     ).toBeInTheDocument();
   });
 
@@ -61,6 +82,7 @@ describe("ConnectedAccountRow", () => {
         displayName="Discord"
         isLinked={true}
         canUnlink={true}
+        canConnect
       />
     );
     // There is no email prop — the component has no way to show one.

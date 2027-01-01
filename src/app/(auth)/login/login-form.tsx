@@ -2,13 +2,12 @@
 
 import type React from "react";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import dynamic from "next/dynamic";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { PasswordInput } from "~/components/ui/password-input";
 import { Label } from "~/components/ui/label";
-import { Checkbox } from "~/components/ui/checkbox";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { loginAction, type LoginResult } from "~/app/(auth)/actions";
 
@@ -30,7 +29,6 @@ export function LoginForm({
     LoginResult | undefined,
     FormData
   >(loginAction, undefined);
-  const [rememberMe, setRememberMe] = useState(true);
 
   return (
     <>
@@ -92,22 +90,6 @@ export function LoginForm({
             enterKeyHint="done"
             className="bg-input border-border text-foreground placeholder:text-muted-foreground"
           />
-        </div>
-
-        {/* Remember Me */}
-        <div className="flex items-center space-x-2">
-          <Checkbox
-            id="rememberMe"
-            name="rememberMe"
-            checked={rememberMe}
-            onCheckedChange={(checked) => setRememberMe(checked === true)}
-          />
-          <Label
-            htmlFor="rememberMe"
-            className="text-sm font-normal cursor-pointer"
-          >
-            Remember me for 60 days
-          </Label>
         </div>
 
         {/* Submit button */}

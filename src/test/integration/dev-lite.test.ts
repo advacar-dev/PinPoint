@@ -187,7 +187,7 @@ describe("auth", () => {
     }
   );
 
-  it("sends Discord sign-in and linking back to the app as refused", async () => {
+  it("sends provider sign-in and linking back to the app as refused", async () => {
     const client = anon();
     await client.auth.signInWithPassword(users.member);
     const options = {
@@ -196,7 +196,7 @@ describe("auth", () => {
     };
     const started = await Promise.all([
       client.auth.signInWithOAuth({ provider: "discord", options }),
-      client.auth.linkIdentity({ provider: "discord", options }),
+      client.auth.linkIdentity({ provider: "google", options }),
     ]);
     for (const { data } of started) {
       const resp = await fetch(data.url ?? "", { redirect: "manual" });

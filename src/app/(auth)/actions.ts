@@ -96,10 +96,9 @@ function passwordUpdateError(
  * Login Action
  *
  * Authenticates user with email and password.
- * Supports "Remember Me" for persistent sessions.
  *
  * @param _prevState - The previous state of the form
- * @param formData - Form data containing email, password, and optional rememberMe
+ * @param formData - Form data containing email and password
  * @returns LoginResult with user ID or error
  */
 export async function loginAction(
@@ -110,7 +109,6 @@ export async function loginAction(
   const parsed = loginSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
-    rememberMe: formData.get("rememberMe") === "on",
   });
 
   const emailEntry = formData.get("email");
@@ -126,8 +124,6 @@ export async function loginAction(
   }
 
   const { email, password } = parsed.data;
-  // Note: rememberMe is validated but not used currently
-  // SSR sessions persist via cookies regardless of this setting
 
   try {
     // Rate limiting: Check IP-based limit first
@@ -168,8 +164,6 @@ export async function loginAction(
     const supabase = await createClient();
 
     // Sign in with Supabase Auth
-    // Note: Remember Me is for UX only - SSR sessions persist via cookies
-    // The rememberMe value could be used to adjust cookie expiry if needed
     const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
