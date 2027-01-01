@@ -42,15 +42,15 @@ a blank Full-E2E cell is often correct by design) is in the
 
 ## Authentication & onboarding
 
-| Feature surface                     | Unit | Integration | Smoke | Full E2E | Representative tests                                                                                                     |
-| ----------------------------------- | :--: | :---------: | :---: | :------: | ------------------------------------------------------------------------------------------------------------------------ |
-| Sign up / log in / log out          |  ✓   |      ✓      |   ✓   |          | `(auth)/actions.test.ts`, `supabase/auth-actions.test.ts`, `e2e/smoke/auth-flows.spec.ts`                                |
-| Password reset / change             |  ✓   |      ✓      |       |    ✓     | `settings/change-password-action.test.ts`, `supabase/password-reset.test.ts`, `e2e/full/change-password.spec.ts`         |
-| OAuth sign-in & provider callbacks  |  ✓   |      ✓      |       |          | `(auth)/oauth-actions.test.ts`, `auth/callback/route.test.ts`, `(auth)/oauth-actions.integration.test.ts`                |
-| OAuth consent / MCP authorization   |  ✓   |      ✓      |       |          | `oauth/consent/actions.test.ts`, `.well-known/oauth-protected-resource/route.test.ts`, `supabase/mcp-oauth-hook.test.ts` |
-| Invite → signup conversion          |  ✓   |      ✓      |       |    ✓     | `test/unit/invite-user-validation.test.ts`, `invited_users.test.ts`, `e2e/full/invite-signup.spec.ts`                    |
-| Account deletion                    |  ✓   |      ✓      |       |          | `test/unit/components/settings/delete-account-failed-save-revert.test.tsx`, `account-deletion.test.ts`                   |
-| Identity guards / internal accounts |  ✓   |             |       |    ✓     | `lib/auth/identity-guards.test.ts`, `lib/auth/internal-accounts.test.ts`, `e2e/full/privilege-reset.spec.ts`             |
+| Feature surface                    | Unit | Integration | Smoke | Full E2E | Representative tests                                                                                                     |
+| ---------------------------------- | :--: | :---------: | :---: | :------: | ------------------------------------------------------------------------------------------------------------------------ |
+| Sign up / log in / log out         |  ✓   |      ✓      |   ✓   |          | `(auth)/actions.test.ts`, `supabase/auth-actions.test.ts`, `e2e/smoke/auth-flows.spec.ts`                                |
+| Password reset / change            |  ✓   |      ✓      |       |    ✓     | `settings/change-password-action.test.ts`, `supabase/password-reset.test.ts`, `e2e/full/change-password.spec.ts`         |
+| OAuth sign-in & provider callbacks |  ✓   |      ✓      |       |          | `(auth)/oauth-actions.test.ts`, `auth/callback/route.test.ts`, `(auth)/oauth-actions.integration.test.ts`                |
+| OAuth consent / MCP authorization  |  ✓   |      ✓      |       |          | `oauth/consent/actions.test.ts`, `.well-known/oauth-protected-resource/route.test.ts`, `supabase/mcp-oauth-hook.test.ts` |
+| Invite → signup conversion         |  ✓   |      ✓      |       |    ✓     | `test/unit/invite-user-validation.test.ts`, `invited_users.test.ts`, `e2e/full/invite-signup.spec.ts`                    |
+| Account deletion                   |  ✓   |      ✓      |       |          | `test/unit/components/settings/delete-account-failed-save-revert.test.tsx`, `account-deletion.test.ts`                   |
+| Identity guards                    |  ✓   |             |       |    ✓     | `lib/auth/identity-guards.test.ts`, `e2e/full/privilege-reset.spec.ts`                                                   |
 
 ## Issues
 
@@ -142,7 +142,7 @@ a blank Full-E2E cell is often correct by design) is in the
 | Profile view / edit                   |  ✓   |      ✓      |   ✓   |    ✓     | `u/[id]/profile-editor.test.tsx`, `profile-update-action.test.ts`, `e2e/smoke/settings-loads.spec.ts`, `e2e/full/profile-edit.spec.ts`                                 |
 | Profile feed & stats                  |  ✓   |      ✓      |       |          | `test/unit/components/profiles/profile-stat-grid.test.tsx`, `profile-feed-queries.test.ts`                                                                             |
 | Person hover card / person-card route |  ✓   |      ✓      |       |          | `components/people/PersonHoverCard.test.tsx`, `person-card-route.test.ts`                                                                                              |
-| Username / account settings           |  ✓   |      ✓      |       |          | `settings/account-email.test.tsx`, `settings/notifications/notification-preferences-form.test.tsx`, `settings/settings-missing-profile.test.tsx`, `email-case.test.ts` |
+| Account settings                      |  ✓   |      ✓      |       |          | `settings/account-email.test.tsx`, `settings/notifications/notification-preferences-form.test.tsx`, `settings/settings-missing-profile.test.tsx`, `email-case.test.ts` |
 
 ## Settings
 
@@ -163,7 +163,7 @@ a blank Full-E2E cell is often correct by design) is in the
 | Legacy resource redirects         |  ✓   |             |   ✓   |          | `(auth)/login-redirect.test.ts`, `e2e/smoke/legacy-resource-redirects.spec.ts`                                                                                                                                       |
 | Quick search                      |  ✓   |      ✓      |       |          | `components/layout/QuickSearch.test.tsx`, `quick-search.test.ts`                                                                                                                                                     |
 | Cookie consent                    |  ✓   |             |       |    ✓     | `lib/cookies/client.test.ts`, `components/CookieConsentBanner.test.tsx`, `e2e/full/cookie-consent.spec.ts`                                                                                                           |
-| Help center & FAQ                 |      |             |       |    ✓     | `e2e/full/admin-help.spec.ts` (admin help page); the `help/*` MDX pages and FAQ have no dedicated test                                                                                                               |
+| Help center & FAQ                 |      |             |   ✓   |          | `e2e/smoke/responsive-overflow-core.spec.ts` (help index); the `help/*` MDX pages and FAQ have no dedicated test                                                                                                     |
 | What's New / changelog            |      |             |       |          | no dedicated test — `src/app/(site)/whats-new/` (page + `ChangelogSeenMarker` unread badge) is unmapped                                                                                                              |
 
 ## Dashboard, navigation & app shell
@@ -223,9 +223,9 @@ confirm the surface's bug class has a cheaper owner:
 - **What's New / changelog** (`src/app/(site)/whats-new/`) has no test at any
   layer, including the `ChangelogSeenMarker` unread-badge behavior — a genuine
   gap, not a by-design blank.
-- **Help center** is Full-E2E-only via `admin-help.spec.ts`; the member-facing
-  `help/*` MDX pages and the FAQ accordion have no test. Mostly static content,
-  so the gap is low-risk, but the FAQ accordion is interactive (class H).
+- **Help center** is smoke-only (the index page, class D); the `help/*` MDX
+  pages and the FAQ accordion have no test. Mostly static content, so the gap is
+  low-risk, but the FAQ accordion is interactive (class H).
 - **Machine maintenance tab** (`m/[initials]/(tabs)/maintenance`) has no
   dedicated row; it composes already-mapped pieces (issues card, machine
   timeline, apron, ops box), so it is covered indirectly rather than directly.

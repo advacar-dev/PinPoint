@@ -31,7 +31,7 @@ test.describe("My Feature", () => {
 - **Dynamic user tests** — user is created at runtime via `createTestUser`, use `loginAs` after creation
 
 **Roles available:** `STORAGE_STATE.admin`, `.member`, `.technician`
-(guest and usernameAccount not cached — no eligible single-role tests)
+(guest not cached — no eligible single-role tests)
 
 ## Test Structure
 

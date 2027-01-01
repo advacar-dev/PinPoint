@@ -27,44 +27,29 @@ describe("loginSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("should accept plain username (no @) with password", () => {
+  it("should trim and lowercase the email", () => {
     const result = loginSchema.safeParse({
-      email: "jdoe",
+      email: "  User@Example.com ",
       password: "TestPassword123",
     });
     expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.email).toBe("user@example.com");
+    }
   });
 
-  it("should accept alphanumeric username with underscores", () => {
+  it.each([
+    ["an empty value", "", "Email is required"],
+    ["a value without @", "jdoe", "Please enter a valid email address"],
+  ])("should reject %s as the email", (_label, email, message) => {
     const result = loginSchema.safeParse({
-      email: "john_doe_42",
-      password: "TestPassword123",
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("should reject empty email/username", () => {
-    const result = loginSchema.safeParse({
-      email: "",
+      email,
       password: "TestPassword123",
     });
     expect(result.success).toBe(false);
-  });
-
-  it("should reject single-character username", () => {
-    const result = loginSchema.safeParse({
-      email: "x",
-      password: "TestPassword123",
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("should accept two-character username", () => {
-    const result = loginSchema.safeParse({
-      email: "ab",
-      password: "TestPassword123",
-    });
-    expect(result.success).toBe(true);
+    if (!result.success) {
+      expect(result.error.issues[0]?.message).toBe(message);
+    }
   });
 
   it("should validate with rememberMe option", () => {
