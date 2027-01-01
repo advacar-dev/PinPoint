@@ -9,6 +9,7 @@ import {
   useCallback,
   useMemo,
 } from "react";
+import Link from "next/link";
 import { useUnsavedChangesGuard } from "~/hooks/use-unsaved-changes-guard";
 import { SaveCancelButtons } from "~/components/save-cancel-buttons";
 import { Switch } from "~/components/ui/switch";
@@ -17,6 +18,7 @@ import {
   updateNotificationPreferencesAction,
   type UpdatePreferencesResult,
 } from "./actions";
+import { CONNECTED_ACCOUNTS_HREF } from "~/lib/accounts-href";
 import { cn } from "~/lib/utils";
 import React from "react";
 
@@ -355,12 +357,12 @@ export function NotificationPreferencesForm({
                   disabled={!userHasDiscord}
                   cta={
                     userHasDiscord ? null : (
-                      <a
-                        href="#connected-accounts"
+                      <Link
+                        href={CONNECTED_ACCOUNTS_HREF}
                         className="text-xs text-primary underline"
                       >
                         Link Discord
-                      </a>
+                      </Link>
                     )
                   }
                 />

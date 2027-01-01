@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { ACCOUNTS_HREF } from "~/lib/accounts-href";
 import {
   runSignInWithProvider,
   runLinkProvider,
@@ -36,14 +37,14 @@ export async function signInWithProviderAction(rawKey: string): Promise<void> {
  *
  * Wraps `supabase.auth.linkIdentity()`. Requires `enable_manual_linking = true`
  * in `supabase/config.toml`. On failure redirects to
- * `/settings?oauth_error=<code>`.
+ * `/settings/accounts?oauth_error=<code>`.
  *
- * Bound as a `<form action>` in Connected Accounts settings.
+ * Bound as a `<form action>` in Connected Accounts.
  */
 export async function linkProviderAction(rawKey: string): Promise<void> {
   const result = await runLinkProvider(rawKey);
   if (!result.ok) {
-    redirect(`/settings?oauth_error=${encodeURIComponent(result.code)}`);
+    redirect(`${ACCOUNTS_HREF}?oauth_error=${encodeURIComponent(result.code)}`);
   }
   redirect(result.value.redirectUrl);
 }
@@ -52,15 +53,15 @@ export async function linkProviderAction(rawKey: string): Promise<void> {
  * Removes a provider identity from the current user.
  *
  * Enforces the invariant that a user always retains ≥1 identity. On failure
- * redirects to `/settings?oauth_error=<code>`; on success redirects to
- * `/settings?oauth_status=unlinked` so the page can flash a confirmation.
+ * redirects to `/settings/accounts?oauth_error=<code>`; on success redirects to
+ * `/settings/accounts?oauth_status=unlinked` so the page can flash a confirmation.
  *
- * Bound as a `<form action>` in Connected Accounts settings.
+ * Bound as a `<form action>` in Connected Accounts.
  */
 export async function unlinkProviderAction(rawKey: string): Promise<void> {
   const result = await runUnlinkProvider(rawKey);
   if (!result.ok) {
-    redirect(`/settings?oauth_error=${encodeURIComponent(result.code)}`);
+    redirect(`${ACCOUNTS_HREF}?oauth_error=${encodeURIComponent(result.code)}`);
   }
-  redirect(`/settings?oauth_status=unlinked`);
+  redirect(`${ACCOUNTS_HREF}?oauth_status=unlinked`);
 }

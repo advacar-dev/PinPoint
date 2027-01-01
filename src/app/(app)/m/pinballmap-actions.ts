@@ -20,6 +20,7 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { ACCOUNTS_HREF } from "~/lib/accounts-href";
 import { createClient } from "~/lib/supabase/server";
 import { db } from "~/server/db";
 import {
@@ -359,7 +360,7 @@ function revalidateIfLinkFailed<C extends string>(
   ..._canFailAuth: "PBM_AUTH_FAILED" extends C ? [] : [never]
 ): void {
   if (!result.ok && result.code === "PBM_AUTH_FAILED") {
-    revalidatePath("/settings");
+    revalidatePath(ACCOUNTS_HREF);
     revalidatePath("/m", "layout");
   }
 }

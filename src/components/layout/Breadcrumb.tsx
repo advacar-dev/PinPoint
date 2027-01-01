@@ -1,6 +1,12 @@
 import type React from "react";
 import Link from "next/link";
-import { HelpCircle, Library, Tag, type LucideIcon } from "lucide-react";
+import {
+  HelpCircle,
+  Library,
+  Settings,
+  Tag,
+  type LucideIcon,
+} from "lucide-react";
 import { SETTINGS_TAGS_HREF } from "~/lib/machines/settings-tags";
 import { cn } from "~/lib/utils";
 
@@ -19,6 +25,7 @@ const SECTIONS = {
   settingsTags: { label: "Settings tags", href: SETTINGS_TAGS_HREF, icon: Tag },
   collections: { label: "Collections", href: "/c/collections", icon: Library },
   help: { label: "Help", href: "/help", icon: HelpCircle },
+  settings: { label: "Settings", href: "/settings", icon: Settings },
 } as const satisfies Record<string, Crumb & { icon: LucideIcon }>;
 
 export type BreadcrumbSection = keyof typeof SECTIONS;

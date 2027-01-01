@@ -223,7 +223,7 @@ describe("unlinkProviderAction (wrapper)", () => {
     process.env.DISCORD_CLIENT_SECRET = "def";
   });
 
-  it("redirects to /settings?oauth_status=unlinked on success", async () => {
+  it("redirects to /settings/accounts?oauth_status=unlinked on success", async () => {
     const { createClient } = await import("~/lib/supabase/server");
     const getUser = vi.fn().mockResolvedValue({
       data: { user: { id: "u1" } },
@@ -241,11 +241,11 @@ describe("unlinkProviderAction (wrapper)", () => {
 
     const { unlinkProviderAction } = await loadActions();
     await expect(unlinkProviderAction("discord")).rejects.toThrow(
-      /NEXT_REDIRECT:\/settings\?oauth_status=unlinked/
+      /NEXT_REDIRECT:\/settings\/accounts\?oauth_status=unlinked/
     );
   });
 
-  it("redirects to /settings?oauth_error=ONLY_IDENTITY when refused", async () => {
+  it("redirects to /settings/accounts?oauth_error=ONLY_IDENTITY when refused", async () => {
     const { createClient } = await import("~/lib/supabase/server");
     const getUser = vi.fn().mockResolvedValue({
       data: { user: { id: "u1" } },
@@ -261,7 +261,7 @@ describe("unlinkProviderAction (wrapper)", () => {
 
     const { unlinkProviderAction } = await loadActions();
     await expect(unlinkProviderAction("discord")).rejects.toThrow(
-      /NEXT_REDIRECT:\/settings\?oauth_error=ONLY_IDENTITY/
+      /NEXT_REDIRECT:\/settings\/accounts\?oauth_error=ONLY_IDENTITY/
     );
   });
 });

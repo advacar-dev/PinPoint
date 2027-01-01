@@ -35,6 +35,7 @@ import {
 import { HelpLink } from "~/components/help/HelpLink";
 import { RelativeTime } from "~/components/issues/RelativeTime";
 import { useRelativeNow } from "~/components/issues/RelativeTimeProvider";
+import { ACCOUNTS_HREF } from "~/lib/accounts-href";
 import type {
   PbmIcIntent,
   PbmInsiderConnectedSetting,
@@ -346,7 +347,7 @@ export function PinballmapListingControl({
           <span>
             Pinball Map authentication failed.{" "}
             <Link
-              href="/settings#pinball-map"
+              href={`${ACCOUNTS_HREF}#pinball-map`}
               className="underline underline-offset-2 hover:no-underline"
             >
               Reconnect your account
@@ -841,7 +842,7 @@ function LinkAccountPrompt({ verb }: { verb: string }): React.JSX.Element {
       {" "}
       Or{" "}
       <Link
-        href="/settings#pinball-map"
+        href={`${ACCOUNTS_HREF}#pinball-map`}
         className="underline underline-offset-2 hover:no-underline"
       >
         link your Pinball Map account

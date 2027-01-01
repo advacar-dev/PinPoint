@@ -84,6 +84,12 @@
     "authRole": "member",
     "seedNeeds": "seeded member profile (default report-form preferences)"
   },
+  "accounts": {
+    "label": "Authentication & Accounts",
+    "route": "/settings/accounts",
+    "authRole": "member",
+    "seedNeeds": "seeded member profile"
+  },
   "tags": {
     "label": "Tag Browse",
     "route": "/c/tags",

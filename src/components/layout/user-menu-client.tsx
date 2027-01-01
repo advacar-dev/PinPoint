@@ -4,6 +4,7 @@ import React from "react";
 import {
   User,
   Settings,
+  KeyRound,
   LogOut,
   ChevronDown,
   Shield,
@@ -21,6 +22,7 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { logoutAction } from "~/app/(auth)/actions";
 import { clearStoredCommentDrafts } from "~/components/issues/comment-draft";
+import { ACCOUNTS_HREF } from "~/lib/accounts-href";
 import type { UserRole } from "~/lib/types/user";
 import { ME_PERSON_ID } from "~/lib/list-view/url-state";
 import { ownerMachinesHref } from "~/lib/machines/links";
@@ -43,6 +45,7 @@ interface UserMenuProps {
  * - Profile (public profile page)
  * - My Machines
  * - Settings
+ * - Authentication & Accounts
  * - Sign Out
  */
 export function UserMenu({
@@ -145,8 +148,8 @@ export function UserMenu({
           </DropdownMenuItem>
         )}
 
-        {/* Settings — completes the user-specific group (Profile, My
-            Machines, Settings). */}
+        {/* Settings and Authentication & Accounts complete the
+            user-specific group. */}
         <DropdownMenuItem asChild>
           <a
             href="/settings"
@@ -155,6 +158,16 @@ export function UserMenu({
           >
             <Settings className="mr-2 size-4" />
             <span>Settings</span>
+          </a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a
+            href={ACCOUNTS_HREF}
+            className="flex items-center cursor-pointer"
+            data-testid="user-menu-accounts"
+          >
+            <KeyRound className="mr-2 size-4" />
+            <span>Authentication & Accounts</span>
           </a>
         </DropdownMenuItem>
 
