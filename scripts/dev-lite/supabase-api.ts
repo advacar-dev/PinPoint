@@ -341,6 +341,11 @@ class LiteSupabase {
       );
     }
     if (path === "/auth/v1/logout") return null;
+    if (path === "/auth/v1/user/identities/authorize") {
+      return {
+        url: `http://${req.headers.host ?? ""}/auth/v1/authorize${url.search}`,
+      };
+    }
     if (path === "/auth/v1/user") {
       const claims = verifyToken(bearer);
       if (claims?.role !== "authenticated") {
@@ -429,6 +434,16 @@ export function createSupabaseApi(
       ) {
         send(resp, 200, {});
         onStop();
+        return;
+      }
+      const returnTo = url.searchParams.get("redirect_to");
+      if (label === "GET /auth/v1/authorize" && returnTo) {
+        // The browser is on this URL, so send it back to the app the way
+        // Supabase does when a provider refuses.
+        console.warn(`[dev:lite] not supported here: ${label}`);
+        const back = new URL(returnTo);
+        back.searchParams.set("error", "not_supported_in_dev_lite");
+        resp.writeHead(302, { location: back.href }).end();
         return;
       }
       const data = await supabase.handle(req, url);
