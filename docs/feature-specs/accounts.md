@@ -97,7 +97,6 @@
 | 1.1, 3–7 | Google, passkeys, and the second step are not built. | Google ships first, then passkeys, then the second step. |
 | 3.6 | The login form has a "Remember me" checkbox that changes nothing. | Remove the checkbox. |
 | 4.1 | The second step starts as optional for admins. | Becomes required one week after it ships. |
-| 5.10 | These controls are still in Settings. | Move them to their own page before Google sign-in is added. |
 
 ---
 
