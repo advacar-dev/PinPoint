@@ -1,5 +1,6 @@
 #!/usr/bin/env tsx
 import postgres from "postgres";
+import { databaseSsl } from "../src/server/db/connection-security.mjs";
 import { join } from "node:path";
 
 import {
@@ -35,6 +36,7 @@ const sql = postgres(connectionString, {
   max: 1,
   prepare: false,
   max_pipeline: 1,
+  ssl: databaseSsl(connectionString),
 });
 
 function createPostgresExecutor(client: postgres.Sql): MigrationSqlExecutor {

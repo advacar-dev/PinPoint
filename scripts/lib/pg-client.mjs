@@ -1,5 +1,7 @@
 import postgres from "postgres";
 
+import { databaseSsl } from "../../src/server/db/connection-security.mjs";
+
 /**
  * Resolve the database URL for one-shot scripts.
  *
@@ -28,8 +30,9 @@ export function resolveScriptDatabaseUrl() {
  * statement caching. Pass `options` to extend (e.g. `{ max: 1 }` for DDL).
  * `max_pipeline: 1` because Supavisor before 2.10 drops or misroutes the reply
  * to a pipelined query, so it hangs or reaches the wrong caller (incident
- * 2026-12-11; see src/server/db/index.ts). Both are applied last so callers
- * cannot accidentally re-enable prepared statements or pipelining.
+ * 2026-12-11; see src/server/db/index.ts). `ssl` requires
+ * TLS for any database not on this machine. All three are applied last so
+ * callers cannot accidentally undo them.
  * See AGENTS.md §7 (Deployment).
  *
  * @param {string} [databaseUrl]
@@ -40,5 +43,10 @@ export function createScriptClient(
   databaseUrl = resolveScriptDatabaseUrl(),
   options = {}
 ) {
-  return postgres(databaseUrl, { ...options, prepare: false, max_pipeline: 1 });
+  return postgres(databaseUrl, {
+    ...options,
+    prepare: false,
+    max_pipeline: 1,
+    ssl: databaseSsl(databaseUrl),
+  });
 }
