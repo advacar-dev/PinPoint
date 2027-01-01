@@ -133,7 +133,7 @@ The PR lifecycle is agent-owned: drive every step from here through "Review comm
 1. **Arm auto-merge**: `gh pr merge <PR> --auto --squash`, once `gh pr checks <PR>` lists `Claude Review` on the ready PR's current head (a draft only lists `Claude Review (skipped on draft)`); it need not have finished.
 2. **Clear the merge gates** (ruleset `6326455`): `CI Gate`, `Claude Review`, and `pinpoint-gate` green, every review thread resolved. Low-risk PRs then squash-merge through the merge queue automatically.
 3. **If `pinpoint-gate` holds the PR** (UI or sensitive paths), it waits for Tim's native GitHub `Approve` review. Once the other gates are clear, request it (`gh pr edit <PR> --add-reviewer timothyfroehlich`) and report the PR ready with its URL, `gh pr checks <PR> --required` output, and a plain-language risk/UI summary. His approval queues and merges it.
-4. **After merge**, if the PR changed how the UI looks, update the Figma baselines and library (`pinpoint-figma` skill, "After a UI change merges"). Then stop any dev/Supabase services you started and reap the worktree (§4 "Worktrees & ports").
+4. **After merge**, stop any dev/Supabase services you started and reap the worktree (§4 "Worktrees & ports").
 
 ### Review comments
 

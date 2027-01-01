@@ -2,13 +2,13 @@
 name: pinpoint-figma
 description: >-
   PinPoint mockups in Figma, built from page baselines and the component
-  library. Use when mocking up UI, or after a UI change merges, to update the
-  baselines and library.
+  library. Use when making a mockup in Figma, or when bringing the Figma
+  baselines and library up to date with merged UI changes.
 ---
 
 # PinPoint Figma Mockups
 
-Mockups live in Figma so that every agent can build and edit them. Two things in the [PinPoint Design System](https://www.figma.com/design/99NqnNNckPkAWHLIA9WuXP) file keep a mockup **authentic**, meaning it looks like the running app everywhere the proposal doesn't change it:
+How to build a PinPoint mockup when Figma is the chosen tool. Two things in the [PinPoint Design System](https://www.figma.com/design/99NqnNNckPkAWHLIA9WuXP) file keep a mockup **authentic**, meaning it looks like the running app everywhere the proposal doesn't change it:
 
 - **Library parts:** the app's tokens, text styles, icons, and components, one Figma component per app component. Each description names its source file.
 - **Baselines:** whole pages as the app renders them today, named `Baseline / <Page> / <width>`, at the three review viewports (1440, 430, 320).
@@ -120,7 +120,7 @@ An approved mockup settles the layout before implementation. The built UI still 
 
 ## After a UI change merges
 
-The agent that owns the PR brings Figma up to date with `main`, so the next mockup starts from the real app. This applies when the PR changed how a baselined page or a library part looks.
+How to bring Figma up to date with `main`, so the next Figma mockup starts from the real app. Needed when a merged PR changed how a baselined page or a library part looks.
 
 1. **List what changed.** From the merged diff, list the library parts whose source files changed and the baselined pages that render them. A change to a token, a font, or a shared component can reach every baseline.
 2. **Measure the app.** Put the worktree on current `main` with `git fetch origin && git switch --detach origin/main`, and switch back to the PR's branch before reaping, because the reaper checks that the branch is at its merged head. Then run `pnpm run dev:lite` and open each listed page, signed in as the seeded admin, at 1440, 430, and 320. Read text positions and box sizes from the DOM; a screenshot hides errors of a few pixels.
