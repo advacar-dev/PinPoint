@@ -97,7 +97,7 @@ export function UserMenu({
         </div>
       </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="end" className="w-56 bg-surface-variant">
+      <DropdownMenuContent align="end" className="w-60 bg-surface-variant">
         {/* User Info Header */}
         <div className="flex flex-col px-2 py-1.5 outline-none">
           <p className="text-sm font-semibold text-foreground">{userName}</p>
