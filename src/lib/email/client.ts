@@ -6,15 +6,11 @@ import {
   type EmailResult,
   ResendTransport,
   SMTPTransport,
-  EMAIL_FROM,
 } from "./transport";
 import { log } from "~/lib/logger";
 import { maskEmail } from "~/lib/logging/mask";
 import { reportError } from "~/lib/observability/report-error";
 import { assertNotInTransaction } from "~/server/db/transaction-context";
-
-// Re-export for backward compatibility
-export { EMAIL_FROM };
 
 /**
  * Initialize email transport based on environment

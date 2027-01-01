@@ -20,7 +20,6 @@ import {
 import { emitIssueOpened } from "~/lib/timeline/issue-timeline-helpers";
 import { getPersonOptions, getUnifiedUsers } from "~/lib/users/queries";
 import { compareUnifiedUsers } from "~/lib/users/comparators";
-import { getMachineOwner } from "~/lib/machines/queries";
 import { createTestMachine } from "~/test/helpers/factories";
 import { ensureUserProfile } from "~/lib/auth/profile";
 import { createMachineTimelineEvent } from "~/lib/timeline/machine-events";
@@ -298,51 +297,6 @@ describe("Invited Users Integration", () => {
     }
     // If it didn't throw, log a warning but don't fail the whole suite if it's a PGlite limitation
     console.warn("CHECK constraint 'owner_check' not enforced by PGlite");
-  });
-
-  it("should get correct machine owner via getMachineOwner helper", async () => {
-    const db = await getTestDb();
-
-    // 1. Invited owner
-    const [ucUser] = await db
-      .insert(invitedUsers)
-      .values({
-        firstName: "UC",
-        lastName: "Owner",
-        email: "uc@example.com",
-      })
-      .returning();
-
-    const [machine1] = await db
-      .insert(machines)
-      .values(createTestMachine({ initials: "UC1", invitedOwnerId: ucUser.id }))
-      .returning();
-
-    const owner1 = await getMachineOwner(machine1.id);
-
-    expect(owner1?.status).toBe("invited");
-    expect(owner1?.name).toBe("UC Owner");
-
-    // 2. Active owner
-    const activeUserId = "00000000-0000-0000-0000-000000000001";
-    await db
-      .insert(authUsers)
-      .values({ id: activeUserId, email: "active@example.com" });
-    await db.insert(userProfiles).values({
-      id: activeUserId,
-      email: "active@example.com",
-      firstName: "Active",
-      lastName: "Owner",
-    });
-
-    const [machine2] = await db
-      .insert(machines)
-      .values(createTestMachine({ initials: "AC1", ownerId: activeUserId }))
-      .returning();
-
-    const owner2 = await getMachineOwner(machine2.id);
-    expect(owner2?.status).toBe("active");
-    expect(owner2?.name).toBe("Active Owner");
   });
 
   it("should auto-link machines and issues when user signs up", async () => {

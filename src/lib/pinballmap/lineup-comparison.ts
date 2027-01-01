@@ -140,12 +140,6 @@ export interface LineupConflictRow {
   commentCount: number | null;
 }
 
-export type LineupRow =
-  | LineupOutOfSyncRow
-  | LineupPinpointOnlyRow
-  | LineupPinballMapOnlyRow
-  | LineupConflictRow;
-
 export interface LineupSections {
   out_of_sync: readonly LineupOutOfSyncRow[];
   pinpoint_only: readonly LineupPinpointOnlyRow[];

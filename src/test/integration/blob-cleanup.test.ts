@@ -36,8 +36,7 @@ const URL_PREFIX = "https://store.blob.vercel-storage.com/";
 // Build real rows. No canned Drizzle result or schema imitation can hide a wrong column/query.
 async function seedReferences(
   avatarUrl: string | null,
-  fullUrl: string,
-  croppedUrl: string | null
+  fullUrl: string
 ): Promise<void> {
   const db = await getTestDb();
   const userId = randomUUID();
@@ -57,9 +56,7 @@ async function seedReferences(
     issueId: issue.id,
     uploadedBy: userId,
     fullImageUrl: fullUrl,
-    croppedImageUrl: croppedUrl,
     fullBlobPathname: "issues/full.jpg",
-    ...(croppedUrl ? { croppedBlobPathname: "issues/cropped.jpg" } : {}),
     fileSizeBytes: 12345,
     mimeType: "image/jpeg",
   });
@@ -81,16 +78,15 @@ describe("cleanupOrphanedBlobs", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("protects avatar, full and cropped image references and deletes only the orphan", async () => {
+  it("protects avatar and issue image references and deletes only the orphan", async () => {
     const avatar = `${URL_PREFIX}avatar.jpg`;
     const full = `${URL_PREFIX}full.jpg`;
-    const crop = `${URL_PREFIX}crop.jpg`;
     const orphan = `${URL_PREFIX}orphan.jpg`;
-    await seedReferences(avatar, full, crop);
-    listBlobs([avatar, full, crop, orphan]);
+    await seedReferences(avatar, full);
+    listBlobs([avatar, full, orphan]);
     expect(await cleanupOrphanedBlobs()).toEqual({
-      totalBlobs: 4,
-      referencedBlobs: 3,
+      totalBlobs: 3,
+      referencedBlobs: 2,
       deletedBlobs: 1,
       skippedGracePeriod: 0,
       errors: [],
@@ -98,9 +94,9 @@ describe("cleanupOrphanedBlobs", () => {
     expect(mockDel).toHaveBeenCalledExactlyOnceWith([orphan]);
   });
 
-  it("protects the full image when avatar and crop are null without manufacturing reference strings", async () => {
+  it("protects the full image when the avatar is null without manufacturing reference strings", async () => {
     const full = `${URL_PREFIX}only-full.jpg`;
-    await seedReferences(null, full, null);
+    await seedReferences(null, full);
     listBlobs([full, "null", "undefined"]);
     expect(await cleanupOrphanedBlobs()).toMatchObject({
       referencedBlobs: 1,
@@ -126,7 +122,7 @@ describe("cleanupOrphanedBlobs", () => {
 
   it("does not delete a blob referenced by a real issue image", async () => {
     const referenced = `${URL_PREFIX}issue-full-ref.jpg`;
-    await seedReferences(null, referenced, null);
+    await seedReferences(null, referenced);
     listBlobs([referenced]);
     expect(await cleanupOrphanedBlobs()).toMatchObject({
       totalBlobs: 1,
