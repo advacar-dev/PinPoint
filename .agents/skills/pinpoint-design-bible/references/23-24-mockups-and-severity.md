@@ -10,6 +10,8 @@ When you build a mockup or prototype of a change for review, **show enough of th
 - **Err toward more context.** A too-wide mockup costs a few extra elements; a too-narrow one costs a review round because the reviewer can't tell whether it belongs. When unsure how much page to include, include more.
 - **Label what's changing vs. unchanged.** Make it obvious which parts are the actual proposal and which are existing context shown for placement (a caption, a highlight, or a short "everything outside the highlighted area is current UI, shown for context" note). This keeps the surrounding context from reading as new design decisions up for debate.
 
+Build mockups in Figma from the page baselines: see the `pinpoint-figma` skill.
+
 This is a presentation rule for design _exploration_, not a constraint on the product UI itself.
 
 ## 24. Severity Vocabulary (player-centric language)
