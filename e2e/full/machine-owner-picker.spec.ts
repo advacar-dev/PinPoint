@@ -61,8 +61,7 @@ test.describe("Machine Owner Picker — promote-dialog journey (PP-6oi)", () => 
     // `@example.com`. A run that dies between this hook and the afterEach
     // (worker kill, timeout) would leave a `@test.com` row in auth.users
     // forever, regrowing the unbounded-growth problem PP-ph46 fixed. Seed
-    // users are `@test.com` / `@pinpoint.internal`, so this domain also can
-    // never collide with one.
+    // users are `@test.com`, so this domain also can never collide with one.
     const user = await createTestUser(
       `owner-picker-guest-${testId}@example.com`,
       "TestPassword123",

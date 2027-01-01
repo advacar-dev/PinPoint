@@ -170,21 +170,19 @@ describe("loginAction - Redirect Logic", () => {
     }
   });
 
-  it("should convert a bare username to internal email and redirect to /dashboard", async () => {
-    const mockSupabase = createMockSupabase();
-    mockCreateClient(mockSupabase);
-
+  it("rejects an email without @ before calling Supabase", async () => {
     const formData = new FormData();
     formData.set("email", "testuser");
     formData.set("password", "TestPassword123");
-    formData.set("rememberMe", "on");
 
-    await loginAction(undefined, formData);
+    const result = await loginAction(undefined, formData);
 
-    expect(mockSupabase.auth.signInWithPassword).toHaveBeenCalledWith({
-      email: "testuser@pinpoint.internal",
-      password: "TestPassword123",
+    expect(result).toMatchObject({
+      ok: false,
+      code: "VALIDATION",
+      meta: { submittedEmail: "testuser" },
     });
-    expect(vi.mocked(redirect)).toHaveBeenCalledWith("/dashboard");
+    expect(vi.mocked(createClient)).not.toHaveBeenCalled();
+    expect(vi.mocked(redirect)).not.toHaveBeenCalled();
   });
 });

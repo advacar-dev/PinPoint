@@ -6,14 +6,12 @@ import {
   Bell,
   Compass,
   LifeBuoy,
-  Lock,
   MapPin,
   MessageCircleQuestion,
   Plug,
   Shield,
   SlidersHorizontal,
 } from "lucide-react";
-import { getViewer } from "~/lib/auth/viewer";
 import {
   Card,
   CardContent,
@@ -98,15 +96,6 @@ const supportCards = [
   },
 ];
 
-const adminCards = [
-  {
-    title: "Admin Help",
-    href: "/help/admin",
-    icon: Lock,
-    description: "Username accounts and admin procedures",
-  },
-];
-
 interface HelpCard {
   title: string;
   href: string;
@@ -135,10 +124,7 @@ function HelpCardGrid({ cards }: { cards: HelpCard[] }): React.JSX.Element {
   );
 }
 
-export default async function HelpPage(): Promise<React.JSX.Element> {
-  const { role } = await getViewer();
-  const isAdmin = role === "admin"; // permissions-audit-allow: isAdmin flag drives help page section rendering
-
+export default function HelpPage(): React.JSX.Element {
   return (
     <PageContainer size="narrow">
       <Card className="border-border bg-card">
@@ -160,13 +146,6 @@ export default async function HelpPage(): Promise<React.JSX.Element> {
             <h2 className="text-lg font-semibold">Support</h2>
             <HelpCardGrid cards={supportCards} />
           </section>
-
-          {isAdmin && (
-            <section className="space-y-4 border-t pt-6">
-              <h2 className="text-lg font-semibold">Admin</h2>
-              <HelpCardGrid cards={adminCards} />
-            </section>
-          )}
         </CardContent>
       </Card>
     </PageContainer>

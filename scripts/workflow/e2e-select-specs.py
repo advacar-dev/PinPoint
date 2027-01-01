@@ -95,7 +95,6 @@ BUCKET_SPECS: dict[str, tuple[str, ...]] = {
     "admin_users": (
         "smoke/admin-discord-integration.spec.ts",
         "smoke/settings-loads.spec.ts",
-        "full/admin-help.spec.ts",
         "full/admin-users.spec.ts",
         "full/change-password.spec.ts",
         "full/discord-dm-preferences.spec.ts",
@@ -107,7 +106,6 @@ BUCKET_SPECS: dict[str, tuple[str, ...]] = {
         "smoke/navigation.spec.ts",
         QUERY_BUDGETS_SPEC,
         "smoke/responsive-overflow-core.spec.ts",
-        "full/admin-help.spec.ts",
         "full/dashboard.spec.ts",
         "full/machine-timeline.spec.ts",
     ),

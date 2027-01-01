@@ -3,7 +3,6 @@ import { redirect, notFound } from "next/navigation";
 import { getViewer } from "~/lib/auth/viewer";
 import { getLoginUrl } from "~/lib/url";
 import { reportError } from "~/lib/observability/report-error";
-import { isInternalAccount } from "~/lib/auth/internal-accounts";
 import { isDiscordIntegrationConfigured } from "~/lib/discord/config";
 import Link from "next/link";
 import { ConnectedAccountsSection } from "./connected-accounts/connected-accounts-section";
@@ -149,7 +148,6 @@ export default async function SettingsPage(): Promise<React.JSX.Element> {
               discordNotifyOnPinballMapComment:
                 preferences.discordNotifyOnPinballMapComment,
             }}
-            isInternalAccount={isInternalAccount(account.email)}
             discordIntegrationEnabled={discordIntegrationEnabled}
             userHasDiscord={userHasDiscord}
           />

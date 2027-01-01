@@ -11,17 +11,11 @@ import { z } from "zod";
 export const loginSchema = z.object({
   email: z
     .string()
-    .min(1, "Email or username is required")
-    .max(254, "Input is too long")
     .trim()
     .toLowerCase()
-    .refine(
-      (val) =>
-        val.includes("@")
-          ? z.string().email().safeParse(val).success
-          : /^[a-zA-Z0-9_]{2,}$/.test(val),
-      "Please enter a valid email address or username"
-    ),
+    .min(1, "Email is required")
+    .max(254, "Email is too long")
+    .email("Please enter a valid email address"),
   password: z
     .string()
     .min(1, "Password is required")

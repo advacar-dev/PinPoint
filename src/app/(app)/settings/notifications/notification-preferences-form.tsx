@@ -81,15 +81,11 @@ function isPreferencesDirty(
   current: NotificationPreferencesData,
   baseline: NotificationPreferencesData,
   options: {
-    isInternalAccount?: boolean | undefined;
     showDiscord: boolean;
     userHasDiscord: boolean;
   }
 ): boolean {
   for (const key of ALL_PREFERENCE_KEYS) {
-    if (options.isInternalAccount && key.startsWith("email")) {
-      continue;
-    }
     if (
       (!options.showDiscord || !options.userHasDiscord) &&
       key.startsWith("discord")
@@ -105,7 +101,6 @@ function isPreferencesDirty(
 
 interface NotificationPreferencesFormProps {
   preferences: NotificationPreferencesData;
-  isInternalAccount?: boolean;
   /** True when the bot integration is enabled (admin-side); column is rendered. */
   discordIntegrationEnabled?: boolean;
   /** True when the user has linked Discord; column is enabled, no Link CTA. */
@@ -114,7 +109,6 @@ interface NotificationPreferencesFormProps {
 
 export function NotificationPreferencesForm({
   preferences,
-  isInternalAccount,
   discordIntegrationEnabled = false,
   userHasDiscord = false,
 }: NotificationPreferencesFormProps): React.JSX.Element {
@@ -138,17 +132,10 @@ export function NotificationPreferencesForm({
 
   const isDirty = useMemo(() => {
     return isPreferencesDirty(formValues, baselinePreferences, {
-      isInternalAccount,
       showDiscord,
       userHasDiscord,
     });
-  }, [
-    formValues,
-    baselinePreferences,
-    isInternalAccount,
-    showDiscord,
-    userHasDiscord,
-  ]);
+  }, [formValues, baselinePreferences, showDiscord, userHasDiscord]);
 
   // Sync state if server revalidates preferences or prop updates (PP-az4)
   const prevPreferencesRef = useRef(preferences);
@@ -325,11 +312,6 @@ export function NotificationPreferencesForm({
           <h3 className="text-sm font-medium text-muted-foreground uppercase tracking-wide">
             Channels
           </h3>
-          {isInternalAccount && (
-            <p className="text-sm text-muted-foreground">
-              Email notifications are not available for username accounts.
-            </p>
-          )}
           <div className="@container">
             <div
               className={cn(
@@ -348,17 +330,15 @@ export function NotificationPreferencesForm({
                   updatePreference("inAppEnabled", checked)
                 }
               />
-              {!isInternalAccount && (
-                <MainSwitchItem
-                  id="emailEnabled"
-                  label="Email Notifications"
-                  description="Main switch for all email notifications"
-                  checked={formValues.emailEnabled}
-                  onCheckedChange={(checked) =>
-                    updatePreference("emailEnabled", checked)
-                  }
-                />
-              )}
+              <MainSwitchItem
+                id="emailEnabled"
+                label="Email Notifications"
+                description="Main switch for all email notifications"
+                checked={formValues.emailEnabled}
+                onCheckedChange={(checked) =>
+                  updatePreference("emailEnabled", checked)
+                }
+              />
               {showDiscord && (
                 <MainSwitchItem
                   id="discordEnabled"
@@ -424,11 +404,7 @@ export function NotificationPreferencesForm({
             New Issue Notifications
           </h3>
           <div className="rounded-lg border border-outline-variant/50 bg-surface/50 overflow-hidden">
-            <MatrixHeaderRow
-              firstLabel="Scope"
-              isInternalAccount={isInternalAccount}
-              showDiscord={showDiscord}
-            />
+            <MatrixHeaderRow firstLabel="Scope" showDiscord={showDiscord} />
             <div className="divide-y divide-outline-variant/50">
               {NEW_ISSUE_ROWS.map((row) => (
                 <PreferenceRow
@@ -445,7 +421,6 @@ export function NotificationPreferencesForm({
                   onInAppChange={(checked) =>
                     updatePreference(row.ids.inApp, checked)
                   }
-                  hideEmail={isInternalAccount}
                   hideDiscord={!showDiscord}
                   emailClassName={emailDimClass}
                   inAppClassName={inAppDimClass}
@@ -470,7 +445,6 @@ export function NotificationPreferencesForm({
           <div className="rounded-lg border border-outline-variant/50 bg-surface/50 overflow-hidden">
             <MatrixHeaderRow
               firstLabel="Event Type"
-              isInternalAccount={isInternalAccount}
               showDiscord={showDiscord}
             />
 
@@ -491,7 +465,6 @@ export function NotificationPreferencesForm({
                   onInAppChange={(checked) =>
                     updatePreference(row.ids.inApp, checked)
                   }
-                  hideEmail={isInternalAccount}
                   hideDiscord={!showDiscord}
                   emailClassName={emailDimClass}
                   inAppClassName={inAppDimClass}
@@ -525,17 +498,14 @@ export function NotificationPreferencesForm({
 
 interface MatrixHeaderRowProps {
   firstLabel: string;
-  isInternalAccount?: boolean | undefined;
   showDiscord: boolean;
 }
 
 function MatrixHeaderRow({
   firstLabel,
-  isInternalAccount,
   showDiscord,
 }: MatrixHeaderRowProps): React.JSX.Element {
-  const visibleSwitchCount =
-    1 + (isInternalAccount ? 0 : 1) + (showDiscord ? 1 : 0);
+  const visibleSwitchCount = showDiscord ? 3 : 2;
   const gridCols = `1fr${" auto".repeat(visibleSwitchCount)}`;
   return (
     <div
@@ -544,7 +514,7 @@ function MatrixHeaderRow({
     >
       <div>{firstLabel}</div>
       <div className="text-center w-16">In-App</div>
-      {!isInternalAccount && <div className="text-center w-16">Email</div>}
+      <div className="text-center w-16">Email</div>
       {showDiscord && <div className="text-center w-16">Discord</div>}
     </div>
   );
@@ -600,7 +570,6 @@ interface PreferenceRowProps {
   onInAppChange: (checked: boolean) => void;
   emailClassName?: string | undefined;
   inAppClassName?: string | undefined;
-  hideEmail?: boolean | undefined;
   hideDiscord?: boolean | undefined;
   discordId?: keyof NotificationPreferencesData | undefined;
   discordChecked?: boolean | undefined;
@@ -620,7 +589,6 @@ function PreferenceRow({
   onInAppChange,
   emailClassName,
   inAppClassName,
-  hideEmail,
   hideDiscord,
   discordId,
   discordChecked,
@@ -628,7 +596,7 @@ function PreferenceRow({
   discordClassName,
   discordDisabled,
 }: PreferenceRowProps): React.JSX.Element {
-  const visibleSwitchCount = 1 + (hideEmail ? 0 : 1) + (hideDiscord ? 0 : 1);
+  const visibleSwitchCount = hideDiscord ? 2 : 3;
   const gridCols = `1fr${" auto".repeat(visibleSwitchCount)}`;
 
   return (
@@ -650,18 +618,16 @@ function PreferenceRow({
           className={inAppClassName}
         />
       </div>
-      {!hideEmail && (
-        <div className="flex justify-center w-16">
-          <Switch
-            id={emailId}
-            name={emailId}
-            aria-label={`${label} — email`}
-            checked={emailChecked}
-            onCheckedChange={onEmailChange}
-            className={emailClassName}
-          />
-        </div>
-      )}
+      <div className="flex justify-center w-16">
+        <Switch
+          id={emailId}
+          name={emailId}
+          aria-label={`${label} — email`}
+          checked={emailChecked}
+          onCheckedChange={onEmailChange}
+          className={emailClassName}
+        />
+      </div>
       {!hideDiscord && discordId && (
         <div className="flex justify-center w-16">
           <Switch
