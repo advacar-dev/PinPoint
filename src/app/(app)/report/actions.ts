@@ -23,7 +23,6 @@ import { BLOB_CONFIG } from "~/lib/blob/config";
 import { db } from "~/server/db";
 import {
   machines,
-  userProfiles,
   issueImages,
   issues as issuesTable,
 } from "~/server/db/schema";
@@ -172,22 +171,9 @@ export async function submitPublicIssueAction(
 
   // 6. Resolve reporter via name/email if not already logged in
   if (!reportedBy) {
-    if (email) {
-      // Check active user profiles directly to prevent spoofing
-      const activeUser = await db.query.userProfiles.findFirst({
-        where: eq(userProfiles.email, email.toLowerCase()),
-        columns: { id: true },
-      });
-
-      if (activeUser) {
-        log.info(
-          { action: "publicIssueReport", email },
-          "Silently rejected report for confirmed account (anti-enumeration)"
-        );
-        redirect("/report/success");
-      }
-      reporterEmail = email;
-    }
+    // The address is unverified, so it is stored on the guest report and never
+    // used to look up an account: every signed-out report is handled the same.
+    reporterEmail = email ?? null;
 
     // Capture provided name regardless of email
     if (firstName || lastName) {
@@ -391,32 +377,8 @@ export async function submitPublicIssueAction(
       return { success: true, redirectTo: target };
     }
 
-    // 2. Anonymous users go to success page
-    const successParams = new URLSearchParams();
-    // We can use reporterEmail or reporterName to decide if they provided info
-    if ((reporterEmail || reporterName) && !reportedBy) {
-      successParams.set("new_pending", "true");
-      // Pass name and email information to success page for signup pre-fill
-      if (firstName) {
-        successParams.set("firstName", firstName);
-      }
-      if (lastName) {
-        successParams.set("lastName", lastName);
-      }
-      if (reporterEmail) {
-        successParams.set("email", reporterEmail);
-      }
-    }
-
-    const successUrl = successParams.toString()
-      ? `/report/success?${successParams.toString()}`
-      : "/report/success";
-
-    log.info(
-      { reportedBy, target: successUrl },
-      "Redirecting anonymous user to success page"
-    );
-    redirect(successUrl);
+    // 2. Signed-out reporters all land on the same page, whatever they entered.
+    redirect("/report/success");
   } catch (error) {
     rethrowIfRedirect(error);
     if (error instanceof MachineRemovedError) {
