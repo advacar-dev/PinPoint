@@ -49,11 +49,13 @@
 
 - **4.1** Admins must use the second step. Anyone else can turn it on or off for their own account.
 - **4.2** The second step is a passkey or an emailed code. A person who has a passkey is offered it first, and can always choose the emailed code instead.
-- **4.3** An emailed code is always available and needs no setup.
+- **4.3** An emailed code is always available and needs no setup. After Google or Discord, the person enters their account's email address to get one.
 - **4.4** An emailed code works once and expires. Asking for a new code cancels the previous one.
 - **4.5** PinPoint limits how many codes a person can ask for and how many wrong codes they can enter.
 - **4.6** PinPoint never sends codes by text message and does not use authenticator apps.
 - **4.7** A person who becomes an admin completes the second step the next time they open PinPoint.
+- **4.8** When a person turns the second step on, PinPoint shows the passkeys on their account so they can remove any they do not recognize, signs out their other devices, and ends their approved connections.
+- **4.9** When a person becomes an admin, PinPoint removes the passkeys on their account, signs out their devices, and ends their approved connections. They can add a passkey and approve the app again. The same happens once for existing admins when the second step becomes required.
 
 ---
 
@@ -82,8 +84,8 @@
 
 - **7.1** Approving an app's connection to PinPoint over MCP requires a completed sign-in, including the second step.
 - **7.2** An approved connection is never asked for a second step.
-- **7.3** Turning the second step on or off, and adding or removing a sign-in method, never ends or interrupts an approved connection.
-- **7.4** Signing out every other device, and changing or resetting a password, ends the person's approved connections. They can approve the app again.
+- **7.3** Turning the second step off, and adding or removing a sign-in method, never ends or interrupts an approved connection.
+- **7.4** Signing out every other device, changing or resetting a password, becoming an admin, and turning the second step on end the person's approved connections. They can approve the app again.
 
 ---
 
