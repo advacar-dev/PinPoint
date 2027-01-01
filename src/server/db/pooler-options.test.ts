@@ -44,11 +44,12 @@ describe("transaction-pooler client options", () => {
       prepare: false,
       max_pipeline: 1,
       query_timeout: 7,
+      ssl: "require",
     });
     vi.unstubAllEnvs();
   });
 
-  it("script client forces max_pipeline: 1 and prepare: false over caller options", async () => {
+  it("script client forces TLS, max_pipeline: 1 and prepare: false over caller options", async () => {
     const { createScriptClient } =
       await import("../../../scripts/lib/pg-client.mjs");
 
@@ -56,13 +57,31 @@ describe("transaction-pooler client options", () => {
       max: 1,
       max_pipeline: 100,
       prepare: true,
+      ssl: false,
     });
 
     expect(lastOptions()).toMatchObject({
       max: 1,
       prepare: false,
       max_pipeline: 1,
+      ssl: "require",
     });
+  });
+
+  it.each([
+    ["postgresql://u:p@localhost:5432/postgres", undefined],
+    ["postgresql://u:p@127.0.0.1:5432/postgres", undefined],
+    ["postgresql://u:p@[::1]:5432/postgres", undefined],
+    [
+      "postgresql://u:p@db.example.com:5432/postgres?sslmode=disable",
+      "require",
+    ],
+    ["postgresql://u:localhost@db.example.com:5432/postgres", "require"],
+    ["not a url", "require"],
+  ])("TLS mode for %s", async (url, expected) => {
+    const { databaseSsl } = await import("~/server/db/connection-security.mjs");
+
+    expect(databaseSsl(url)).toBe(expected);
   });
 
   // These scripts open their client at import time and then run against a
@@ -70,12 +89,13 @@ describe("transaction-pooler client options", () => {
   it.each([
     "scripts/migrate-production.ts",
     "scripts/mark-migration-applied.ts",
-  ])("%s opens its client with max_pipeline: 1", (path) => {
+  ])("%s opens its client with TLS and max_pipeline: 1", (path) => {
     const source = readFileSync(path, "utf8");
     const call = /postgres\(connectionString, \{[^}]*\}\)/.exec(source)?.[0];
 
     expect(call).toBeDefined();
     expect(call).toMatch(/max_pipeline: 1\b/);
     expect(call).toMatch(/prepare: false\b/);
+    expect(call).toMatch(/ssl: databaseSsl\(connectionString\)/);
   });
 });

@@ -1,5 +1,6 @@
 #!/usr/bin/env tsx
 import postgres from "postgres";
+import { databaseSsl } from "../src/server/db/connection-security.mjs";
 import { createInterface } from "node:readline/promises";
 import { readFileSync } from "fs";
 import { join } from "path";
@@ -169,6 +170,7 @@ const sql = postgres(connectionString, {
   max: 1,
   prepare: false,
   max_pipeline: 1,
+  ssl: databaseSsl(connectionString),
 });
 // db not needed for this script, only sql client
 

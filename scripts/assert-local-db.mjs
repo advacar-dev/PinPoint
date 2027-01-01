@@ -7,29 +7,9 @@
  * checkout's Supabase stack runs on its own machine.
  */
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+import { isLocalDatabaseUrl } from "../src/server/db/connection-security.mjs";
 
-/**
- * Extracts a normalized lowercase hostname from a database URL, stripping
- * brackets around IPv6 literals (Node's `URL.hostname` keeps `[::1]`).
- * @param {string} databaseUrl
- * @returns {string}
- */
-function normalizedHostname(databaseUrl) {
-  const rawHost = new URL(databaseUrl).hostname.toLowerCase();
-  return rawHost.startsWith("[") && rawHost.endsWith("]")
-    ? rawHost.slice(1, -1)
-    : rawHost;
-}
-
-/**
- * Is this database on this machine? Throws on an unparseable URL.
- * @param {string} databaseUrl
- * @returns {boolean}
- */
-export function isLocalDatabaseUrl(databaseUrl) {
-  return LOCAL_HOSTS.has(normalizedHostname(databaseUrl));
-}
+export { isLocalDatabaseUrl };
 
 /**
  * Parse the URL and exit the process if the host is not a local dev stack.

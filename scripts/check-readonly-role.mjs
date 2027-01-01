@@ -81,6 +81,8 @@ function main() {
         encoding: "utf8",
         timeout: CLI_TIMEOUT_MS,
         stdio: ["ignore", "pipe", "pipe"],
+        // libpq's default (`prefer`) falls back to plain text.
+        env: { ...process.env, PGSSLMODE: "require" },
       }
     );
     console.log(output);
