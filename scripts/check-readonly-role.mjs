@@ -33,6 +33,7 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
+import { databaseSsl } from "../src/server/db/connection-security.mjs";
 import { isPinPointProductionTarget } from "./lib/db-target.mjs";
 import { loadEnvFile } from "./lib/env-file.mjs";
 
@@ -73,16 +74,19 @@ function main() {
 
   console.log("Checking pinpoint_readonly on PinPoint-Prod...\n");
 
+  // libpq can fall back to plain text. Its last `sslmode` wins, over both the
+  // URL's own and PGSSLMODE. Appended as text: `new URL()` errors print the
+  // password.
+  const tlsUrl = `${url}${url.includes("?") ? "&" : "?"}sslmode=${databaseSsl(url) ?? "require"}`;
+
   try {
     const output = execFileSync(
       "psql",
-      [url, "-f", VERIFY_SQL, "--set", "ON_ERROR_STOP=1"],
+      [tlsUrl, "-f", VERIFY_SQL, "--set", "ON_ERROR_STOP=1"],
       {
         encoding: "utf8",
         timeout: CLI_TIMEOUT_MS,
         stdio: ["ignore", "pipe", "pipe"],
-        // libpq's default (`prefer`) falls back to plain text.
-        env: { PGSSLMODE: "require", ...process.env },
       }
     );
     console.log(output);
