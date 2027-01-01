@@ -253,6 +253,24 @@ describe("NotificationPreferencesForm", () => {
       });
     });
 
+    it("prompts on the Link Discord CTA when dirty, since it leaves the page", async () => {
+      const user = userEvent.setup();
+      render(
+        <NotificationPreferencesForm
+          preferences={defaultPreferences}
+          discordIntegrationEnabled
+        />
+      );
+
+      await user.click(screen.getByLabelText("Email Notifications"));
+      await user.click(screen.getByRole("link", { name: /link discord/i }));
+
+      expect(
+        await screen.findByText(/discard unsaved changes\?/i)
+      ).toBeInTheDocument();
+      expect(pushMock).not.toHaveBeenCalled();
+    });
+
     it("prompts on in-app link navigation when form is dirty, and navigates on discard", async () => {
       const user = userEvent.setup();
       pushMock.mockReset();
