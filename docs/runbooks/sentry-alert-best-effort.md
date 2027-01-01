@@ -69,12 +69,9 @@ Sentry has five active Issue Alerts plus one Metric Monitor (and its alert workf
 
 ### Notification routing
 
-The Sentry org is on the free Developer plan, which has no Slack, Discord, or PagerDuty integration. Every active rule notifies Tim's phone through Home Assistant; the P0 rule and the `Elevated production error volume` alert also send email.
+Every active rule sends a phone push to the maintainer through the one internal integration in the Sentry organization; the P0 rule and the `Elevated production error volume` alert also send email. If the push path is down, only those two emails arrive.
 
-- **Sentry side:** the internal integration **Home Assistant alerts** (Settings → Custom Integrations, slug `home-assistant-alerts-479359`) has Alert Action on and no API permissions. Its webhook URL is the Home Assistant Nabu Casa remote URL plus `/api/webhook/<webhook id>`. In a rule, the action is **Send a notification via Home Assistant alerts**.
-- **Home Assistant side:** the automation `automation.pinpoint_sentry_alert_to_phone` receives the webhook and sends a push to Tim's phone. The push title is `PinPoint <level>: <issue title>`, and tapping it opens the Sentry issue.
-- **Testing:** **Send Test Notification** on a rule's edit page sends a sample event. The automation's trace in Home Assistant shows whether the push was sent.
-- **When it fails:** the path depends on Nabu Casa remote access and on Home Assistant running. If either is down, phone pushes stop and only the P0 and elevated-volume emails arrive.
+How the push path is set up, tested and repaired is in `docs/runbooks/sentry-phone-alerts.md` in the private `advacar-dev/pinpoint-ops` repo.
 
 ### Rule 0 — P0 Data Integrity (instant page)
 
@@ -84,7 +81,7 @@ The Sentry org is on the free Developer plan, which has no Slack, Discord, or Pa
 | Environment | `vercel-production`                                      |
 | Trigger     | Every time an event is seen                              |
 | Filter      | The event's tags match `alert_tier` `equals` `p0`        |
-| Action      | Home Assistant alerts (phone push) + email to Tim        |
+| Action      | Phone push + email                                       |
 | Frequency   | 1 min (alert on the very first event — threshold `>= 1`) |
 
 ### Rule 1a — P1 Pooler Faults: EMAXCONN & 57014 (instant page)
@@ -95,7 +92,7 @@ The Sentry org is on the free Developer plan, which has no Slack, Discord, or Pa
 | Environment | `vercel-production`                                                                                                                                                    |
 | Trigger     | Every time an event is seen (`>= 1` event)                                                                                                                             |
 | Filter      | The event's tags match `alert_tier` `equals` `p1` AND `db_error_code` `is` `EMAXCONN` (or duplicate rule for `57014`, or match `db_error_code` in `[EMAXCONN, 57014]`) |
-| Action      | Home Assistant alerts (phone push)                                                                                                                                     |
+| Action      | Phone push                                                                                                                                                             |
 | Frequency   | 5 min                                                                                                                                                                  |
 
 > Neither `EMAXCONN` nor `57014` should occur during normal PinPoint traffic, so
@@ -110,7 +107,7 @@ The Sentry org is on the free Developer plan, which has no Slack, Discord, or Pa
 | Environment | `vercel-production`                                                                                                                        |
 | Trigger     | The issue is seen `>= 3` times in `5 minutes`                                                                                              |
 | Filter      | The event's tags match `alert_tier` `equals` `p1` AND `db_error_code` does not equal `EMAXCONN` AND `db_error_code` does not equal `57014` |
-| Action      | Home Assistant alerts (phone push)                                                                                                         |
+| Action      | Phone push                                                                                                                                 |
 | Frequency   | 5 min                                                                                                                                      |
 
 > Thresholding `QUERY_TIMEOUT` / `CONNECT_TIMEOUT` at `>= 3` events in 5 minutes
@@ -133,7 +130,7 @@ The Sentry org is on the free Developer plan, which has no Slack, Discord, or Pa
 | Environment | `vercel-production`                                                                                                                        |
 | Trigger     | Every time an event is seen                                                                                                                |
 | Filter      | All of (ANDed): `platform` `does not equal` `javascript`, `best_effort` `does not equal` `true`, `alert_tier` `not in` `p0,p1,best_effort` |
-| Action      | Home Assistant alerts (phone push)                                                                                                         |
+| Action      | Phone push                                                                                                                                 |
 | Frequency   | 30 min (deduplicated per issue)                                                                                                            |
 
 > Using negated conditions catches both `alert_tier: p2` server exceptions and
@@ -148,7 +145,7 @@ The Sentry org is on the free Developer plan, which has no Slack, Discord, or Pa
 | Environment | `vercel-production`                                                                                                                                                  |
 | Trigger     | Every time an event is seen                                                                                                                                          |
 | Filter      | All of (ANDed): `platform` `equals` `javascript`, `best_effort` `does not equal` `true`, `alert_tier` `not in` `p0,p1,best_effort`, issue seen `>= 3` times in `15m` |
-| Action      | Home Assistant alerts (phone push)                                                                                                                                   |
+| Action      | Phone push                                                                                                                                                           |
 | Frequency   | 30 min (deduplicated per issue)                                                                                                                                      |
 
 > Requiring `>= 3` events in 15 minutes (`event_frequency_count > 2` in `15m`)
@@ -169,7 +166,7 @@ The Sentry org is on the free Developer plan, which has no Slack, Discord, or Pa
 | Query        | `count()` of `error` events matching `!best_effort:true` in a `15m` rolling window                                                                    |
 | Thresholds   | Critical: `> 5` errors in `15m`; Resolved: `<= 2` errors in `15m`                                                                                     |
 | Trigger      | Fires when the Critical threshold (`> 5` in `15m`) is crossed (workflow listens to the monitor's metric issue: first seen, regression, or reappeared) |
-| Action       | Home Assistant alerts (phone push) + email to Tim                                                                                                     |
+| Action       | Phone push + email                                                                                                                                    |
 | Frequency    | 30 min                                                                                                                                                |
 
 > Catches multi-issue error bursts (for example, several different pages failing
@@ -183,7 +180,7 @@ The Sentry org is on the free Developer plan, which has no Slack, Discord, or Pa
 | Environment | `vercel-production`                                                                      |
 | Trigger     | Any of: a new high-priority issue, an existing issue becomes high priority, a regression |
 | Filter      | None                                                                                     |
-| Action      | Home Assistant alerts (phone push)                                                       |
+| Action      | Phone push                                                                               |
 | Frequency   | 30 min                                                                                   |
 
 ### Rule 3 — Best-effort error (soft notify) — not created
@@ -193,7 +190,7 @@ The Sentry org is on the free Developer plan, which has no Slack, Discord, or Pa
 | Name        | `Best-effort error`                                        |
 | Environment | `vercel-production`                                        |
 | Filter      | The event's tags match `alert_tier` `equals` `best_effort` |
-| Action      | Home Assistant alerts (phone push)                         |
+| Action      | Phone push                                                 |
 | Frequency   | 15 min                                                     |
 
 ## Cron monitor

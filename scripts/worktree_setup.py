@@ -17,7 +17,6 @@ import json
 import os
 import platform
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -45,7 +44,6 @@ MAIN_DEV_PORT = 3000
 #: derived from it, so they are just as stable.
 WORKTREE_DEV_PORTS = range(3010, 4000, 10)
 LITE_PORT_OFFSET = 1000
-BASE_PORT_BRAINSTORM = 49000
 #: Kept in the worktree's private Git directory, so it goes away with it.
 DEV_PORT_FILE = "pinpoint-dev-port"
 
@@ -147,45 +145,8 @@ def dev_port(worktree: Path) -> int:
 # =============================================================================
 
 
-def resolve_brainstorm_server_path() -> str | None:
-    """Find the highest-version superpowers brainstorming start-server.sh.
-
-    Returns the absolute path of the start-server.sh script under the highest
-    installed version directory of the superpowers plugin using dotted numeric
-    comparison, with non-numeric segments sorting lower, or None if no install
-    is found (e.g., the plugin isn't installed yet — this is fine).
-    """
-    plugin_root = (
-        Path.home()
-        / ".claude"
-        / "plugins"
-        / "cache"
-        / "claude-plugins-official"
-        / "superpowers"
-    )
-    matches = list(plugin_root.glob("*/skills/brainstorming/scripts/start-server.sh"))
-    if not matches:
-        return None
-
-    def _version_key(path: Path) -> tuple[int, ...]:
-        # Path layout: .../superpowers/<version>/skills/brainstorming/scripts/start-server.sh
-        # The version segment is 4 levels above start-server.sh.
-        version_segment = path.parents[3].name
-        parts: list[int] = []
-        for piece in version_segment.split("."):
-            try:
-                parts.append(int(piece))
-            except ValueError:
-                # Non-numeric segments sort lowest so stable releases beat them.
-                parts.append(-1)
-        return tuple(parts)
-
-    best = max(matches, key=_version_key)
-    return str(best.resolve())
-
-
 def generate_launch_json(worktree_path: Path, port: int) -> None:
-    """Generate .claude/launch.json with the worktree's Next.js + brainstorm ports."""
+    """Generate .claude/launch.json with the worktree's dev-server ports."""
     claude_dir = worktree_path / ".claude"
     claude_dir.mkdir(exist_ok=True)
     launch_path = claude_dir / "launch.json"
@@ -213,24 +174,6 @@ def generate_launch_json(worktree_path: Path, port: int) -> None:
             "port": port + LITE_PORT_OFFSET,
         },
     ]
-
-    brainstorm_path = resolve_brainstorm_server_path()
-    brainstorm_port = BASE_PORT_BRAINSTORM + (port - MAIN_DEV_PORT) // 10
-    if brainstorm_path is not None:
-        configurations.append(
-            {
-                "name": "brainstorm",
-                "runtimeExecutable": "bash",
-                "runtimeArgs": [
-                    "-c",
-                    (
-                        f"BRAINSTORM_PORT={brainstorm_port} "
-                        f'{shlex.quote(brainstorm_path)} --project-dir "$PWD" --foreground'
-                    ),
-                ],
-                "port": brainstorm_port,
-            }
-        )
 
     content = json.dumps(
         {
