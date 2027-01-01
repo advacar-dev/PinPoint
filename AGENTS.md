@@ -1,6 +1,6 @@
 # PinPoint Agent Context
 
-**In a contributor's fork** (`git remote get-url origin` is not `advacar-dev/PinPoint`), read `CONTRIBUTING.md` first: it replaces this file's rules on worktrees, issue tracking, pull requests, and merging.
+**In a contributor's fork** (`git remote get-url origin` is not `advacar-dev/PinPoint`, or you cannot push there), read `CONTRIBUTING.md` first: it replaces the rules here, in `docs/agents/`, and in the skills on branches, issue tracking, pull requests, and merging.
 
 ## 1. User & Mission
 
@@ -31,10 +31,9 @@
 2. **Run `pnpm run check` + targeted tests locally before committing.** `pnpm run check` (~13s) is a **static** gate (types, lint, format, shell/YAML/Python linters — no unit tests, no pytest). Pair it with targeted unit/integration tests for changed code (§5 "Which tests to run"). Do **not** run full `preflight` locally as a mandatory pre-PR gate — **PR CI, the Merge Queue, and the Deploy Gate (`deploy-gate.yml`) are authoritative** (`pnpm run preflight` remains available as an optional local full-stack check).
 3. **Don't kill processes you didn't start** — see §4 Process safety.
 4. **Sync with merge, never rebase** — see §5 Branches.
-5. **Root checkout is read-only.** It stays on `main`. All work — including planning docs — happens in a linked worktree.
-6. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. Write to GitHub PRs and issues only via `gh` CLI (`scripts/workflow/pr-threads.py` for review threads) as `timothyfroehlich-agent`, never Tim's account. Merge only through auto-merge (§5 "Handing a PR over to merge"): agents have no `Admin` privileges (ruleset `6326455`) and must never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels.
-7. **Issue tracking:** Track durable work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) via `gh issue` / `gh project` (default to zero sub-issues; link PRs with `Fixes #N` so issues close only on merge). `advacar-dev/PinPoint` is **public** — never include unpatched security vulnerabilities, secrets, member emails/UUIDs, billing figures, or private prod logs/ops in its Issues or PRs (report vulnerabilities privately per `SECURITY.md`; file sensitive security/billing/ops work in private `advacar-dev/pinpoint-ops` via `gh issue create --repo advacar-dev/pinpoint-ops` or private GitHub Security Advisories). See `docs/agents/issue-tracker.md`.
-8. **Early UI review gate (pre-E2E):** every UI change needs Tim's visual sign-off before E2E work (§5 "Getting a PR reviewed").
+5. **Never `--no-verify`**, never wildcard tool permissions without explicit approval. Write to GitHub PRs and issues only via `gh` CLI (`scripts/workflow/pr-threads.py` for review threads) as `timothyfroehlich-agent`, never Tim's account. Merge only through auto-merge (§5 "Handing a PR over to merge"): agents have no `Admin` privileges (ruleset `6326455`) and must never pass `--admin` or use raw API/`merge_pull_request`/`enable_pr_auto_merge` channels.
+6. **Issue tracking:** Track durable work in GitHub Issues + [Project #1](https://github.com/orgs/advacar-dev/projects/1) via `gh issue` / `gh project` (default to zero sub-issues; link PRs with `Fixes #N` so issues close only on merge). `advacar-dev/PinPoint` is **public** — never include unpatched security vulnerabilities, secrets, member emails/UUIDs, billing figures, or private prod logs/ops in its Issues or PRs (report vulnerabilities privately per `SECURITY.md`; file sensitive security/billing/ops work in private `advacar-dev/pinpoint-ops` via `gh issue create --repo advacar-dev/pinpoint-ops` or private GitHub Security Advisories). See `docs/agents/issue-tracker.md`.
+7. **Early UI review gate (pre-E2E):** every UI change needs Tim's visual sign-off before E2E work (§5 "Getting a PR reviewed").
 
 ## 3. Agent Skills
 
@@ -47,8 +46,8 @@ Before working in an area covered by a skill, read `.agents/skills/<name>/SKILL.
 
 ### Host prerequisites
 
-- **`mise`** (≥ `2026.11.7`): `mise.toml` pins Node, Python, Ruff, zizmor, actionlint, and Supabase CLI; `package.json#packageManager` pins pnpm; `mise.lock` records resolved artifacts. Run `mise install --locked`. Keep project commands in `package.json#scripts` (not mise tasks). In pnpm 11+, `overrides`, `peerDependencyRules`, and package settings live in `pnpm-workspace.yaml` (never `package.json`). Keep pnpm self-switching off (`pmOnFail: ignore`): environment documents in `pnpm-lock.yaml` hide packages from GitHub's dependency graph.
-- **`pytest`**: install into the mise-selected Python (`mise exec -- python3 -m pip install -r scripts/requirements.txt`) for `pnpm run check:python`.
+- **`mise`** (≥ `2026.11.7`): `mise.toml` pins Node, Python, the linters, ripgrep, and Supabase CLI; `package.json#packageManager` pins pnpm; `mise.lock` records resolved artifacts. Run `mise install --locked`. Keep project commands in `package.json#scripts` (not mise tasks). In pnpm 11+, `overrides`, `peerDependencyRules`, and package settings live in `pnpm-workspace.yaml` (never `package.json`). Keep pnpm self-switching off (`pmOnFail: ignore`): environment documents in `pnpm-lock.yaml` hide packages from GitHub's dependency graph.
+- **Python packages** (`scripts/requirements.txt`: pytest, yamllint, PyYAML): `scripts/python_tools.py` installs them inside the clone the first time a check needs them. Run anything that imports them through it.
 
 ### Worktrees & ports
 
@@ -108,7 +107,7 @@ Try reproducing targeted failures locally first — seconds vs minutes, full dev
 
 ### Branches
 
-- **Create inside a worktree**: `git checkout -b <type>/<name> && git push -u origin <type>/<name>`. Verify `git branch -vv` tracks `[origin/<branch>]`, not `[origin/main]`. Never push to `main`.
+- **Create**: `git checkout -b <type>/<name> && git push -u origin <type>/<name>`. Verify `git branch -vv` tracks `[origin/<branch>]`, not `[origin/main]`.
 - **Sync with merge, never rebase**: `git fetch origin && git merge origin/main`. Rebasing rewrites SHAs and triggers force-push blocks.
 
 ### CI
