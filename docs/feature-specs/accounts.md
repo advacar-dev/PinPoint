@@ -61,15 +61,16 @@
 
 ## 5. Managing Sign-in Methods
 
-- **5.1** In Settings, a person can add, name, and remove their own passkeys, and sees when each was added and last used.
-- **5.2** In Settings, a person can turn the second step on or off.
+- **5.1** On Authentication & Accounts, a person can add, name, and remove their own passkeys, and sees when each was added and last used.
+- **5.2** On Authentication & Accounts, a person can turn the second step on or off.
 - **5.3** An admin sees that the second step is required and cannot turn it off.
 - **5.4** After a person signs in without a passkey, PinPoint offers to add one. Declining stops the offer on that device.
 - **5.5** PinPoint emails a person when a passkey is added to or removed from their account, and when the second step is turned off.
-- **5.6** In Settings, a person can connect and disconnect Google and Discord. They always keep a password, Google, or Discord as a way to sign in.
+- **5.6** On Authentication & Accounts, a person can connect and disconnect Google and Discord. They always keep a password, Google, or Discord as a way to sign in.
 - **5.7** PinPoint asks Google only for the person's name, email address, and profile picture.
-- **5.8** In Settings, a person can sign out every other device. Changing or resetting a password does the same.
+- **5.8** On Authentication & Accounts, a person can sign out every other device. Changing or resetting a password does the same.
 - **5.9** Adding a passkey or turning the second step off first asks for a passkey or an emailed code, unless the person used one in the last 10 minutes.
+- **5.10** Authentication & Accounts is its own page, separate from Settings. A person opens it from Settings or from the account menu. It also holds their email address, password, Pinball Map connection, and account deletion.
 
 ---
 
@@ -94,9 +95,9 @@
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
 | 1.1, 3–7 | Google, passkeys, and the second step are not built. | Google ships first, then passkeys, then the second step. |
-| 1.7 | The login page still accepts a username. | Being removed in its own PR. |
 | 3.6 | The login form has a "Remember me" checkbox that changes nothing. | Remove the checkbox. |
 | 4.1 | The second step starts as optional for admins. | Becomes required one week after it ships. |
+| 5.10 | These controls are still in Settings. | Move them to their own page before Google sign-in is added. |
 
 ---
 
@@ -104,5 +105,6 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2027-01-01 | Moved sign-in, connected accounts, and account deletion from Settings to their own page, Authentication & Accounts (§5). |
 | 2027-01-01 | Added signing in, Google, passkeys, the second step, losing a device, and connected apps (§2–§7). Every account needs an email address (§1.7). |
 | 2026-12-30 | Created with the requirements for creating an account. |
