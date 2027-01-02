@@ -193,23 +193,6 @@ export async function setUserDiscordId(
 }
 
 /**
- * Remove both required Discord notification configuration values. Useful for
- * after-test cleanup and for tests that need the integration unconfigured.
- * Does NOT remove the underlying vault secret.
- */
-export async function unconfigureDiscordIntegrationForTest(): Promise<void> {
-  const { error } = await supabaseAdmin
-    .from("discord_integration_config")
-    .update({
-      bot_token_vault_id: null,
-      guild_id: null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", "singleton");
-  if (error) throw error;
-}
-
-/**
  * Configure the Discord integration with a fake bot token for E2E tests.
  *
  * Idempotent and row-locked (`FOR UPDATE`): safe when multiple browser
@@ -411,21 +394,6 @@ export async function deleteTestSettingsTags(names: string[]) {
 }
 
 /**
- * Clear a rich-text field on a machine (sets it to null).
- * Useful for restoring ownerRequirements / description after tests.
- */
-export async function clearMachineField(
-  machineInitials: string,
-  field: "owner_requirements" | "description"
-) {
-  const { error } = await supabaseAdmin
-    .from("machines")
-    .update({ [field]: null })
-    .eq("initials", machineInitials);
-  if (error) throw error;
-}
-
-/**
  * Get a user_profiles id by email via a direct DB read.
  *
  * `user_profiles.id` is the same UUID as the Supabase `auth.users.id` (enforced
@@ -501,24 +469,6 @@ export async function cleanupInviteSignupUsers(): Promise<number> {
   }
 
   return idsToDelete.length;
-}
-
-/**
- * Set the owner of a machine by machine initials.
- * Pass null to clear the owner.
- */
-export async function setMachineOwner(
-  machineInitials: string,
-  ownerIdOrNull: string | null
-) {
-  const { error } = await supabaseAdmin
-    .from("machines")
-    .update({
-      owner_id: ownerIdOrNull,
-      ...(ownerIdOrNull !== null ? { invited_owner_id: null } : {}),
-    })
-    .eq("initials", machineInitials);
-  if (error) throw error;
 }
 
 /**

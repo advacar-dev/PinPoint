@@ -188,7 +188,7 @@ const nextConfig: NextConfig = {
       // canonical target can move without browsers hard-caching the redirect.
       {
         source: "/rq",
-        destination: "/report/quick",
+        destination: "/report/multiple",
         permanent: false,
       },
       // Retired Owner Collections (spec collections-and-tags 6.5). A person's

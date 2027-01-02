@@ -25,10 +25,3 @@ export interface UnifiedUser {
   inviteSentAt?: Date | null; // Only for invited users
   machineCount: number; // Number of machines owned by this user
 }
-
-export interface MachineOwner {
-  id: string;
-  name: string;
-  email?: string | null;
-  status: UserStatus;
-}

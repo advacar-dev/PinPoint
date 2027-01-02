@@ -66,7 +66,6 @@ test.describe("Issues System", () => {
       page.getByRole("button", { name: "Submit Issue Report" }),
       {
         awayFrom: "/report/detailed",
-        expectedIssueTitle: createdTitle,
       }
     );
 

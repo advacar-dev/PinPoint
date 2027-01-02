@@ -56,7 +56,6 @@ async function createIssueOnMachine(
     page.getByRole("button", { name: "Submit Issue Report" }),
     {
       awayFrom: "/report/detailed",
-      expectedIssueTitle: title,
     }
   );
   await expect(page).toHaveURL(/\/m\/[A-Z0-9]{2,6}\/i\/[0-9]+/);

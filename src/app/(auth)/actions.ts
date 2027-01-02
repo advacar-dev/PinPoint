@@ -60,8 +60,6 @@ export type ChoosePasswordResult = ProtectedActionResult<
   "WEAK_PASSWORD" | "SAME_PASSWORD"
 >;
 
-export type LogoutResult = Result<void, "SERVER">;
-
 export type ForgotPasswordResult = Result<void, "VALIDATION" | "SERVER">;
 
 export type ResetPasswordResult = Result<

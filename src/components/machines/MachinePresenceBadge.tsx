@@ -21,9 +21,6 @@ interface MachinePresenceBadgeProps {
  * Encapsulates the `getMachinePresenceStyles` helper + canonical badge padding
  * so call sites only pass `status` (and optionally `size`).
  *
- * Only render this when `!isOnTheFloor(status)` — "on the floor" is the
- * default state and typically not badged.
- *
  * Design bible §18: badge tokens come from the MD colour system defined in
  * globals.css (`bg-tertiary-container`, `bg-secondary-container`, etc.).
  */

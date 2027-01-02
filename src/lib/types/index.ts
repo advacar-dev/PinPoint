@@ -6,10 +6,6 @@ export type {
   Machine,
   Issue,
   IssueComment,
-  NewUserProfile,
-  NewMachine,
-  NewIssue,
-  NewIssueComment,
   IssueStatus,
   IssueSeverity,
   IssuePriority,
@@ -33,7 +29,7 @@ export type {
   IssueWithAllRelations,
 } from "./issue";
 
-export type { UnifiedUser, UserStatus, MachineOwner } from "./user";
+export type { UnifiedUser, UserStatus } from "./user";
 
 export {
   MACHINE_VIEW_FIELD_IDS,
