@@ -285,6 +285,30 @@ describe("query-readonly.mjs — says which database and which protection", () =
   });
 });
 
+describe("query-readonly.mjs — never reads prod through a role that can write", () => {
+  it.each<{ name: string; env: Record<string, string>; flags: string[] }>([
+    { name: "by default", env: {}, flags: [] },
+    { name: "with --prod", env: {}, flags: ["--prod"] },
+    {
+      name: "with --prod when the read-only URL is not production",
+      env: { POSTGRES_URL_READONLY: LOCAL_URL },
+      flags: ["--prod"],
+    },
+  ])("refuses a production POSTGRES_URL $name", ({ env, flags }) => {
+    const { status, stderr } = run({ ...env, POSTGRES_URL: PROD_LIKE_URL }, [
+      ...NO_ENV_FILE,
+      ...flags,
+      "select 1",
+    ]);
+    expect(status).toBe(1);
+    expect(stderr).toContain("Refusing to query PRODUCTION");
+    expect(stderr).toContain("POSTGRES_URL_READONLY");
+    expect(stderr).not.toContain("sup3rs3cret");
+    // It stopped in resolution, before opening a connection or printing a banner.
+    expect(stderr).not.toContain("→");
+  });
+});
+
 describe("query-readonly.mjs — forces an explicit choice before prod (PP-4yc8)", () => {
   // The footgun: a worktree whose .env.local carries the prod read-only URL in
   // POSTGRES_URL_READONLY, next to a local POSTGRES_URL. The readonly-first
@@ -341,18 +365,6 @@ describe("query-readonly.mjs — forces an explicit choice before prod (PP-4yc8)
     // is "unset" — the lie this path used to tell.
     expect(stderr).not.toContain("unset");
     expect(stderr).toContain("POSTGRES_URL_READONLY is set but was not");
-  });
-
-  it("--prod can deliberately land on a writable production role", () => {
-    // readonly points at local, the can-write fallback at prod. --prod picks the
-    // prod URL wherever it lives — here the can-write fallback — so the banner
-    // must both name PRODUCTION and warn that this role CAN write.
-    const { stderr } = run(
-      { POSTGRES_URL_READONLY: LOCAL_URL, POSTGRES_URL: PROD_LIKE_URL },
-      [...NO_ENV_FILE, "--prod", "select 1"]
-    );
-    expect(stderr).toContain("PRODUCTION");
-    expect(stderr).toContain("CAN write");
   });
 
   it("uses the read-only role when both configured URLs target prod", () => {

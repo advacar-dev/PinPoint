@@ -74,7 +74,7 @@ Sensitivity: 🔴 secret · 🟢 public config.
 | Var (aliases)                                                            | Sens. | Prod | Preview        | Dev | CI        | Owner module                                  | Runtime guard                                                                                                                      |
 | ------------------------------------------------------------------------ | ----- | ---- | -------------- | --- | --------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `POSTGRES_URL`                                                           | 🔴    | ✅   | ✅             | ✅  | ✅(dummy) | `src/server/db/index.ts`, `drizzle.config.ts` | throws at module load                                                                                                              |
-| `SUPABASE_SERVICE_ROLE_KEY` (`SUPABASE_SECRET_KEY`)                      | 🔴    | ✅   | ✅             | ✅  | ✅(dummy) | `src/lib/supabase/admin.ts`                   | throws when admin client built                                                                                                     |
+| `SUPABASE_SECRET_KEY` (`SUPABASE_SERVICE_ROLE_KEY`)                      | 🔴    | ✅   | ✅             | ✅  | ✅(dummy) | `src/lib/supabase/admin.ts`                   | throws when admin client built                                                                                                     |
 | `UNSUBSCRIBE_SIGNING_SECRET`                                             | 🔴    | ✅   | ✅             | ⚪  | ⚪        | `src/lib/notifications/unsubscribe-token.ts`  | warns once in prod if absent                                                                                                       |
 | `NEXT_PUBLIC_SUPABASE_URL` (`SUPABASE_URL`)                              | 🟢    | ✅   | ✅             | ✅  | ✅        | `src/lib/supabase/env.ts`                     | throws in `getSupabaseEnv()`                                                                                                       |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (`NEXT_PUBLIC_SUPABASE_ANON_KEY`) | 🟢    | ✅   | ✅             | ✅  | ✅        | `src/lib/supabase/env.ts`                     | throws in `getSupabaseEnv()`                                                                                                       |
@@ -293,7 +293,7 @@ naming) — not coupling. The registry treats each pair as "any one satisfies":
 
 - `NEXT_PUBLIC_SUPABASE_URL` ⇄ `SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` ⇄ `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` ⇄ `SUPABASE_SECRET_KEY`
+- `SUPABASE_SECRET_KEY` ⇄ `SUPABASE_SERVICE_ROLE_KEY` (legacy; the secret key wins when both are set)
 - `UPSTASH_REDIS_REST_URL` ⇄ `KV_REST_API_URL`
 - `UPSTASH_REDIS_REST_TOKEN` ⇄ `KV_REST_API_TOKEN`
 - `MAILPIT_PORT` ⇄ `INBUCKET_PORT`, `MAILPIT_SMTP_PORT` ⇄ `INBUCKET_SMTP_PORT`

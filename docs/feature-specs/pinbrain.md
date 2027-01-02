@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for PinPoint's links to PinBrain. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** `docs/feature-specs/machine-scan-hub.md` (the hub's Ask PinBrain button, §3.4, §4.6), `docs/feature-specs/pintips.md` (the tip card the Info tab button follows). Canvas https://claude.ai/artifact/Up6UZDPCn2SMKQbpCCabcz, boards "Option D · …" and "Info-PinBrain-…" (2026-11-23). Bead PP-4wtr.
+**Related records.** `docs/feature-specs/machine-scan-hub.md` (the hub's Ask PinBrain button, §3.4, §4.6), `docs/feature-specs/pintips.md` (the tip card the Info tab button follows). Canvas https://claude.ai/artifact/Up6UZDPCn2SMKQbpCCabcz, boards "Option D · …" and "Info-PinBrain-…" (2026-11-23).
 
 ---
 

@@ -27,7 +27,21 @@ afterEach(() => {
 });
 
 describe("createAdminClient", () => {
-  it("uses SUPABASE_SERVICE_ROLE_KEY when set", () => {
+  it("prefers SUPABASE_SECRET_KEY over the legacy service-role key", () => {
+    setEnv({
+      SUPABASE_URL: "https://x.supabase.co",
+      SUPABASE_SECRET_KEY: "sb_secret_new",
+      SUPABASE_SERVICE_ROLE_KEY: "legacy",
+    });
+    createAdminClient();
+    expect(createClientMock).toHaveBeenCalledWith(
+      "https://x.supabase.co",
+      "sb_secret_new",
+      expect.anything()
+    );
+  });
+
+  it("falls back to SUPABASE_SERVICE_ROLE_KEY when the secret key is unset", () => {
     setEnv({
       SUPABASE_URL: "https://x.supabase.co",
       SUPABASE_SERVICE_ROLE_KEY: "legacy",
@@ -40,21 +54,8 @@ describe("createAdminClient", () => {
     );
   });
 
-  it("falls back to SUPABASE_SECRET_KEY when service-role is unset", () => {
-    setEnv({
-      SUPABASE_URL: "https://x.supabase.co",
-      SUPABASE_SECRET_KEY: "sb_secret_new",
-    });
-    createAdminClient();
-    expect(createClientMock).toHaveBeenCalledWith(
-      "https://x.supabase.co",
-      "sb_secret_new",
-      expect.anything()
-    );
-  });
-
   it("throws when neither service-role nor secret key is set", () => {
     setEnv({ SUPABASE_URL: "https://x.supabase.co" });
-    expect(() => createAdminClient()).toThrow(/SUPABASE_SERVICE_ROLE_KEY/);
+    expect(() => createAdminClient()).toThrow(/SUPABASE_SECRET_KEY/);
   });
 });

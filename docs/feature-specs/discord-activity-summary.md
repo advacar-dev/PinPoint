@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for the activity summary: a scheduled Discord post that lists what changed in PinPoint (issues, machines, and the Pinball Map lineup) over a configurable period. It describes the intended final state only; what the code does lives solely in the Known divergences table. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** `docs/feature-specs/discord.md` (the bot token and the Discord section), `docs/feature-specs/admin-integrations.md` (the page), `docs/feature-specs/pinballmap-region-alerts.md` (the channel-status rules reused here), `docs/feature-specs/pinballmap-lineup.md` (the rows to review), `docs/feature-specs/pinballmap-sync-report.md` (the retired weekly report this summary replaces). Bead PP-ogup, which records the approved message copy.
+**Related records.** `docs/feature-specs/discord.md` (the bot token and the Discord section), `docs/feature-specs/admin-integrations.md` (the page), `docs/feature-specs/pinballmap-region-alerts.md` (the channel-status rules reused here), `docs/feature-specs/pinballmap-lineup.md` (the rows to review), `docs/feature-specs/pinballmap-sync-report.md` (the retired weekly report this summary replaces).
 
 ---
 

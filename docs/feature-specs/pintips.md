@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for showing PinTips playing tips on a machine's Info tab and scan hub. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** Canvas https://claude.ai/artifact/PFvYuNrju4e2pfyrUshttN (boards "Hub A · Tip card under Top scores (chosen)", "Small phone · 1+2: card peeks, fade", "Info B · Compact tip card (chosen)"). `docs/feature-specs/machine-scan-hub.md` (§3.8, the tip card on the hub). Bead PP-a0be.
+**Related records.** Canvas https://claude.ai/artifact/PFvYuNrju4e2pfyrUshttN (boards "Hub A · Tip card under Top scores (chosen)", "Small phone · 1+2: card peeks, fade", "Info B · Compact tip card (chosen)"). `docs/feature-specs/machine-scan-hub.md` (§3.8, the tip card on the hub).
 
 ---
 
