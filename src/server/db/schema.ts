@@ -2410,5 +2410,3 @@ export const pinballmapComments = pgTable(
  * Type exports
  */
 export type IssueImage = typeof issueImages.$inferSelect;
-export type PinballmapAbandonedListing =
-  typeof pinballmapAbandonedListings.$inferSelect;

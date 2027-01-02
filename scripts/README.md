@@ -76,6 +76,6 @@ agent-visible logs.
 - **Email** (`mail-sink.ts`): printed to the console and saved as HTML under `tmp/dev-lite/mail/`.
 - **Ports**: the site takes the first free port from 4000, or `--port N`; the backend picks its own.
 
-Not supported: sign-up, Discord sign-in and linking, password reset, MCP OAuth, and general Supabase REST (`.from()`) access. An unsupported call fails and is named in the console. The database is one session, so clients take turns per transaction, and a query sent outside an open transaction waits for it to finish.
+Not supported: sign-up, Discord sign-in and linking, password reset, MCP OAuth, and general Supabase REST (`.from()`) access. An unsupported call fails and is named in the console. Discord's buttons show as they do in production, and choosing one ends on the sign-in error page. The database is one session, so clients take turns per transaction, and a query sent outside an open transaction waits for it to finish.
 
 `src/test/integration/dev-lite.test.ts` runs every migration and seed on this backend, so one that PGlite cannot run fails in CI.

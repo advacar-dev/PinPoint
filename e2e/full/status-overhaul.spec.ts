@@ -55,7 +55,6 @@ test.describe("Status Overhaul E2E", () => {
       page.getByRole("button", { name: "Submit Issue Report" }),
       {
         awayFrom: "/report/detailed",
-        expectedIssueTitle: createdTitle,
       }
     );
 

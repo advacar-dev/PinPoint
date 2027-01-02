@@ -231,8 +231,6 @@ Use shadcn defaults: `CardHeader` (px-6 pt-6 pb-3), `CardContent` (px-6 pb-6). O
 
 | MD-era (deprecated in code) | Canonical Tailwind semantic |
 | :-------------------------- | :-------------------------- |
-| `text-on-surface`           | `text-foreground`           |
-| `text-on-surface-variant`   | `text-muted-foreground`     |
 | `bg-error-container`        | `bg-destructive/10`         |
 | `text-on-error-container`   | `text-destructive-text`     |
 
@@ -240,7 +238,7 @@ Use shadcn defaults: `CardHeader` (px-6 pt-6 pb-3), `CardContent` (px-6 pb-6). O
 
 - **New code uses the canonical tokens.** No exceptions.
 - **When editing a file that uses deprecated tokens, migrate them as part of the change.** Opportunistic cleanup — don't go out of your way, but don't leave deprecated tokens next to your edits.
-- **CSS variable definitions stay.** The deprecated tokens are still defined in `globals.css`; existing code keeps working during migration. Eventually the MD-era tokens will be removed, but not in a single sweep.
+- **A CSS variable definition stays until nothing uses it.** The deprecated tokens above are still defined in `globals.css`, so existing code keeps working during migration. Remove a definition along with its last use.
 - **Exception: `bg-surface-variant/30`.** The dimmed/closed item surface (Section 2) has no Tailwind-semantic equivalent and is intentional design. Keep it.
 
 ### Quick cheatsheet

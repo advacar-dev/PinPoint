@@ -135,8 +135,6 @@ export const createMachineSchema = z.object({
   pinballmapIcIntent: z.enum(["on", "off"]).optional(),
 });
 
-export type CreateMachineInput = z.infer<typeof createMachineSchema>;
-
 /**
  * Update Machine Schema
  *
@@ -168,5 +166,3 @@ export const updateMachineSchema = z.object({
     .nullable(),
   ...pinballmapLinkFields,
 });
-
-export type UpdateMachineInput = z.infer<typeof updateMachineSchema>;

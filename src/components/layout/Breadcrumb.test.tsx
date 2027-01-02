@@ -29,6 +29,7 @@ describe("Breadcrumb (design-bible §27)", () => {
     ["collections", "Collections", "/c/collections"],
     ["settingsTags", "Settings tags", "/c/settings-tags"],
     ["help", "Help", "/help"],
+    ["settings", "Settings", "/settings"],
   ] as const)("starts %s at its section's root", (section, label, href) => {
     render(<Breadcrumb section={section} />);
     expect(screen.getAllByRole("link")).toHaveLength(1);

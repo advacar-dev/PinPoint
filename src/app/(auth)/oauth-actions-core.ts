@@ -7,6 +7,7 @@
  */
 
 import { eq } from "drizzle-orm";
+import { ACCOUNTS_HREF } from "~/lib/accounts-href";
 import { createClient } from "~/lib/supabase/server";
 import { type Result, ok, err } from "~/lib/result";
 import { getSiteUrl } from "~/lib/url";
@@ -106,9 +107,9 @@ export async function runLinkProvider(
 
   const siteUrl = getSiteUrl();
   // Route through /auth/callback so exchangeCodeForSession runs. Skipping the
-  // callback would drop us on /settings with a stray `code` param and no code
+  // callback would drop us on the accounts page with a stray `code` param and no code
   // exchange, so the link would never actually persist.
-  const redirectTo = `${siteUrl}/auth/callback?next=/settings`;
+  const redirectTo = `${siteUrl}/auth/callback?next=${ACCOUNTS_HREF}`;
 
   const { data, error } = await supabase.auth.linkIdentity({
     provider: provider.key,

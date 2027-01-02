@@ -46,8 +46,6 @@ export const saveDiscordConfigSchema = z.object({
     .default(""),
 });
 
-export type SaveDiscordConfigInput = z.infer<typeof saveDiscordConfigSchema>;
-
 /**
  * Validate-only Server ID input — used by the inline Validate button on the
  * server-id field. The bot token comes from the form (typed value, optional)
@@ -62,8 +60,6 @@ export const validateServerIdSchema = z.object({
     .regex(/^\d+$/, "Server ID must be numeric"),
   newToken: z.string().trim().optional(),
 });
-
-export type ValidateServerIdInput = z.infer<typeof validateServerIdSchema>;
 
 /** A Discord channel snowflake, as the region-alert channel accepts it. */
 const discordChannelIdRegex = /^\d{17,20}$/;
@@ -90,10 +86,6 @@ export const saveActivitySummaryConfigSchema = z.object({
       message: "Unknown event type",
     }),
 });
-
-export type SaveActivitySummaryConfigInput = z.input<
-  typeof saveActivitySummaryConfigSchema
->;
 
 export const sendActivitySummaryTestSchema = z
   .string()

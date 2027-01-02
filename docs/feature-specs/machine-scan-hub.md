@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for the machine scan hub: the player-facing page a machine's apron-card QR opens. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** [machine-scan-hub-mockup.html](machine-scan-hub-mockup.html) (visual reference, locked 2026-09-18; canvas https://claude.ai/artifact/Fc7Qm1iMQ6o9MKkwvaUCg2, board "A3-Tim · View all on [iScored logo]"; unlinked state: canvas https://claude.ai/artifact/UhqRBvz9vM1yphnSXtgYZd, board "Unlinked · sentence only"; artwork band: canvas https://claude.ai/artifact/LVMtxXzPLCHucYPFwsmEr8, boards "H5 ·", locked 2026-09-24). `docs/feature-specs/apron-cards.md` (the card whose QR opens the hub), `docs/feature-specs/iscored.md` (Top Scores card, score entry link), `docs/feature-specs/reporting.md` (Quick report). Bead PP-cov9 (build tracking); `docs/feature-specs/pintips.md` (tip card); PP-o355.60 (artwork band). Scrolling hub and tip card: canvas https://claude.ai/artifact/PFvYuNrju4e2pfyrUshttN, boards "Hub A · …" and "Small phone · 1+2: card peeks, fade" (2026-09-27). Action buttons in the page flow, Game details and Ask PinBrain: canvas https://claude.ai/artifact/Up6UZDPCn2SMKQbpCCabcz, boards "Option D · All four under the image" and "Option D · 320" (2026-11-23); bead PP-4wtr.
+**Related records.** [machine-scan-hub-mockup.html](machine-scan-hub-mockup.html) (visual reference, locked 2026-09-18; canvas https://claude.ai/artifact/Fc7Qm1iMQ6o9MKkwvaUCg2, board "A3-Tim · View all on [iScored logo]"; unlinked state: canvas https://claude.ai/artifact/UhqRBvz9vM1yphnSXtgYZd, board "Unlinked · sentence only"; artwork band: canvas https://claude.ai/artifact/LVMtxXzPLCHucYPFwsmEr8, boards "H5 ·", locked 2026-09-24). `docs/feature-specs/apron-cards.md` (the card whose QR opens the hub), `docs/feature-specs/iscored.md` (Top Scores card, score entry link), `docs/feature-specs/reporting.md` (Quick report). `docs/feature-specs/pintips.md` (tip card). Scrolling hub and tip card: canvas https://claude.ai/artifact/PFvYuNrju4e2pfyrUshttN, boards "Hub A · …" and "Small phone · 1+2: card peeks, fade" (2026-09-27). Action buttons in the page flow, Game details and Ask PinBrain: canvas https://claude.ai/artifact/Up6UZDPCn2SMKQbpCCabcz, boards "Option D · All four under the image" and "Option D · 320" (2026-11-23). Guides card: `docs/feature-specs/rules-and-guides.md`; Figma https://www.figma.com/design/13NFFDmD3OhTlwfb1FGXX2, page "Scan hub · Rules & guides" (2027-01-01).
 
 ---
 
@@ -32,6 +32,7 @@
 - **3.6** **Artwork band** — when the machine's catalog entry has game artwork, the hub opens with a full-width band showing the whole image, never cropped, with an "Image: OPDB" credit linking to the image. Without artwork there is no band.
 - **3.7** The artwork band is as tall as it can be while both button rows and the top 60px of the Top scores card stay visible above the tab bar on first load, up to the image's own height at full width. When the band is shorter than the image, the image shrinks and a blurred copy of it fills the band's sides.
 - **3.8** **Tip card** — between the Top scores card and the Open issues card, the PinTips tip card (PinTips spec §3). A machine without tips shows nothing there.
+- **3.9** **Guides card** — directly before the Open issues card, and after the tip card when there is one, the Rules & guides card (rules and guides spec §3). A machine without guide links shows nothing there.
 
 ## 4. Actions
 
@@ -57,13 +58,15 @@
 
 ## Known divergences
 
-| Requirement | Divergence | Resolution |
-| :---------- | :--------- | :--------- |
+| Requirement | Divergence                               | Resolution |
+| :---------- | :--------------------------------------- | :--------- |
+| §3.9        | Not built: the hub shows no guides card. | #2922      |
 
 ## Changelog
 
 | Date | Change |
 | :-- | :-- |
+| 2027-01-01 | §3.9 added: the Rules & guides card, before Open issues. |
 | 2026-12-08 | §1: the coin door sticker's QR also opens the hub, and carries no scan source. |
 | 2026-11-23 | §1 Thumb zone retired and PinBrain added. §3.1: the identity block no longer links to the Info page. §3.4: the action buttons move into the page flow after the artwork band, with a second row holding Game details and Ask PinBrain. §3.7: the band leaves both button rows and the top of Top scores visible. §4.2: Report a problem spans its row. §4.5–§4.6 added. §5.5: nothing is pinned. §5.6 retired. §6.1: the second-row buttons are outlined. |
 | 2026-10-02 | §2.2: the tab strip includes the Apron card tab. |

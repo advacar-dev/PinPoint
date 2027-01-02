@@ -50,26 +50,6 @@ export const MACHINE_STATUS_RANK: Record<MachineStatus, number> = {
 };
 
 /**
- * The highest-ranked severity among a machine's OPEN issues, or null when
- * nothing is open. Closed issues never count (mirrors deriveMachineStatus).
- */
-export function worstOpenSeverity(
-  issues: IssueForStatus[]
-): IssueSeverity | null {
-  let worst: IssueSeverity | null = null;
-  for (const issue of issues) {
-    if ((CLOSED_STATUSES as readonly string[]).includes(issue.status)) continue;
-    if (
-      worst === null ||
-      SEVERITY_RANK[issue.severity] > SEVERITY_RANK[worst]
-    ) {
-      worst = issue.severity;
-    }
-  }
-  return worst;
-}
-
-/**
  * Get display label for machine status
  */
 export function getMachineStatusLabel(status: MachineStatus): string {

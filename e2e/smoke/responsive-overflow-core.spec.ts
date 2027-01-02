@@ -33,6 +33,7 @@ const coreAuthenticatedRoutes = [
   // Print settings sheets (settings-sheets spec §2).
   "/m/settings-sheets",
   "/settings",
+  "/settings/accounts",
 ];
 
 const publicRoutes = [

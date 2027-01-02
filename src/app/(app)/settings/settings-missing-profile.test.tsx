@@ -103,61 +103,76 @@ import type React from "react";
 
 // Import AFTER all vi.mock() declarations.
 const { default: SettingsPage } = await import("~/app/(app)/settings/page");
+const { default: AccountsPage } =
+  await import("~/app/(app)/settings/accounts/page");
 
 // ── Tests ──────────────────────────────────────────────────────────────────
 
-describe("SettingsPage — authenticated user with missing profile (PP-etip)", () => {
+describe("Settings pages — missing profile and signed-out visitors (PP-etip)", () => {
   setupTestDb();
+
+  const pages = [
+    { path: "/settings", Page: SettingsPage },
+    { path: "/settings/accounts", Page: AccountsPage },
+  ];
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsDiscordIntegrationConfigured.mockResolvedValue(false);
   });
 
-  it("calls notFound() and reportError — does NOT redirect to login", async () => {
-    const userId = randomUUID();
-    const email = `missing-profile-${userId}@test.com`;
+  it.each(pages)(
+    "$path calls notFound() and reportError, never login",
+    async ({ Page }) => {
+      const userId = randomUUID();
+      const email = `missing-profile-${userId}@test.com`;
 
-    // Seed auth.users but intentionally omit user_profiles — the exact
-    // scenario where the trigger failed to create the row.
-    const db = await getTestDb();
-    await db.insert(authUsers).values({ id: userId, email });
+      // Seed auth.users but intentionally omit user_profiles — the exact
+      // scenario where the trigger failed to create the row.
+      const db = await getTestDb();
+      await db.insert(authUsers).values({ id: userId, email });
 
-    mockGetUser.mockResolvedValue({ data: { user: { id: userId, email } } });
+      mockGetUser.mockResolvedValue({ data: { user: { id: userId, email } } });
 
-    // The page should throw via notFound() — catch it so the test can assert.
-    await expect(SettingsPage()).rejects.toThrow("NEXT_NOT_FOUND");
+      // The page should throw via notFound() — catch it so the test can assert.
+      await expect(Page()).rejects.toThrow("NEXT_NOT_FOUND");
 
-    // reportError must have been called to surface this in Sentry.
-    expect(mockReportError).toHaveBeenCalledOnce();
-    const [errorArg, contextArg] = mockReportError.mock.calls[0];
-    expect(errorArg).toBeInstanceOf(Error);
-    expect((errorArg as Error).message).toMatch(/user_profiles/i);
-    expect(contextArg).toMatchObject({
-      action: "settings-page.missing-profile",
-      userId,
-    });
+      // reportError must have been called to surface this in Sentry.
+      expect(mockReportError).toHaveBeenCalledOnce();
+      const [errorArg, contextArg] = mockReportError.mock.calls[0];
+      expect(errorArg).toBeInstanceOf(Error);
+      expect((errorArg as Error).message).toMatch(/user_profiles/i);
+      expect(contextArg).toMatchObject({
+        action: "settings-page.missing-profile",
+        userId,
+      });
 
-    // The redirect to login must NOT have been called — that's the loop trigger.
-    expect(mockRedirect).not.toHaveBeenCalled();
-  });
+      // The redirect to login must NOT have been called — that's the loop trigger.
+      expect(mockRedirect).not.toHaveBeenCalled();
+    }
+  );
 
-  it("redirects unauthenticated visitors to login (control path unaffected)", async () => {
-    mockGetUser.mockResolvedValue({ data: { user: null } });
+  it.each(pages)(
+    "$path sends signed-out visitors to login and back",
+    async ({ path, Page }) => {
+      mockGetUser.mockResolvedValue({ data: { user: null } });
 
-    // The page hits the !user guard and calls redirect() normally.
-    // redirect() in Next.js throws internally too.
-    mockRedirect.mockImplementation(() => {
-      throw new Error("NEXT_REDIRECT");
-    });
+      // The page hits the !user guard and calls redirect() normally.
+      // redirect() in Next.js throws internally too.
+      mockRedirect.mockImplementation(() => {
+        throw new Error("NEXT_REDIRECT");
+      });
 
-    await expect(SettingsPage()).rejects.toThrow("NEXT_REDIRECT");
+      await expect(Page()).rejects.toThrow("NEXT_REDIRECT");
 
-    expect(mockRedirect).toHaveBeenCalledOnce();
-    expect(mockRedirect.mock.calls[0][0]).toMatch(/login|signin/i);
-    expect(mockNotFound).not.toHaveBeenCalled();
-    expect(mockReportError).not.toHaveBeenCalled();
-  });
+      expect(mockRedirect).toHaveBeenCalledOnce();
+      expect(mockRedirect).toHaveBeenCalledWith(
+        `/login?next=${encodeURIComponent(path)}`
+      );
+      expect(mockNotFound).not.toHaveBeenCalled();
+      expect(mockReportError).not.toHaveBeenCalled();
+    }
+  );
 
   describe("notification preferences wiring", () => {
     it("passes discordIntegrationEnabled={false} and userHasDiscord={false} when Discord is neither configured nor linked", async () => {

@@ -190,6 +190,9 @@ export async function startLiteBackend(
       MAILPIT_HOST: HOST,
       MAILPIT_SMTP_PORT: String(mailPort),
       DISCORD_BOT_TOKEN: "",
+      // Placeholders, so Discord shows wherever production shows it.
+      DISCORD_CLIENT_ID: "dev-lite-placeholder",
+      DISCORD_CLIENT_SECRET: "dev-lite-placeholder",
       MOCK_BLOB_STORAGE: "true",
     };
 

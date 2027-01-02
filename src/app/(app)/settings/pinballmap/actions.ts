@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { ACCOUNTS_HREF } from "~/lib/accounts-href";
 import { log } from "~/lib/logger";
 import { checkPermission, getAccessLevel } from "~/lib/permissions/helpers";
 import {
@@ -126,7 +127,7 @@ export async function linkPinballMapAccountAction(
       }
     }
 
-    revalidatePath("/settings");
+    revalidatePath(ACCOUNTS_HREF);
     // Push buttons on every machine page depend on the viewer's link (8.2).
     revalidatePath("/m", "layout");
     return ok({ username: result.username });
@@ -160,7 +161,7 @@ export async function unlinkPinballMapAccountAction(): Promise<UnlinkPinballMapA
       action: "unlinkPinballMapAccountAction",
     });
   }
-  revalidatePath("/settings");
+  revalidatePath(ACCOUNTS_HREF);
   revalidatePath("/m", "layout");
   return ok({});
 }

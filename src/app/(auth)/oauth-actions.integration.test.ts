@@ -85,7 +85,7 @@ describe("OAuth actions integration (PGlite)", () => {
     mockUnlinkIdentity.mockResolvedValue({ error: null });
 
     await expect(unlinkProviderAction("discord")).rejects.toThrow(
-      "NEXT_REDIRECT:/settings?oauth_status=unlinked"
+      "NEXT_REDIRECT:/settings/accounts?oauth_status=unlinked"
     );
 
     const updated = await db.query.userProfiles.findFirst({

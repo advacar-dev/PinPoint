@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for coin door stickers: the small laminated QR stickers that open a machine's scan hub from its coin door, and the Print stickers page that prints them. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** [Printing canvas](https://claude.ai/artifact/HpdqAUrR9GDmcTQzA68yBH), page "Print page": boards "Print stickers", "Sticker face", "Sticker sheet", and the 430 px phone boards (settled 2026-12-08). `docs/feature-specs/machine-scan-hub.md` (the page the QR opens), `docs/feature-specs/apron-cards.md` (the machine's other on-cabinet QR), `docs/feature-specs/issues-list.md` §9 (Print issues, the print page this one follows), `docs/feature-specs/machine-views.md` (the Machines list and its filters). Beads PP-e0ra (stickers), PP-zfr7z (printing epic).
+**Related records.** [Printing canvas](https://claude.ai/artifact/HpdqAUrR9GDmcTQzA68yBH), page "Print page": boards "Print stickers", "Sticker face", "Sticker sheet", and the 430 px phone boards (settled 2026-12-08). `docs/feature-specs/machine-scan-hub.md` (the page the QR opens), `docs/feature-specs/apron-cards.md` (the machine's other on-cabinet QR), `docs/feature-specs/issues-list.md` §9 (Print issues, the print page this one follows), `docs/feature-specs/machine-views.md` (the Machines list and its filters).
 
 ---
 

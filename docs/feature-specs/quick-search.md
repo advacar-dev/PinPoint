@@ -4,8 +4,6 @@
 
 **What this document is.** The requirements for PinPoint’s app-wide quick search for machines and issues. It describes intended behavior only. When code and this specification disagree, either the code is corrected or this document is amended.
 
-**Related records.** Bead PP-b6g1 tracks implementation.
-
 ## 1. Concepts
 
 - **1.1 Quick search** is an app-shell navigation surface for finding a machine or issue and opening it directly.

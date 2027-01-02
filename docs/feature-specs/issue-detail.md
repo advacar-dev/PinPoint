@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for the issue detail page: the page for one issue, where people read the report and its activity, change the issue's fields, comment, and watch it. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** Approved Design canvas (https://claude.ai/artifact/L18rBFvGcNca8579kTnLSz, row 4, 2026-09-30) boards "4 · Issue tab — 320", "4 · Issue tab — 430", "4 · Details tab — 320", "4 · Other issues tab — 320" and the row-4 desktop board. `pinpoint-design-bible` §4 (Review Viewports, the 768px pivot), §5 (page archetypes), §24 (severity vocabulary). [reporting.md](reporting.md) (how an issue is created). [machine-scan-hub.md](machine-scan-hub.md) (the other per-machine open-issues surface). Beads PP-t4h1 (redesign build), PP-buwx (report photo bug), PP-5rne (share buttons, out of scope here).
+**Related records.** Approved Design canvas (https://claude.ai/artifact/L18rBFvGcNca8579kTnLSz, row 4, 2026-09-30) boards "4 · Issue tab — 320", "4 · Issue tab — 430", "4 · Details tab — 320", "4 · Other issues tab — 320" and the row-4 desktop board. `pinpoint-design-bible` §4 (Review Viewports, the 768px pivot), §5 (page archetypes), §24 (severity vocabulary). [reporting.md](reporting.md) (how an issue is created). [machine-scan-hub.md](machine-scan-hub.md) (the other per-machine open-issues surface). [repair-documents.md](repair-documents.md) (the Repair documents section; Figma https://www.figma.com/design/13NFFDmD3OhTlwfb1FGXX2, page "Issue page · Repair documents", 2027-01-01). Share buttons are out of scope here.
 
 ---
 
@@ -21,6 +21,7 @@
 - **Context rows** — read-only facts about the issue's surroundings: Machine, Owner, Reported, Updated, and Watching (which carries the Watch toggle).
 - **Details** — the field rows and context rows together.
 - **Other issues** — the machine's other open issues.
+- **Repair documents** — the manuals, schematics, and similar files for the issue's machine (repair documents spec §1).
 - **Owner's requirements** — instructions the machine's owner records on the machine, shown on each of its issues.
 - **Watcher** — a signed-in person subscribed to notifications for the issue.
 - **Section tabs** — on mobile only, the three tabs that split the page below the header: **Issue**, **Details**, **Other issues**. They are in-page state, not routes: the URL never names a tab.
@@ -142,7 +143,7 @@
 - **11.1** The section tabs sit directly under the header: **Issue**, **Details**, **Other issues** followed by a count badge of other open issues, shown at 0 when there are none. A tab label never includes the machine's name. The Other issues tab is always present.
 - **11.2** Issue is the default tab. Every arrival at the page — a typed or shared URL, a link within PinPoint, or a notification (§2.6) — opens the Issue tab.
 - **11.3** The Issue tab shows the initial report (§5), the owner's requirements (§6), and Activity (§7).
-- **11.4** The Details tab shows two cards: the field rows (§9.1), then the context rows Machine, Owner, Reported, Updated, and Watching.
+- **11.4** The Details tab shows two cards: the field rows (§9.1), then the context rows Machine, Owner, Reported, Updated, and Watching. The Repair documents section follows them when it is shown (repair documents spec §3.5).
 - **11.5** The Other issues tab shows the Other issues list (§10).
 - **11.6** At 320×568 the initial report begins above the fold on the Issue tab.
 - **11.7** The section tabs are in-page state, not URL routes: no link ever opens the page on the Details or Other issues tab. The design bible's tab convention records this page as a deliberate exception.
@@ -153,7 +154,7 @@
 
 - **12.1** The page has two panes, about 1120px wide in total: a main pane and a right column of about 320px.
 - **12.2** The main pane holds the header, the initial report, the owner's requirements, Activity, and the inline comment box.
-- **12.3** The right column holds Details — the field rows, then the context rows Machine, Owner, Reported, Updated, and Watching, the same rows as mobile's Details tab — followed by Other issues.
+- **12.3** The right column holds Details — the field rows, then the context rows Machine, Owner, Reported, Updated, and Watching, the same rows as mobile's Details tab — followed by the Repair documents section when it is shown, then Other issues.
 - **12.4** Desktop has no section tabs.
 - **12.5** The design bible's page archetypes assign issue detail a two-pane layout with a right column.
 
@@ -183,6 +184,7 @@ None.
 | Requirement | Code today | Resolution |
 | :-- | :-- | :-- |
 | §2.5–§2.6 | Email and in-app notification links are the bare issue URL; only Discord links add the comment's anchor, and field-change notifications carry no system event id to anchor to. | PP-4g43 |
+| §11.4, §12.3 | Not built: the page shows no Repair documents section. | #2923 |
 
 ---
 
@@ -192,6 +194,7 @@ Changes to this document. Divergence-table rows are working state and are not lo
 
 | Date | Change |
 | :-- | :-- |
+| 2027-01-01 | §1, §11.4, and §12.3 add the Repair documents section: at the end of mobile's Details tab, and between Details and Other issues on desktop. |
 | 2026-10-05 | §4.4: a title is one line; every write path saves line breaks and runs of whitespace as a single space. |
 | 2026-10-04 | The link to a machine's other issues uses the canonical Machine Presence parameter (§10.3). |
 | 2026-10-03 | §7.5 names a person in a system event by their current name, or Former user once their account is deleted. |

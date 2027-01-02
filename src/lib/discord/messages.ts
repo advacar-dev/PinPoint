@@ -9,10 +9,7 @@ import type { RecipientReason } from "~/lib/notifications/events";
 import { buildResourceUrl } from "~/lib/notifications/resource-url";
 import { pinballmapLocationUrl } from "~/lib/pinballmap/public-url";
 
-export {
-  formatDiscordImprovementNotice,
-  formatDiscordWelcomeMessage,
-} from "~/lib/discord/system-messages";
+export { formatDiscordWelcomeMessage } from "~/lib/discord/system-messages";
 
 /** Discord's message length limit, in characters. */
 export const DISCORD_MAX_MESSAGE_LENGTH = 2000;

@@ -67,10 +67,6 @@ export function getMachinePresenceStyles(
   return styles[status];
 }
 
-export function isOnTheFloor(status: MachinePresenceStatus): boolean {
-  return status === "on_the_floor";
-}
-
 /**
  * Removed is the archived presence state (PP-s363). The SQL counterpart is
  * `machineNotRemoved()` in `~/lib/machines/queries`.

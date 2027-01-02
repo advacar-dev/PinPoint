@@ -28,7 +28,7 @@ type RequiredEnvGroup = readonly [primary: string, ...aliases: string[]];
 const REQUIRED_ALL_DEPLOYMENTS: readonly RequiredEnvGroup[] = [
   ["UNSUBSCRIBE_SIGNING_SECRET"],
   ["POSTGRES_URL"],
-  ["SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY"],
+  ["SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY"],
   ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_URL"],
   ["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY"],
 ];
@@ -188,7 +188,7 @@ const nextConfig: NextConfig = {
       // canonical target can move without browsers hard-caching the redirect.
       {
         source: "/rq",
-        destination: "/report/quick",
+        destination: "/report/multiple",
         permanent: false,
       },
       // Retired Owner Collections (spec collections-and-tags 6.5). A person's
