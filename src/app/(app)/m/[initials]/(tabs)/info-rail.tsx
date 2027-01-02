@@ -16,6 +16,8 @@ interface InfoRailProps {
   topScoresSlot?: React.ReactNode;
   /** PinTips tip card slot (spec pintips 4.1), after Top scores. */
   tipSlot?: React.ReactNode;
+  /** Rules & guides card slot (spec rules-and-guides 4.1), after the tip card. */
+  guidesSlot?: React.ReactNode;
   /**
    * The game's model identity — normally the Pinball Map catalog title (e.g.
    * "Godzilla (Premium)"), or a hand-entered name for a machine their catalog
@@ -135,8 +137,8 @@ const LABEL =
 
 /**
  * InfoRail — the Info tab's reference cluster: Tags, then the Details card
- * (Model, Pinball Map standing, owner), Top scores, the tip card, and Ask
- * PinBrain. The machine description is
+ * (Model, Pinball Map standing, owner), Top scores, the tip card, Rules &
+ * guides, and Ask PinBrain. The machine description is
  * not here: it leads the main column, because a long one stretched this
  * 320px rail far past the main column's height. Renders as the desktop
  * right rail and folds inline on mobile (the caller controls placement + gap;
@@ -157,6 +159,7 @@ export function InfoRail({
   addedAt,
   topScoresSlot,
   tipSlot,
+  guidesSlot,
   modelName,
   manufacturer,
   year,
@@ -350,8 +353,10 @@ export function InfoRail({
 
       {tipSlot}
 
-      {/* Its own full-width row after the tip card, or where the tip card
-          would be (pinbrain spec §2.2–§2.3). */}
+      {guidesSlot}
+
+      {/* Its own full-width row after the cards above
+          (pinbrain spec §2.2–§2.3). */}
       <AskPinBrainButton className="h-11 w-full md:h-9" />
     </>
   );

@@ -14,6 +14,7 @@ import {
 import {
   getMachineCredits,
   getMachineForLayout,
+  getMachineGuides,
   getMachinePinTips,
   getMachineTags,
 } from "../_data";
@@ -21,6 +22,7 @@ import {
   getSameTitleMachines,
   type SameTitleMachine,
 } from "~/lib/pinballmap/same-title";
+import { GuidesCard } from "../guides-card";
 import { PinTipCard } from "../pin-tip-card";
 import { pinballmapLocationUrl } from "~/lib/pinballmap/public-url";
 import { getPinballMapState } from "~/lib/pinballmap/state";
@@ -194,6 +196,7 @@ export default async function MachineInfoTab({
     tagGroups,
     credits,
     pinTips,
+    guides,
   ] = await Promise.all([
     pbmStatePromise,
     sameTitlePromise,
@@ -206,6 +209,7 @@ export default async function MachineInfoTab({
     canTag ? listTags() : Promise.resolve(null),
     getMachineCredits(machine),
     getMachinePinTips(machine.pinballmapTitle?.opdbId ?? null),
+    getMachineGuides(machine.pinballmapTitle?.opdbId ?? null),
   ]);
   const configured = pbmState?.locationId != null;
   const snapshot = configured ? (pbmState.snapshotJson ?? null) : null;
@@ -289,6 +293,7 @@ export default async function MachineInfoTab({
           />
         ) : null
       }
+      guidesSlot={<GuidesCard guides={guides} variant="rail" />}
       pinballmap={{
         locationUrl:
           pbmState?.locationId != null

@@ -482,7 +482,7 @@ describe("submitPublicIssueAction — single-line titles (integration)", () => {
   });
 });
 
-describe("submitPublicIssueAction — anonymous redirect & anti-enumeration (integration)", () => {
+describe("submitPublicIssueAction — signed-out confirmation (integration)", () => {
   setupTestDb();
 
   beforeEach(() => {
@@ -490,7 +490,7 @@ describe("submitPublicIssueAction — anonymous redirect & anti-enumeration (int
     mockGetUser.mockResolvedValue({ data: { user: null } });
   });
 
-  async function expectActionRedirect(formData: FormData): Promise<URL> {
+  async function expectActionRedirect(formData: FormData): Promise<string> {
     const { redirect } = await import("next/navigation");
     vi.mocked(redirect).mockImplementationOnce((url: string) => {
       throw Object.assign(new Error("NEXT_REDIRECT"), {
@@ -498,98 +498,89 @@ describe("submitPublicIssueAction — anonymous redirect & anti-enumeration (int
       });
     });
 
-    let caught: unknown;
-    try {
-      await submitPublicIssueAction({ error: "" }, formData);
-    } catch (error) {
-      caught = error;
-    }
+    await expect(
+      submitPublicIssueAction({ error: "" }, formData)
+    ).rejects.toThrow("NEXT_REDIRECT");
 
-    expect(caught).toBeInstanceOf(Error);
     expect(vi.mocked(redirect)).toHaveBeenCalledOnce();
-    const target = vi.mocked(redirect).mock.calls[0]?.[0] ?? "";
-    return new URL(target, "http://localhost");
+    return vi.mocked(redirect).mock.calls[0]?.[0] ?? "";
   }
 
-  it("redirects anonymous name + email submission to /report/success with signup pre-fill params", async () => {
-    const owner = await seedUser("member");
-    const machine = await seedMachine(owner.id);
+  // `accountEmail` seeds an account with that address, so the form is filled in
+  // with an address that already belongs to someone.
+  it.each([
+    {
+      name: "name and a new email",
+      fields: {
+        firstName: "John",
+        lastName: "Smith",
+        email: "reporter-anon@example.com",
+      },
+      accountEmail: null,
+      saved: {
+        reportedBy: null,
+        reporterName: "John Smith",
+        reporterEmail: "reporter-anon@example.com",
+      },
+    },
+    {
+      name: "name and an account's email",
+      fields: {
+        firstName: "John",
+        lastName: "Smith",
+        email: "Existing-Account@example.com",
+      },
+      accountEmail: "existing-account@example.com",
+      saved: {
+        reportedBy: null,
+        reporterName: "John Smith",
+        reporterEmail: "existing-account@example.com",
+      },
+    },
+    {
+      name: "name only",
+      fields: { firstName: "Jane", lastName: "Reporter" },
+      accountEmail: null,
+      saved: {
+        reportedBy: null,
+        reporterName: "Jane Reporter",
+        reporterEmail: null,
+      },
+    },
+    {
+      name: "no identity",
+      fields: {},
+      accountEmail: null,
+      saved: { reportedBy: null, reporterName: null, reporterEmail: null },
+    },
+  ])(
+    "saves a report with $name as a guest report and lands on the same page",
+    async ({ fields, accountEmail, saved }) => {
+      const db = await getTestDb();
+      const owner = await seedUser("member");
+      const machine = await seedMachine(owner.id);
+      if (accountEmail) {
+        await db
+          .insert(userProfiles)
+          .values(createTestUser({ id: randomUUID(), email: accountEmail }));
+      }
 
-    const fd = makeFormData({ machineId: machine.id });
-    fd.set("firstName", "John");
-    fd.set("lastName", "Smith");
-    fd.set("email", "reporter-anon@example.com");
+      const fd = makeFormData({ machineId: machine.id });
+      for (const [key, value] of Object.entries(fields)) fd.set(key, value);
 
-    const url = await expectActionRedirect(fd);
-    expect(url.pathname).toBe("/report/success");
-    expect(url.searchParams.get("new_pending")).toBe("true");
-    expect(url.searchParams.get("firstName")).toBe("John");
-    expect(url.searchParams.get("lastName")).toBe("Smith");
-    expect(url.searchParams.get("email")).toBe("reporter-anon@example.com");
+      expect(await expectActionRedirect(fd)).toBe("/report/success");
 
-    const db = await getTestDb();
-    const persisted = await db.query.issues.findFirst({
-      where: eq(issues.machineInitials, machine.initials),
-      columns: { reporterName: true, reporterEmail: true },
-    });
-    expect(persisted).toEqual({
-      reporterName: "John Smith",
-      reporterEmail: "reporter-anon@example.com",
-    });
-  });
-
-  it("redirects anonymous name-only submission to /report/success without an email param", async () => {
-    const owner = await seedUser("member");
-    const machine = await seedMachine(owner.id);
-
-    const fd = makeFormData({ machineId: machine.id });
-    fd.set("firstName", "Jane");
-    fd.set("lastName", "Reporter");
-
-    const url = await expectActionRedirect(fd);
-    expect(url.pathname).toBe("/report/success");
-    expect(url.searchParams.get("new_pending")).toBe("true");
-    expect(url.searchParams.get("firstName")).toBe("Jane");
-    expect(url.searchParams.get("lastName")).toBe("Reporter");
-    expect(url.searchParams.has("email")).toBe(false);
-
-    const db = await getTestDb();
-    const persisted = await db.query.issues.findFirst({
-      where: eq(issues.machineInitials, machine.initials),
-      columns: { reporterName: true, reporterEmail: true },
-    });
-    expect(persisted).toEqual({
-      reporterName: "Jane Reporter",
-      reporterEmail: null,
-    });
-  });
-
-  it("redirects plain anonymous submission to /report/success without new_pending", async () => {
-    const owner = await seedUser("member");
-    const machine = await seedMachine(owner.id);
-
-    const url = await expectActionRedirect(
-      makeFormData({ machineId: machine.id })
-    );
-    expect(url.pathname).toBe("/report/success");
-    expect(url.searchParams.has("new_pending")).toBe(false);
-  });
-
-  it("silently redirects without creating an issue when anonymous email matches an active user", async () => {
-    const existing = await seedUser("member");
-    const machine = await seedMachine(existing.id);
-
-    const fd = makeFormData({ machineId: machine.id });
-    fd.set("email", existing.email.toUpperCase());
-
-    const url = await expectActionRedirect(fd);
-    expect(url.pathname).toBe("/report/success");
-    expect(url.searchParams.has("new_pending")).toBe(false);
-
-    const db = await getTestDb();
-    const rows = await db.query.issues.findMany({
-      where: eq(issues.machineInitials, machine.initials),
-    });
-    expect(rows).toEqual([]);
-  });
+      const rows = await db.query.issues.findMany({
+        where: eq(issues.machineInitials, machine.initials),
+        columns: { reportedBy: true, reporterName: true, reporterEmail: true },
+      });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        ...saved,
+        reporterEmail: saved.reporterEmail
+          ? expect.stringMatching(new RegExp(`^${saved.reporterEmail}$`, "i"))
+          : null,
+      });
+    }
+  );
 });

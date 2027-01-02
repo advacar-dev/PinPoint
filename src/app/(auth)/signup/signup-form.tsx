@@ -12,17 +12,12 @@ import { signupAction, type SignupResult } from "~/app/(auth)/actions";
 import { NameFields } from "../name-fields";
 
 interface SignupFormProps {
-  initialData?:
-    | {
-        email?: string;
-        firstName?: string;
-        lastName?: string;
-      }
-    | undefined;
+  /** From an invite link: filled in and locked. */
+  invitedEmail?: string | undefined;
 }
 
 export function SignupForm({
-  initialData,
+  invitedEmail,
 }: SignupFormProps): React.JSX.Element {
   const [state, formAction, isPending] = useActionState<
     SignupResult | undefined,
@@ -73,10 +68,7 @@ export function SignupForm({
         </Alert>
       )}
 
-      <NameFields
-        firstName={initialData?.firstName}
-        lastName={initialData?.lastName}
-      />
+      <NameFields />
 
       {/* Email */}
       <div className="space-y-2">
@@ -94,8 +86,8 @@ export function SignupForm({
           required
           enterKeyHint="done"
           className="bg-surface-variant"
-          defaultValue={initialData?.email}
-          readOnly={!!initialData?.email}
+          defaultValue={invitedEmail}
+          readOnly={!!invitedEmail}
         />
       </div>
 

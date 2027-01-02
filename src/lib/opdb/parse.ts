@@ -5,6 +5,7 @@
  * than trusted. A malformed entry is skipped, and a value outside OPDB's known
  * vocabulary becomes null — it then produces no tag instead of an unlabeled one.
  */
+import { GUIDE_SOURCES, NO_GUIDE_LINKS, type OpdbGuideLinks } from "./guides";
 import {
   OPDB_DISPLAY_TYPES,
   OPDB_MACHINE_TYPES,
@@ -52,10 +53,37 @@ function parsePerson(raw: unknown): OpdbPerson | null {
   return { personId, name, role, index };
 }
 
+/** A link kept only when it is https and on the source's own host (spec rules-and-guides 2.8). */
+function parseGuideUrl(raw: unknown, host: string): string | null {
+  const value = asString(raw);
+  if (value === null || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  // Comparing origins leaves out sign-in details, which are refused separately.
+  const allowed =
+    url.origin === `https://${host}` && !url.username && !url.password;
+  return allowed ? url.href : null;
+}
+
+/** The guide links one entry lists itself, whatever its level. */
+function parseGuideLinks(entry: Record<string, unknown>): OpdbGuideLinks {
+  const links = { ...NO_GUIDE_LINKS };
+  for (const { key, exportField, host } of GUIDE_SOURCES) {
+    links[key] = parseGuideUrl(entry[exportField], host);
+  }
+  return links;
+}
+
+/** `G…-M…-A…` → itself, then `G…-M…`, then `G…`. */
+function opdbIdChain(opdbId: string): string[] {
+  const parts = opdbId.split("-");
+  return parts.map((_, i) => parts.slice(0, parts.length - i).join("-"));
+}
+
 /**
  * One export entry, or null when it is not a machine or alias entry PinPoint
  * can use. Group-only entries (`G…` with no machine part) are skipped: OPDB
- * leaves type, display, player count and credits blank on them.
+ * leaves type, display, player count and credits blank on them. Guide links are
+ * the entry's own only; {@link parseOpdbExport} adds the ones it inherits.
  */
 export function parseOpdbEntry(raw: unknown): OpdbMachine | null {
   const r = asRecord(raw);
@@ -81,6 +109,7 @@ export function parseOpdbEntry(raw: unknown): OpdbMachine | null {
     display: asDisplayType(r["display"]),
     playerCount: playerCount !== null && playerCount > 0 ? playerCount : null,
     people,
+    ...parseGuideLinks(r),
   };
 }
 
@@ -92,6 +121,10 @@ export function parseOpdbEntry(raw: unknown): OpdbMachine | null {
  * Entries are unique by OPDB ID, the later one winning. A repeated ID would
  * otherwise fail the whole upsert, since one statement cannot update the same
  * row twice, and every daily refresh after it would fail the same way.
+ *
+ * OPDB lists a guide link on the game, the machine, or the alias, so each
+ * machine takes the link nearest to it in that chain (spec rules-and-guides
+ * 2.6). Game entries are read here because they are not stored.
  */
 export function parseOpdbExport(raw: unknown): OpdbMachine[] {
   const entries = asRecord(raw)?.["entries"];
@@ -99,11 +132,25 @@ export function parseOpdbExport(raw: unknown): OpdbMachine[] {
     throw new Error("OPDB export payload missing entries array");
   }
   const byId = new Map<string, OpdbMachine>();
+  const linksById = new Map<string, OpdbGuideLinks>();
   for (const entry of entries) {
+    const r = asRecord(entry);
+    const opdbId = asString(r?.["opdbId"]);
+    if (r && opdbId !== null) linksById.set(opdbId, parseGuideLinks(r));
     const machine = parseOpdbEntry(entry);
     if (machine) byId.set(machine.opdbId, machine);
   }
-  return [...byId.values()];
+  return [...byId.values()].map((machine) => {
+    const resolved = { ...machine };
+    const chain = opdbIdChain(machine.opdbId);
+    for (const { key } of GUIDE_SOURCES) {
+      resolved[key] =
+        chain
+          .map((id) => linksById.get(id)?.[key])
+          .find((url) => url != null) ?? null;
+    }
+    return resolved;
+  });
 }
 
 /**

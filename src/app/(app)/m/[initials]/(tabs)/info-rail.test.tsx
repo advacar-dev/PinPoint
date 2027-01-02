@@ -281,7 +281,7 @@ describe("InfoRail", () => {
     expect(screen.getByText("Top Scores Content")).toBeInTheDocument();
   });
 
-  it("puts Ask PinBrain directly after the tip card (pinbrain spec 2.2)", () => {
+  it("puts the guides card after the tip card and Ask PinBrain last (pinbrain spec 2.2)", () => {
     const { container } = render(
       <div>
         <InfoRail
@@ -300,6 +300,7 @@ describe("InfoRail", () => {
             manageHref: null,
           }}
           tipSlot={<div data-testid="test-tip">Tip</div>}
+          guidesSlot={<div data-testid="test-guides">Guides</div>}
         />
       </div>
     );
@@ -308,10 +309,12 @@ describe("InfoRail", () => {
     expect(link).toHaveAttribute("target", "_blank");
     const rail = container.firstElementChild;
     expect(rail?.lastElementChild).toBe(link);
-    expect(link.previousElementSibling).toBe(screen.getByTestId("test-tip"));
+    const guides = screen.getByTestId("test-guides");
+    expect(link.previousElementSibling).toBe(guides);
+    expect(guides.previousElementSibling).toBe(screen.getByTestId("test-tip"));
   });
 
-  it("shows Ask PinBrain where the tip card would be when there are no tips (2.3)", () => {
+  it("shows Ask PinBrain when there are no tips or guides (2.3)", () => {
     renderRail();
     expect(
       screen.getByRole("link", { name: /ask pinbrain/i })

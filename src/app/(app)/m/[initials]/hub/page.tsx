@@ -2,6 +2,7 @@ import type React from "react";
 import { notFound } from "next/navigation";
 import {
   getMachineForLayout,
+  getMachineGuides,
   getMachinePinTips,
 } from "~/app/(app)/m/[initials]/_data";
 import {
@@ -25,11 +26,12 @@ export default async function MachineScanHubPage({
   const { machine } = await getMachineForLayout(initials);
   if (!machine) notFound();
 
-  const [scores, pinTips] = await Promise.all([
+  const [scores, pinTips, guides] = await Promise.all([
     machine.iscoredGameId
       ? getTopScoresForMachine(machine.iscoredGameId, 3)
       : Promise.resolve([]),
     getMachinePinTips(machine.pinballmapTitle?.opdbId ?? null),
+    getMachineGuides(machine.pinballmapTitle?.opdbId ?? null),
   ]);
 
   return (
@@ -60,6 +62,7 @@ export default async function MachineScanHubPage({
         machine.iscoredGameId ? getGameUrl(machine.iscoredGameId) : null
       }
       pinTips={pinTips}
+      guides={guides}
       fromApron={source === "apron"}
     />
   );

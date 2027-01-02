@@ -58,9 +58,7 @@
 
 ## Known divergences
 
-| Requirement | Divergence                               | Resolution |
-| :---------- | :--------------------------------------- | :--------- |
-| §3.9        | Not built: the hub shows no guides card. | #2922      |
+_None — the current implementation matches this spec._
 
 ## Changelog
 

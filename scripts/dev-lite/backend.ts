@@ -172,14 +172,21 @@ export async function startLiteBackend(
     );
 
     const postgresUrl = `postgresql://postgres:postgres@${HOST}:${String(pgPort)}/postgres`;
+    // The first time postgres.js meets an extension type such as citext, it
+    // pauses that query and looks types up on a second connection. Inside a
+    // transaction that never finishes here: the second connection waits for the
+    // transaction. Without the lookup, only arrays of extension types, enums or
+    // domains (the schema has none) differ: they are read as text.
+    const appUrl = `${postgresUrl}?fetch_types=false`;
     const apiUrl = `http://${HOST}:${String(apiPort)}`;
     // Exported values win over .env.local, so list every variable that could
     // otherwise point part of the app at a real stack or service.
     const env: Record<string, string> = {
-      POSTGRES_URL: postgresUrl,
+      POSTGRES_URL: appUrl,
+      // For psql and pg_dump, which refuse a URL with a postgres.js option.
       POSTGRES_URL_NON_POOLING: postgresUrl,
-      POSTGRES_POOLER_URL: postgresUrl,
-      POSTGRES_URL_READONLY: postgresUrl,
+      POSTGRES_POOLER_URL: appUrl,
+      POSTGRES_URL_READONLY: appUrl,
       SUPABASE_URL: apiUrl,
       NEXT_PUBLIC_SUPABASE_URL: apiUrl,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE_KEY,
