@@ -542,8 +542,8 @@ export const pinballmapCatalog = pgTable(
 /**
  * Local copy of the Open Pinball Database's daily export (PP-wqit.12), keyed by
  * full OPDB ID. Holds only the machine and alias entries and only the fields
- * Pinball Map's catalog does not relay: type, display, player count, and people
- * credits. A catalog title reaches its row through `pinballmap_catalog.opdb_id`
+ * Pinball Map's catalog does not relay: type, display, player count, people
+ * credits, and links to rules guides. A catalog title reaches its row through `pinballmap_catalog.opdb_id`
  * (not a foreign key: an alias missing here falls back to its machine-level ID,
  * see `~/lib/opdb/records`). Refreshed daily by /api/cron/refresh-opdb; read at
  * render time, never fetched per request (spec collections-and-tags 9.1).
@@ -557,6 +557,14 @@ export const opdbMachines = pgTable(
     display: text("display", { enum: OPDB_DISPLAY_TYPES }),
     playerCount: integer("player_count"),
     people: jsonb("people").$type<OpdbPerson[]>().notNull().default([]),
+    // Rules guides on other sites (spec rules-and-guides 2). OPDB lists each
+    // link on the game, the machine, or the alias, and game entries have no row
+    // here, so a row holds the link that applies to it after looking up that
+    // chain. Null when there is none.
+    pinballPrimerUrl: text("pinball_primer_url"),
+    pinballCardsUrl: text("pinball_cards_url"),
+    bobsGuideUrl: text("bobs_guide_url"),
+    rulesheetUrl: text("rulesheet_url"),
     refreshedAt: timestamp("refreshed_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
