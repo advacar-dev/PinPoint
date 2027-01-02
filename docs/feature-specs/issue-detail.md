@@ -143,7 +143,7 @@
 - **11.1** The section tabs sit directly under the header: **Issue**, **Details**, **Other issues** followed by a count badge of other open issues, shown at 0 when there are none. A tab label never includes the machine's name. The Other issues tab is always present.
 - **11.2** Issue is the default tab. Every arrival at the page — a typed or shared URL, a link within PinPoint, or a notification (§2.6) — opens the Issue tab.
 - **11.3** The Issue tab shows the initial report (§5), the owner's requirements (§6), and Activity (§7).
-- **11.4** The Details tab shows two cards: the field rows (§9.1), then the context rows Machine, Owner, Reported, Updated, and Watching. The Repair documents section follows them when it is shown (repair documents spec §3.5, §5.1).
+- **11.4** The Details tab shows two cards: the field rows (§9.1), then the context rows Machine, Owner, Reported, Updated, and Watching. The Repair documents section follows them when it is shown (repair documents spec §3.5).
 - **11.5** The Other issues tab shows the Other issues list (§10).
 - **11.6** At 320×568 the initial report begins above the fold on the Issue tab.
 - **11.7** The section tabs are in-page state, not URL routes: no link ever opens the page on the Details or Other issues tab. The design bible's tab convention records this page as a deliberate exception.

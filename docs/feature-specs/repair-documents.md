@@ -39,12 +39,12 @@
 ## 4. Opening a document
 
 - **4.1** Selecting a row opens the document in a new tab.
-- **4.2** When the document can't be opened, including when Kineticist's download limit has been reached, the viewer sees an error that says so.
+- **4.2** When the document can't be opened, including when Kineticist's download limit has been reached, the viewer sees an error that says so. (Verified 2027-01-01: the free tier allows 1,000 requests a day, and downloads count against it. This may change.)
 - **4.3** PinPoint's Kineticist key is never sent to a viewer's browser.
 
 ## 5. Access
 
-- **5.1** Only signed-in viewers see the section and can open its documents. Signed-out visitors see nothing in its place. Every download counts against PinPoint's daily allowance. (Verified 2027-01-01: 1,000 requests a day on the free tier. This may change.)
+- **5.1** The section is shown to every viewer, signed in or not, and every viewer can open its documents.
 - **5.2** PinPoint offers no way to add, edit, or hide a repair document.
 
 ## 6. Placement
@@ -62,4 +62,4 @@
 
 | Date | Change |
 | :-- | :-- |
-| 2027-01-01 | Initial draft: Kineticist's manuals, schematics, parts lists, and instruction cards for the machine's exact model, a daily stored list, the section and its credit, signed-in access, and placement on the issue detail page. |
+| 2027-01-01 | Initial draft: Kineticist's manuals, schematics, parts lists, and instruction cards for the machine's exact model, a daily stored list, the section and its credit, access for every viewer, and placement on the issue detail page. |
