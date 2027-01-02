@@ -23,21 +23,6 @@ const walkCauseChain = (error: unknown): Error[] => {
 };
 
 /**
- * Returns true when any Error in the cause chain has a string `code` property.
- *
- * Intentionally NOT a type guard — narrowing `error` to `Error & { code: string }`
- * would be a lie when the matching link is on `error.cause` (the outer error
- * still has no `code`). Callers that need the actual code must use
- * `getPostgresErrorCode(error)` or `isPgErrorCode(error, "23505")`.
- */
-export const isPostgresError = (error: unknown): boolean => {
-  for (const link of walkCauseChain(error)) {
-    if ("code" in link && typeof link.code === "string") return true;
-  }
-  return false;
-};
-
-/**
  * Returns the first string `code` found by walking the cause chain.
  *
  * Use this when you need the actual SQL error code (e.g. "23505", "23503")
@@ -99,7 +84,7 @@ export const getPostgresErrorConstraint = (
 ): string | undefined => {
   for (const link of walkCauseChain(error)) {
     // Checked separately rather than via a key list so `in` narrows each access
-    // — no cast, matching `isPostgresError` above (CORE-TS-007).
+    // — no cast, matching `getPostgresErrorCode` above (CORE-TS-007).
     if ("constraint_name" in link && typeof link.constraint_name === "string") {
       return link.constraint_name;
     }

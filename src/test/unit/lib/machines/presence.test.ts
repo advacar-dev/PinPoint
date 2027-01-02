@@ -2,9 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   getMachinePresenceLabel,
   getMachinePresenceStyles,
-  isOnTheFloor,
   VALID_MACHINE_PRESENCE_STATUSES,
-  type MachinePresenceStatus,
 } from "~/lib/machines/presence";
 
 describe("getMachinePresenceLabel", () => {
@@ -30,24 +28,6 @@ describe("getMachinePresenceStyles", () => {
     const onFloor = getMachinePresenceStyles("on_the_floor");
     const removed = getMachinePresenceStyles("removed");
     expect(onFloor).not.toBe(removed);
-  });
-});
-
-describe("isOnTheFloor", () => {
-  it("returns true for on_the_floor", () => {
-    expect(isOnTheFloor("on_the_floor")).toBe(true);
-  });
-
-  it("returns false for all other statuses", () => {
-    const others: MachinePresenceStatus[] = [
-      "off_the_floor",
-      "on_loan",
-      "pending_arrival",
-      "removed",
-    ];
-    for (const status of others) {
-      expect(isOnTheFloor(status)).toBe(false);
-    }
   });
 });
 

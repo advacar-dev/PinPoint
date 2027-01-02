@@ -30,7 +30,6 @@ export interface CleanupResult {
  * Sources:
  * - `user_profiles.avatar_url` (avatar uploads)
  * - `issue_images.full_image_url` (issue image originals)
- * - `issue_images.cropped_image_url` (issue image crops)
  */
 async function getReferencedBlobUrls(): Promise<Set<string>> {
   const urls = new Set<string>();
@@ -45,17 +44,13 @@ async function getReferencedBlobUrls(): Promise<Set<string>> {
     if (row.url) urls.add(row.url);
   }
 
-  // Full and cropped image URLs from issue images (including soft-deleted)
+  // Image URLs from issue images (including soft-deleted)
   const images = await db
-    .select({
-      fullUrl: issueImages.fullImageUrl,
-      croppedUrl: issueImages.croppedImageUrl,
-    })
+    .select({ fullUrl: issueImages.fullImageUrl })
     .from(issueImages);
 
   for (const row of images) {
     urls.add(row.fullUrl);
-    if (row.croppedUrl) urls.add(row.croppedUrl);
   }
 
   return urls;

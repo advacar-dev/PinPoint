@@ -118,9 +118,6 @@ export async function submitFormAndWaitForRedirect(
     awayFrom?: string;
     /** Maximum time to wait for redirect (default: 60000ms for Safari) */
     timeout?: number;
-    // expectedIssueTitle is kept for call-site compatibility but no longer used.
-    /** @deprecated No longer used; kept for API compatibility */
-    expectedIssueTitle?: string;
   }
 ): Promise<void> {
   const awayFrom = options?.awayFrom ?? new URL(page.url()).pathname;

@@ -6,12 +6,3 @@ export function formatDiscordWelcomeMessage(siteUrl: string): string {
     `[Review notification settings](${siteUrl}/settings/notifications)`,
   ].join("\n");
 }
-
-export function formatDiscordImprovementNotice(siteUrl: string): string {
-  return [
-    "**Discord notifications have been improved**",
-    "Messages now include clearer context and links. Your notification choices haven’t changed.",
-    "",
-    `[Review or disable Discord notifications](${siteUrl}/settings/notifications)`,
-  ].join("\n");
-}
