@@ -71,6 +71,20 @@ describe("mcp_custom_access_token_hook", () => {
     expect(unknown?.result.claims.aud).toBe("authenticated");
   });
 
+  it("can read who needs the second step, and no email addresses", async () => {
+    const [profile] = await authAdminSql<{ role: string; required: boolean }[]>`
+      SELECT role, second_step_required AS required
+      FROM public.user_profiles
+      WHERE role = 'admin'
+      LIMIT 1
+    `;
+    expect(profile).toEqual({ role: "admin", required: false });
+
+    await expect(
+      authAdminSql`SELECT email FROM public.user_profiles LIMIT 1`
+    ).rejects.toMatchObject({ code: "42501" });
+  });
+
   it("refuses API roles even if Supabase re-grants function execution", async () => {
     await expect(
       sql.begin(async (transaction) => {

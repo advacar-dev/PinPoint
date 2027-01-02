@@ -155,6 +155,13 @@ export const userProfiles = pgTable(
     isOrganizationAccount: boolean("is_organization_account")
       .notNull()
       .default(false),
+    /**
+     * The person turned the second sign-in step on for themself (accounts
+     * 4.1). Admins always need it, whatever this says.
+     */
+    secondStepRequired: boolean("second_step_required")
+      .notNull()
+      .default(false),
     termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
