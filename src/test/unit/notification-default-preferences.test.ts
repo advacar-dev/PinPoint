@@ -31,7 +31,6 @@ describe("buildDefaultPrefs", () => {
       discordNotifyOnNewIssue: true,
       discordNoticeVersion: 0,
       discordOnboardedAt: null,
-      discordNoticeLeaseId: null,
     });
   });
 });
