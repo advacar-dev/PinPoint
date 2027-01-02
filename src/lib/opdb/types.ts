@@ -1,10 +1,12 @@
+import type { OpdbGuideLinks } from "./guides";
+
 /**
  * Open Pinball Database (OPDB) — the fields PinPoint keeps from OPDB's daily
  * export (PP-wqit.12).
  *
  * Pinball Map's catalog already relays some OPDB data (name, year, IDs, image).
- * The rest — machine type, display type, player count, and people credits —
- * comes only from OPDB, so PinPoint stores a copy of the export and reads that
+ * The rest — machine type, display type, player count, people credits, and
+ * rules guide links — comes only from OPDB, so PinPoint stores a copy of the export and reads that
  * copy at render time. Spec: docs/feature-specs/collections-and-tags.md §9.
  */
 
@@ -35,7 +37,7 @@ export interface OpdbPerson {
 }
 
 /** A machine or alias entry from the export, reduced to what PinPoint keeps. */
-export interface OpdbMachine {
+export interface OpdbMachine extends OpdbGuideLinks {
   /** Full OPDB ID, `G…-M…` for a machine or `G…-M…-A…` for an alias. */
   opdbId: string;
   name: string;

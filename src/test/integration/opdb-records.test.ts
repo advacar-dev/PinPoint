@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { asDbOrTx, getTestDb, setupTestDb } from "~/test/setup/pglite";
 import { opdbMachines } from "~/server/db/schema";
+import { NO_GUIDE_LINKS } from "~/lib/opdb/guides";
 import type { OpdbMachine } from "~/lib/opdb/types";
 
 vi.mock("~/lib/opdb/export", () => ({
@@ -19,6 +20,7 @@ const godzilla: OpdbMachine = {
   display: "lcd",
   playerCount: 4,
   people: [{ personId: 1, name: "Keith Elwin", role: "design", index: 0 }],
+  ...NO_GUIDE_LINKS,
 };
 
 const funhouse: OpdbMachine = {
@@ -28,6 +30,7 @@ const funhouse: OpdbMachine = {
   display: "alphanumeric",
   playerCount: 4,
   people: [],
+  ...NO_GUIDE_LINKS,
 };
 
 /** The stored OPDB copy (PP-wqit.12, spec collections-and-tags 9.1). */
@@ -53,6 +56,34 @@ describe("OPDB records", () => {
     expect(byId.get("G5Dz7-Mq139")?.playerCount).toBe(2);
     // A row the later export omitted keeps its last values.
     expect(byId.get("GweeP-Ml9pZ")?.people).toEqual(godzilla.people);
+  });
+
+  it("drops guide links the next export no longer lists (spec rules-and-guides 2.3)", async () => {
+    const tx = asDbOrTx(await getTestDb());
+    const linked = {
+      pinballCardsUrl: "https://pinballcards.net/x",
+      rulesheetUrl: "https://pinballrulesheets.com/x",
+    };
+    vi.mocked(fetchOpdbExport).mockResolvedValue([
+      { ...godzilla, ...linked },
+      { ...funhouse, ...linked },
+    ]);
+    await refreshOpdbRecords(tx);
+    const ids = [godzilla.opdbId, funhouse.opdbId];
+    const before = await getOpdbRecords(tx, ids);
+    expect(before.get(godzilla.opdbId)).toMatchObject(linked);
+
+    // Funhouse loses one link; Godzilla is gone from the export altogether.
+    vi.mocked(fetchOpdbExport).mockResolvedValue([
+      { ...funhouse, rulesheetUrl: linked.rulesheetUrl },
+    ]);
+    await refreshOpdbRecords(tx);
+    const after = await getOpdbRecords(tx, ids);
+    expect(after.get(funhouse.opdbId)).toMatchObject({
+      ...NO_GUIDE_LINKS,
+      rulesheetUrl: linked.rulesheetUrl,
+    });
+    expect(after.get(godzilla.opdbId)).toMatchObject(NO_GUIDE_LINKS);
   });
 
   it("keeps the stored copy when the download fails", async () => {

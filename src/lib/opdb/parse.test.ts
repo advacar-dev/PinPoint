@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NO_GUIDE_LINKS } from "./guides";
 import { machineLevelOpdbId, parseOpdbEntry, parseOpdbExport } from "./parse";
 
 const funhouse = {
@@ -25,6 +26,7 @@ describe("parseOpdbEntry", () => {
         { personId: 10, name: "Pat Lawlor", role: "design", index: 0 },
         { personId: 9, name: "Larry DeMar", role: "design", index: 1 },
       ],
+      ...NO_GUIDE_LINKS,
     });
   });
 
@@ -81,6 +83,54 @@ describe("parseOpdbExport", () => {
     });
     expect(parsed).toHaveLength(1);
     expect(parsed[0]?.playerCount).toBe(2);
+  });
+
+  it("gives a machine its own, its machine's and its game's guide links, the nearest winning", () => {
+    const parsed = parseOpdbExport({
+      entries: [
+        { ...funhouse, opdbId: "GweeP-Ml9pZ-ARZoY" },
+        {
+          ...funhouse,
+          opdbId: "GweeP-Ml9pZ",
+          pinballRulesUrl: "https://pinballrulesheets.com/gz-premium",
+        },
+        { ...funhouse, pinballRulesUrl: "https://pinballrulesheets.com/fh" },
+        {
+          opdbId: "GweeP",
+          name: "Godzilla",
+          pinballRulesUrl: "https://pinballrulesheets.com/gz",
+          pinballCardsUrl: "https://pinballcards.net/gz",
+        },
+      ],
+    });
+    const godzilla = {
+      ...NO_GUIDE_LINKS,
+      rulesheetUrl: "https://pinballrulesheets.com/gz-premium",
+      pinballCardsUrl: "https://pinballcards.net/gz",
+    };
+    const byId = new Map(parsed.map((m) => [m.opdbId, m]));
+    expect([...byId.keys()]).not.toContain("GweeP");
+    expect(byId.get("GweeP-Ml9pZ-ARZoY")).toMatchObject(godzilla);
+    expect(byId.get("GweeP-Ml9pZ")).toMatchObject(godzilla);
+    expect(byId.get("G5Dz7-Mq139")).toMatchObject({
+      ...NO_GUIDE_LINKS,
+      rulesheetUrl: "https://pinballrulesheets.com/fh",
+    });
+  });
+
+  it.each([
+    "http://pinballprimer.org/fh",
+    "https://pinballprimer.org.evil.example/fh",
+    "https://evil.example/pinballprimer.org",
+    "https://pinballcards.net/fh",
+    "javascript:alert(1)",
+    "pinballprimer.org/fh",
+    42,
+  ])("drops a guide link that is not https on its own site: %s", (url) => {
+    const [machine] = parseOpdbExport({
+      entries: [{ ...funhouse, pinballPrimerUrl: url }],
+    });
+    expect(machine?.pinballPrimerUrl).toBeNull();
   });
 
   it("throws on a payload that is not the export", () => {

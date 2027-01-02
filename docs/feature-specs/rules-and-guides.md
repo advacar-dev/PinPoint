@@ -46,9 +46,7 @@
 
 ## Known divergences
 
-| Requirement | Divergence | Resolution |
-| :-- | :-- | :-- |
-| §2–§4 | Not built: PinPoint stores no guide links and shows no guides card. | #2922 |
+_None — the current implementation matches this spec._
 
 ## Changelog
 

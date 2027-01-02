@@ -31,6 +31,7 @@ describe("MachineScanHub", () => {
         scoreHref="https://www.iscored.info/?mode=public&user=apc&game=73"
         gameHref="https://www.iscored.info/apc?scrollTo=73"
         pinTips={null}
+        guides={[]}
         fromApron
       />
     );
@@ -68,6 +69,7 @@ describe("MachineScanHub", () => {
         scoreHref={null}
         gameHref={null}
         pinTips={null}
+        guides={[]}
         fromApron={false}
       />
     );
@@ -100,6 +102,7 @@ describe("MachineScanHub", () => {
         scoreHref={null}
         gameHref={null}
         pinTips={null}
+        guides={[]}
         fromApron={false}
       />
     );
@@ -116,6 +119,7 @@ describe("MachineScanHub", () => {
         scoreHref="https://www.iscored.info/?mode=public&user=apc&game=73"
         gameHref={null}
         pinTips={null}
+        guides={[]}
         fromApron={false}
       />
     );
@@ -151,6 +155,7 @@ describe("MachineScanHub", () => {
         scoreHref={null}
         gameHref={null}
         pinTips={null}
+        guides={[]}
         fromApron={false}
       />
     );
@@ -176,13 +181,14 @@ describe("MachineScanHub", () => {
         scoreHref={null}
         gameHref={null}
         pinTips={null}
+        guides={[]}
         fromApron={false}
       />
     );
     expect(screen.queryByTestId("hub-artwork-band")).not.toBeInTheDocument();
   });
 
-  it("places the tip card between Top scores and Open issues, and omits it without tips", () => {
+  it("places the tip and guides cards between Top scores and Open issues, and omits each when empty", () => {
     const { rerender } = render(
       <MachineScanHub
         machine={machine}
@@ -201,13 +207,25 @@ describe("MachineScanHub", () => {
           initialIndex: 0,
           href: "https://app.matchplay.events/opdb/entries/GweeP/pintips",
         }}
+        guides={[
+          {
+            name: "Rulesheet",
+            detail: "Full rules",
+            href: "https://pinballrulesheets.com/afm",
+          },
+        ]}
         fromApron={false}
       />
     );
     const headings = screen
       .getAllByRole("heading", { level: 2 })
       .map((h) => h.textContent);
-    expect(headings).toEqual(["Top scores", "PinTips", "Open issues · 1"]);
+    expect(headings).toEqual([
+      "Top scores",
+      "PinTips",
+      "Rules & guides",
+      "Open issues · 1",
+    ]);
 
     rerender(
       <MachineScanHub
@@ -216,9 +234,11 @@ describe("MachineScanHub", () => {
         scoreHref={null}
         gameHref={null}
         pinTips={null}
+        guides={[]}
         fromApron={false}
       />
     );
     expect(screen.queryByTestId("pintips-card")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("guides-card")).not.toBeInTheDocument();
   });
 });
