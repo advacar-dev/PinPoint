@@ -4,7 +4,7 @@
 #
 # No lock or retry: the worktree branches off a commit SHA, and
 # `git worktree add -b <new> <sha>` writes no branch.* config, so parallel
-# dispatches never contend on .git/config.lock. Slot allocation in the
+# dispatches never contend on .git/config.lock. Port allocation in the
 # post-checkout hook has its own lock (worktree_setup.dev_port).
 #
 # Invocation: Claude Code calls this hook as a WorktreeCreate hook. The hook contract is

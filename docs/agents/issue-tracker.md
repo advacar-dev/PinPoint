@@ -43,7 +43,7 @@ Perform GitHub issue, comment, and Project #1 writes via **`gh` CLI**:
 
 - **Lead with a 1-line summary** stating why the issue exists or what the comment records.
 - **Use short bullets with bold labels** (`**Context:**`, `**Acceptance:**`, `**Scope:**`, `**Verification:**`) instead of walls of prose.
-- **Sign every issue description and comment** on its final line with your harness name: `—Claude`, `—Antigravity`, or `—Codex`.
+- **Sign every issue description and comment** on its final line with your harness name: `—Claude` or `—Antigravity`.
 
 ## Closing timing
 

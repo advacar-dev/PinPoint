@@ -11,7 +11,7 @@ would normally select a new, empty one. This script looks the stack up by
 folder and passes its ID instead, which keeps one stack and its data until the
 worktree is removed or `destroy` is run.
 
-CI and Crabbox do not use this script: they run the classic mode on fixed ports,
+CI and other fixed-port runners do not use this script: they run the classic mode on fixed ports,
 with SUPABASE_EXPERIMENTAL_STACK_ENABLED=false.
 
 Also holds the helpers worktree_cleanup.py and worktree_reap.py share.
@@ -357,7 +357,7 @@ def main() -> int:
     if os.environ.get(STACK_MODE_ENV_KEY, "").strip().lower() in ("false", "0"):
         print(
             f"supabase-stack: {STACK_MODE_ENV_KEY} is off, so this environment "
-            "(CI or Crabbox) manages its own fixed-port stack.",
+            "(such as CI) manages its own fixed-port stack.",
             file=sys.stderr,
         )
         return 1

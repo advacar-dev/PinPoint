@@ -96,8 +96,8 @@ read before touching the PinballMap integration (`src/lib/pinballmap/`).
 > exception is `location_machine_xrefs/most_recent_by_lat_lon`). Supply it as the
 > `X-Api-Token` header (the source also accepts an `api_token=` query param, but
 > we keep the secret out of URLs). Writes **additionally** need the existing
-> `user_email` + `user_token` identity — two separate layers. Obtaining + wiring
-> the token is tracked in bead **PP-uusr** (blocks rollout `PP-o355.10`).
+> `user_email` + `user_token` identity — two separate layers. The app reads the
+> token from `PINBALLMAP_API_TOKEN` (`docs/ENV_VARS.md`).
 
 ## Why these are vendored
 

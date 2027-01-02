@@ -37,7 +37,7 @@ There is no numeric target for test counts. Total-test-count is a vanity metric.
 | **I** | DB query correctness (filters, joins, ordering)                | Integration (PGlite)                                                                                                                                                                                                                                                             |
 | **J** | Third-party integration                                        | **Boundary-mocked** unit/integration. NEVER live external services in E2E except our owned local stack (Mailpit, PGlite, local Supabase including local Storage). See CORE-TEST-006, "Test What We Own", in [docs/NON_NEGOTIABLES.md](../../../docs/NON_NEGOTIABLES.md#testing). |
 
-E2E earns its slot when the test is genuinely class F. Most other classes have a cheaper home. The 2026-05 audit ([e2e-audit-2026-05.md](../../../docs/testing/e2e-audit-2026-05.md)) found that 36 of 48 specs were partially or fully misallocated — write the cheapest layer that catches the bug class, not the most thorough one (CORE-TEST-005).
+E2E earns its slot when the test is genuinely class F. Most other classes have a cheaper home. A 2026-05 E2E audit found that 36 of 48 specs were partially or fully misallocated — write the cheapest layer that catches the bug class, not the most thorough one (CORE-TEST-005).
 
 ## Where Existing Coverage Lives (Look Here First)
 
@@ -149,5 +149,4 @@ Reach for these before writing a local `signIn` helper or a run of `db.insert(..
 - [src/test/README.md](../../../src/test/README.md) — the mechanics: `setupTestDb()` / `getTestDb()` call contract, factories, and which command runs which project.
 - AGENTS.md §5 "Which tests to run" — the decision tree and the commands.
 - [NON_NEGOTIABLES.md](../../../docs/NON_NEGOTIABLES.md#testing) — the `CORE-TEST-*` rules themselves.
-- [e2e-audit-2026-05.md](../../../docs/testing/e2e-audit-2026-05.md) — per-spec verdicts and the bug-class framework's history.
 - [coverage-map.md](../../../docs/testing/coverage-map.md) — feature-surface → test-layer map (where is feature X tested?).
