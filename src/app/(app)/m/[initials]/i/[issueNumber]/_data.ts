@@ -4,6 +4,8 @@ import { cache } from "react";
 import { and, asc, eq, ne, notInArray, sql } from "drizzle-orm";
 
 import { resolveIssueActivityEvents } from "~/lib/timeline/events";
+import { getRepairDocuments } from "~/lib/repair-documents/records";
+import type { RepairDocument } from "~/lib/repair-documents/types";
 import { loadMentionNames } from "~/lib/tiptap/mention-names";
 import { applyMentionNames } from "~/lib/tiptap/types";
 import { CLOSED_STATUSES } from "~/lib/issues/status";
@@ -182,4 +184,10 @@ export const getAssigneeRoster = cache(async () =>
     .from(userProfiles)
     .where(notInArray(userProfiles.role, ["guest"]))
     .orderBy(asc(userProfiles.name))
+);
+
+/** The machine's repair documents, in display order (spec repair-documents §3). */
+export const getMachineRepairDocuments = cache(
+  async (initials: string): Promise<RepairDocument[]> =>
+    getRepairDocuments(db, initials)
 );

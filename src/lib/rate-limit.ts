@@ -251,6 +251,17 @@ const LIMITS = {
     label: "Quick search user",
     keyType: "user",
   },
+  // Repair documents: every open spends one of Kineticist's 1,000 requests a
+  // day, which the daily refresh shares. The window is a day to match, so one
+  // address can't use them all; 100 leaves room for the venue's shared address.
+  documentOpen: {
+    algorithm: "sliding",
+    limit: 100,
+    window: "1 d",
+    prefix: "ratelimit:document-open:ip",
+    label: "Document open",
+    keyType: "ip",
+  },
 } as const satisfies Record<string, LimitDefinition>;
 
 /**
@@ -444,6 +455,9 @@ export const checkPinballMapLinkLimit = makeLimitChecker(LIMITS.pinballMapLink);
  *   development, when rate limiting is unavailable.
  */
 export const checkImageUploadLimit = makeLimitChecker(LIMITS.imageUpload);
+
+/** Check how many repair documents one client IP may open. */
+export const checkDocumentOpenLimit = makeLimitChecker(LIMITS.documentOpen);
 
 /** Check the aggregate authenticated MCP transport budget for a user+client. */
 export const checkMcpRequestLimit = makeLimitChecker(LIMITS.mcpRequest);

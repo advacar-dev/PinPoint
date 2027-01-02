@@ -63,6 +63,7 @@
     "db:_seed-pinballmap-catalog": "node --env-file-if-exists=.env.local supabase/seed-pinballmap-catalog.mjs",
     "db:_seed-opdb": "node --env-file-if-exists=.env.local supabase/seed-opdb.mjs",
     "db:_seed-pintips": "node --env-file-if-exists=.env.local supabase/seed-pintips.mjs",
+    "db:_seed-repair-documents": "node --env-file-if-exists=.env.local supabase/seed-repair-documents.mjs",
     "db:_seed-pinballmap-state": "tsx --env-file-if-exists=.env.local supabase/seed-pinballmap-state.ts",
     "db:fast-reset": "node --env-file=.env.local scripts/db-fast-reset.mjs > /dev/null",
     "db:reset-to-empty": "node --env-file=.env.local scripts/reset-to-empty.mjs",
