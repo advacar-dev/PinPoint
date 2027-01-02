@@ -58,7 +58,10 @@ function parseGuideUrl(raw: unknown, host: string): string | null {
   const value = asString(raw);
   if (value === null || !URL.canParse(value)) return null;
   const url = new URL(value);
-  return url.protocol === "https:" && url.host === host ? url.href : null;
+  // Comparing origins leaves out sign-in details, which are refused separately.
+  const allowed =
+    url.origin === `https://${host}` && !url.username && !url.password;
+  return allowed ? url.href : null;
 }
 
 /** The guide links one entry lists itself, whatever its level. */

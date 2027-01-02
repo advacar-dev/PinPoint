@@ -1,6 +1,6 @@
 import "server-only";
 
-import { inArray, notInArray, sql } from "drizzle-orm";
+import { inArray, ne, sql } from "drizzle-orm";
 import type { DbTransaction } from "~/server/db";
 import { opdbMachines } from "~/server/db/schema";
 import { fetchOpdbExport } from "./export";
@@ -54,12 +54,8 @@ export async function refreshOpdbRecords(tx: DbTransaction): Promise<number> {
     await write
       .update(opdbMachines)
       .set(NO_GUIDE_LINKS)
-      .where(
-        notInArray(
-          opdbMachines.opdbId,
-          machines.map((m) => m.opdbId)
-        )
-      );
+      // Every row in this export was just stamped with `refreshedAt`.
+      .where(ne(opdbMachines.refreshedAt, refreshedAt));
   });
   return machines.length;
 }

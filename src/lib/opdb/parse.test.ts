@@ -121,6 +121,7 @@ describe("parseOpdbExport", () => {
   it.each([
     "http://pinballprimer.org/fh",
     "https://pinballprimer.org.evil.example/fh",
+    "https://user:pw@pinballprimer.org/fh",
     "https://evil.example/pinballprimer.org",
     "https://pinballcards.net/fh",
     "javascript:alert(1)",
