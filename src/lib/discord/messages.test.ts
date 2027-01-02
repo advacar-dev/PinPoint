@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  formatDiscordImprovementNotice,
-  formatDiscordMessage,
-  formatDiscordWelcomeMessage,
-} from "./messages";
+import { formatDiscordMessage, formatDiscordWelcomeMessage } from "./messages";
 
 describe("formatDiscordMessage", () => {
   it("renders the compact issue-first assignment DM", () => {
@@ -368,12 +364,9 @@ describe("formatDiscordMessage", () => {
     expect(out.endsWith("Added 3 photos — open the issue to view.")).toBe(true);
   });
 
-  it("formats onboarding and rollout settings links", () => {
+  it("formats the onboarding settings link", () => {
     expect(formatDiscordWelcomeMessage("https://app.example.com")).toContain(
       "[Review notification settings](https://app.example.com/settings/notifications)"
-    );
-    expect(formatDiscordImprovementNotice("https://app.example.com")).toContain(
-      "[Review or disable Discord notifications](https://app.example.com/settings/notifications)"
     );
   });
 });

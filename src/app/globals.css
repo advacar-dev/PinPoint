@@ -125,12 +125,10 @@
   --color-on-success-container: #dcfce7;
 
   --color-warning: #eab308;
-  --color-warning-foreground: #ffffff;
   --color-warning-container: #713f12;
   --color-on-warning-container: #fef9c3;
 
   --color-error: var(--color-destructive); /* aliased so drift is impossible */
-  --color-error-foreground: var(--color-destructive-foreground);
   --color-error-container: #7f1d1d;
   --color-on-error-container: #fee2e2;
 
@@ -146,10 +144,7 @@
   --color-surface-variant: #18151b;
   --color-outline: #3f3f46;
   --color-outline-variant: #52525b;
-  --color-on-surface: #f8fafc;
-  --color-on-surface-variant: #a1a1aa;
   --color-on-primary: #022c22;
-  --color-on-secondary: #042f2e; /* teal-950 — matches --color-secondary-foreground */
   --color-primary-container: #14532d;
   --color-on-primary-container: #dcfce7;
   --color-secondary-container: #115e59; /* teal-800 */
@@ -157,10 +152,6 @@
 
   /* Radius */
   --radius: 0.5rem;
-
-  /* Custom Breakpoints for Issue List */
-  --breakpoint-table-assignee: 950px;
-  --breakpoint-table-modified: 1100px;
 }
 
 /* A page's floating action — the issue page's Comment button — sits

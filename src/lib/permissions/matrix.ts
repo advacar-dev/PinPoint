@@ -214,7 +214,7 @@ const PERMISSIONS_MATRIX_DEFINITION = [
         id: "issues.report.quick",
         label: "Quick report issues",
         description:
-          "Create many issues at once from the quick report grid (/report/quick)",
+          "Create many issues at once from the quick report grid (/report/multiple)",
         access: {
           unauthenticated: false,
           guest: false,
