@@ -29,7 +29,6 @@ describe("NotificationList", () => {
       type: "issue_assigned" as const,
       resourceId: "issue-1",
       resourceType: "issue" as const,
-      readAt: null,
       createdAt: new Date(),
       link: "/m/MM/i/1", // Add link
       machineInitials: "MM",

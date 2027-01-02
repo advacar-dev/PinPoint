@@ -1624,11 +1624,9 @@ export const issueImages = pgTable(
 
     // Vercel Blob URLs
     fullImageUrl: text("full_image_url").notNull(),
-    croppedImageUrl: text("cropped_image_url"),
 
     // For deletion from Blob
     fullBlobPathname: text("full_blob_pathname").notNull(),
-    croppedBlobPathname: text("cropped_blob_pathname"),
 
     // Metadata
     fileSizeBytes: integer("file_size_bytes").notNull(),
@@ -1676,15 +1674,13 @@ export const notifications = pgTable(
     resourceType: text("resource_type", {
       enum: ["issue", "machine"],
     }).notNull(),
-    readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => ({
-    userUnreadIdx: index("idx_notifications_user_unread").on(
+    userCreatedIdx: index("idx_notifications_user_created").on(
       t.userId,
-      t.readAt,
       t.createdAt
     ),
   })
@@ -1816,18 +1812,6 @@ export const notificationPreferences = pgTable(
     discordNoticeVersion: integer("discord_notice_version")
       .notNull()
       .default(0),
-    // Short-lived claim around one-time notice delivery. The claim is acquired
-    // atomically before Discord I/O so overlapping rollout commands cannot DM
-    // the same member; expiry recovers an interrupted process.
-    discordNoticeLeaseId: uuid("discord_notice_lease_id"),
-    discordNoticeLeaseExpiresAt: timestamp("discord_notice_lease_expires_at", {
-      withTimezone: true,
-    }),
-
-    // Deprecated 2026-05-21: column retained to avoid drop migration; never read.
-    discordDmBlockedAt: timestamp("discord_dm_blocked_at", {
-      withTimezone: true,
-    }),
   },
   (_t) => ({
     // idx_notif_prefs_global_watch_email dropped 2026-07-09 (PP-o60s.5): flagged

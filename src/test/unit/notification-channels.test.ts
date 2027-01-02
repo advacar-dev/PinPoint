@@ -33,11 +33,8 @@ function prefs(
     emailNotifyOnPinballMapComment: true,
     inAppNotifyOnPinballMapComment: true,
     discordNotifyOnPinballMapComment: true,
-    discordDmBlockedAt: null,
     discordOnboardedAt: null,
     discordNoticeVersion: 0,
-    discordNoticeLeaseId: null,
-    discordNoticeLeaseExpiresAt: null,
     ...overrides,
   };
 }
