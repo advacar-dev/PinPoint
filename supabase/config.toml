@@ -121,7 +121,7 @@ verify_enabled = false
 # OAuth providers for local development
 # Configure in .env.local: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
 [auth.external.google]
-enabled = false
+enabled = true
 client_id = "env(GOOGLE_CLIENT_ID)"
 secret = "env(GOOGLE_CLIENT_SECRET)"
 redirect_uri = ""

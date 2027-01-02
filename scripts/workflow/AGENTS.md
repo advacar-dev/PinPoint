@@ -4,7 +4,7 @@ Bash/Node/Python scripts for the GitHub PR lifecycle: CI monitoring, UI screensh
 
 ## Architecture
 
-Scripts are designed for the **PinPoint orchestrator workflow** where multiple subagents work in parallel worktrees. The orchestrator (or a human) uses these from the main repo to monitor and manage PRs created by agents.
+Several PRs can be open at once, each from its own worktree. An agent or a human uses these scripts to monitor and manage them.
 
 Merging is native GitHub. Ruleset `6326455` enforces the gates: required checks `CI Gate`, `Claude Review`, and `pinpoint-gate` (pinned by GitHub App `integration_id`), every conversation resolved, and merging through the merge queue. Agents perform PR writes and merge-queue enqueues via `gh` CLI (`scripts/workflow/pr-threads.py` for review threads; `gh pr merge <PR> --auto --squash` to enqueue, once the ready PR's `Claude Review` run shows on its head), never `--admin` (AGENTS.md §2.2 "Process rules", AGENTS.md §5 "Handing a PR over to merge"). When `pinpoint-gate` holds a PR for Tim, the owning agent requests his review (AGENTS.md §5 "Getting a PR reviewed").
 
@@ -143,7 +143,7 @@ Agents use `gh` CLI for single-command GitHub operations, while dedicated script
 
 - **Unified `gh` CLI workflow**: works identically across local and cloud agent harnesses without custom MCP server plumbing.
 - **Mechanical script output**: scripts emit status tokens (PASS, WARN, WAIT, FAIL, BLOCK) and the table above says what to do per token.
-- **GitHub enforces the merge gates**: the ruleset is the one gate implementation, so no script re-evaluates it. A green check alone is not merge authorization; Tim's explicit request is. The ruleset's admin bypass is Tim's alone; agents never pass `--admin`.
+- **GitHub enforces the merge gates**: the ruleset is the one gate implementation, so no script re-evaluates it. The owning agent arms auto-merge once the ready PR's head lists `Claude Review` (`AGENTS.md` §5 "Handing a PR over to merge"), and the ruleset holds the merge until every gate is met. The ruleset's admin bypass is Tim's alone; agents never pass `--admin`.
 - **Fail closed on API errors**: a script that cannot determine state exits non-zero.
 
 ## Dependencies

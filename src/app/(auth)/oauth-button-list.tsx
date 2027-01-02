@@ -8,13 +8,18 @@ import { signInWithProviderAction } from "~/app/(auth)/oauth-actions";
  * Renders one `<form action>` per available provider.
  *
  * Server Component — iterates the provider registry at render time and reads
- * the `DISCORD_CLIENT_ID` env var (server-only). Submitting through the
+ * the providers' env vars (server-only). Submitting through the
  * wrapping `<form>` rather than an onClick handler is what keeps this a
  * Server Component: no client bundle, no hydration.
  *
  * When no providers are configured, renders `null` (no stray separator).
  */
-export function OAuthButtonList(): React.JSX.Element | null {
+export function OAuthButtonList({
+  inAppBrowser,
+}: {
+  /** The visitor's browser is built into another app (`isInAppBrowser`). */
+  inAppBrowser: boolean;
+}): React.JSX.Element | null {
   const available = getAvailableProviders();
 
   if (available.length === 0) {
@@ -26,6 +31,17 @@ export function OAuthButtonList(): React.JSX.Element | null {
       <div className="space-y-3">
         {available.map((provider) => {
           const Icon = provider.iconComponent;
+          if (inAppBrowser && provider.refusesInAppBrowsers) {
+            return (
+              <p
+                key={provider.key}
+                className="text-pretty text-center text-sm text-muted-foreground"
+              >
+                {provider.displayName} sign-in is unavailable in this app&apos;s
+                browser. Open PinPoint in your regular browser to use it.
+              </p>
+            );
+          }
           const action = signInWithProviderAction.bind(null, provider.key);
 
           return (

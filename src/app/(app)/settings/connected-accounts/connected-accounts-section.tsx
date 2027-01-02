@@ -1,7 +1,9 @@
 import type React from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "~/lib/supabase/server";
 import { ACCOUNTS_HREF } from "~/lib/accounts-href";
+import { isInAppBrowser } from "~/lib/auth/in-app-browser";
 import { log } from "~/lib/logger";
 import { getLoginUrl } from "~/lib/login-url";
 import { providers, type ProviderKey } from "~/lib/auth/providers";
@@ -94,6 +96,7 @@ export async function ConnectedAccountsSection(): Promise<React.JSX.Element> {
   }
 
   const identities = identitiesData.identities;
+  const inAppBrowser = isInAppBrowser((await headers()).get("user-agent"));
 
   // Only show providers whose env vars are configured; a button for an
   // unconfigured provider would always fail at redirect time.
@@ -125,7 +128,6 @@ export async function ConnectedAccountsSection(): Promise<React.JSX.Element> {
           const check = canUnlinkIdentity(identities, key);
           const canUnlink = check.ok;
           const showTestDm =
-            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- ProviderKey narrows to "discord" today; load-bearing once Google etc. land.
             key === "discord" &&
             canReceiveDiscordDms &&
             discordIntegrationEnabled;
@@ -137,6 +139,9 @@ export async function ConnectedAccountsSection(): Promise<React.JSX.Element> {
               displayName={providers[key].displayName}
               isLinked={isLinked}
               canUnlink={canUnlink}
+              canConnect={
+                !(inAppBrowser && providers[key].refusesInAppBrowsers)
+              }
               secondaryAction={showTestDm ? <DiscordTestDmButton /> : undefined}
             />
           );

@@ -20,7 +20,6 @@ export const loginSchema = z.object({
     .string()
     .min(1, "Password is required")
     .max(1000, "Password is too long"),
-  rememberMe: z.boolean().optional(),
 });
 
 const firstNameField = z

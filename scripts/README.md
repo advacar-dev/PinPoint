@@ -18,7 +18,7 @@ A linked worktree gets its dependencies and its own dev-server port from the
 - **`python_tools.py`** — Runs Python with the packages in `requirements.txt`: `python3 scripts/python_tools.py -m yamllint .`. Uses the current Python if it already has the exact pins; otherwise builds a virtual environment in `node_modules/.cache/` on first use.
 - **`dev-lite/`** — `pnpm run dev:lite`: runs the site against one local process in place of the Supabase stack. No Docker, `psql`, or `.env.local` needed. See [dev:lite](#devlite).
 - **`supabase_stack.py`** — This checkout's Supabase stack: `pnpm supabase:start|stop|status|destroy`. One stack per checkout, kept across branch switches; `destroy` deletes it and its data. To list every checkout's: `SUPABASE_EXPERIMENTAL_STACK_ENABLED=true supabase stack list`.
-- **`worktree_cleanup.py`** — The complete teardown entry point for Claude, Codex, reap, and manual callers: `python3 scripts/worktree_cleanup.py <worktree-path>`. Claude uses `--claude-hook`; configure Codex cleanup as `python3 scripts/worktree_cleanup.py .`. It destroys the worktree's Supabase stack and data, then removes and prunes the Git worktree. Exit `0` means complete; `1` means anything else — a refusal (the main worktree, a worktree that contains another, or a stack that can't be destroyed, such as with Docker down), a failed removal, or a missing target with something left behind — and stderr says which. Never treat `1` as done.
+- **`worktree_cleanup.py`** — The complete teardown entry point for Claude, reap, and manual callers: `python3 scripts/worktree_cleanup.py <worktree-path>`. Claude uses `--claude-hook`. It destroys the worktree's Supabase stack and data, then removes and prunes the Git worktree. Exit `0` means complete; `1` means anything else — a refusal (the main worktree, a worktree that contains another, or a stack that can't be destroyed, such as with Docker down), a failed removal, or a missing target with something left behind — and stderr says which. Never treat `1` as done.
 
 ## Tool Ownership
 
@@ -44,8 +44,8 @@ permissions, installation, and rollback.
 ## Python Toolchain & Testing
 
 - **Runtime:** Python and Ruff use the exact pins in `mise.toml`, with artifacts locked in `mise.lock`.
-- **Scripts:** All scripts use `#!/usr/bin/env python3` and rely strictly on the Python standard library.
-- **Dependencies:** `scripts/requirements.txt` explicitly documents `pytest==9.0.3` and `pytest-xdist==3.8.0` for parallel test execution. `python_tools.py` provides them.
+- **Scripts:** Python scripts use `#!/usr/bin/env python3` and rely on the standard library, except where they need a package from `scripts/requirements.txt` (`check_skill_frontmatter.py` needs PyYAML).
+- **Dependencies:** `scripts/requirements.txt` pins pytest, pytest-xdist, PyYAML, and yamllint. `python_tools.py` provides them.
 
 - **Checks:** `pnpm run check:python` runs `ruff check`, `ruff format --check`, and fast unit tests (`pytest scripts/tests/ -m "not integration"`).
 - **Full suite:** `pnpm run test:python:all` runs the complete unit and integration test suite (`pytest scripts/tests/`).
@@ -76,6 +76,6 @@ agent-visible logs.
 - **Email** (`mail-sink.ts`): printed to the console and saved as HTML under `tmp/dev-lite/mail/`.
 - **Ports**: the site takes the first free port from 4000, or `--port N`; the backend picks its own.
 
-Not supported: sign-up, Discord sign-in and linking, password reset, MCP OAuth, and general Supabase REST (`.from()`) access. An unsupported call fails and is named in the console. Discord's buttons show as they do in production, and choosing one ends on the sign-in error page. The database is one session, so clients take turns per transaction, and a query sent outside an open transaction waits for it to finish.
+Not supported: sign-up, Google and Discord sign-in and linking, password reset, MCP OAuth, and general Supabase REST (`.from()`) access. An unsupported call fails and is named in the console. Google's and Discord's buttons show as they do in production, and choosing one returns with an error message. The database is one session, so clients take turns per transaction, and a query sent outside an open transaction waits for it to finish.
 
 `src/test/integration/dev-lite.test.ts` runs every migration and seed on this backend, so one that PGlite cannot run fails in CI.

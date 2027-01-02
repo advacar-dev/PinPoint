@@ -22,6 +22,7 @@ state = json.load(open(STATE))
 state["calls"].append(args)
 state["site_url"] = os.environ.get("SUPABASE_AUTH_SITE_URL")
 state["discord"] = os.environ.get("DISCORD_CLIENT_ID")
+state["google"] = os.environ.get("GOOGLE_CLIENT_ID")
 out = {}
 if state["fail"]:
     out = {"error": {"message": state["fail"]}}
@@ -72,7 +73,13 @@ def cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Cli:
     )
     stub.chmod(0o755)
     monkeypatch.setenv("PATH", f"{stub.parent}{os.pathsep}{os.environ['PATH']}")
-    for name in ("DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", ss.STACK_MODE_ENV_KEY):
+    for name in (
+        "DISCORD_CLIENT_ID",
+        "DISCORD_CLIENT_SECRET",
+        "GOOGLE_CLIENT_ID",
+        "GOOGLE_CLIENT_SECRET",
+        ss.STACK_MODE_ENV_KEY,
+    ):
         monkeypatch.delenv(name, raising=False)
     return Cli(state)
 
@@ -166,7 +173,9 @@ def test_a_file_generated_by_the_old_setup_is_rebuilt_with_its_values(
 def test_a_new_worktree_inherits_the_main_checkouts_own_values(
     root: Path, cli: Cli
 ) -> None:
-    (root / ".env.local").write_text("PORT=3000\nDISCORD_CLIENT_ID=abc\n")
+    (root / ".env.local").write_text(
+        "PORT=3000\nDISCORD_CLIENT_ID=abc\nGOOGLE_CLIENT_ID=def\n"
+    )
     linked = root.parent / "linked"
     git(root, "worktree", "add", "-q", "-b", "x", str(linked))
 
@@ -176,6 +185,7 @@ def test_a_new_worktree_inherits_the_main_checkouts_own_values(
     assert (env["DISCORD_CLIENT_ID"], env["PORT"]) == ("abc", "3010")
     assert env["NEXT_PUBLIC_SITE_URL"] == "http://localhost:3010"
     assert cli.read()["site_url"] == "http://localhost:3010"
+    assert cli.read()["google"] == "def"
 
 
 def test_other_checkouts_stacks_are_not_ours(root: Path, cli: Cli) -> None:

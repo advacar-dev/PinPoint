@@ -102,7 +102,7 @@ Authorization in PinPoint is partitioned between two complementary layers:
 
 ## OAuth providers
 
-Discord is the only provider currently registered. The OAuth machinery (provider registry, unlink guard, callback redirect handling) is structured so additional providers can be added by appending entries to the registry, but `ProviderKey` resolves to `"discord"` today.
+Google and Discord are registered in `src/lib/auth/providers.ts`. Adding another provider means widening `ProviderKey` and adding an entry; the unlink guard, callback, and error messages (`src/lib/auth/oauth-errors.ts`) then cover it. Google's client secret lives only in Supabase: the app reads just `GOOGLE_CLIENT_ID`, to decide whether to show the button.
 
 `canUnlinkIdentity` (`src/lib/auth/identity-guards.ts`) exists to stop users
 locking themselves out: unlinking is only allowed if the user has at least one

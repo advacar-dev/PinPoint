@@ -86,7 +86,7 @@ PinPoint uses **Drizzle ORM** for schema definition and migrations, plus a **sep
 
 A migration ships in its own PR, not on the feature branch. In a contributor's fork, ask Tim before starting, and follow `CONTRIBUTING.md` for the branch and the pull request in place of steps 1 and 3.
 
-1. Branch off main once the spec settles the schema. Claim the next migration number with the merge orchestrator before generating.
+1. Branch off main once the spec settles the schema. Before generating, check open PRs for another new migration, which would take the same number.
 2. Change `schema.ts`, `pnpm exec drizzle-kit generate --name <change>`, `pnpm run test:_generate-schema`, `pnpm run db:reset`. Commit `schema.ts`, the `.sql`, its snapshot, and `_journal.json` together.
 3. Open the PR, mark it ready, arm auto-merge once its `Claude Review` run shows on the current head, and request Tim's review for `pinpoint-gate` (AGENTS.md §5 "Handing a PR over to merge"). The implementation branch merges main once it lands.
 4. A later schema change for the same feature ships in a new migration PR (record the migration correction on the tracking GitHub Issue rather than editing an already-merged migration).

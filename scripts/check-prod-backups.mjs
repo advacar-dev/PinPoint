@@ -231,7 +231,7 @@ function main() {
     console.log("\nFAILURES:");
     for (const failure of result.failures) console.log(`  x ${failure}`);
     console.log(
-      "\nFAIL — check the Supabase dashboard and status page before assuming this script is wrong, then file a P1 bead."
+      "\nFAIL — check the Supabase dashboard and status page before assuming this script is wrong, then file a P1 issue in the private advacar-dev/pinpoint-ops repo."
     );
     process.exit(1);
   }

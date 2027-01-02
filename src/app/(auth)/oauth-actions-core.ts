@@ -200,7 +200,6 @@ export async function runUnlinkProvider(
     "Provider unlinked successfully"
   );
 
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- ProviderKey narrows to "discord" today; this guard is load-bearing once Google etc. land.
   if (rawKey === "discord") {
     // Mirror column on user_profiles must follow auth.identities — the
     // dispatcher reads this field, not auth.identities directly. The

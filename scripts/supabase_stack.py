@@ -11,7 +11,7 @@ would normally select a new, empty one. This script looks the stack up by
 folder and passes its ID instead, which keeps one stack and its data until the
 worktree is removed or `destroy` is run.
 
-CI and Crabbox do not use this script: they run the classic mode on fixed ports,
+CI and other fixed-port runners do not use this script: they run the classic mode on fixed ports,
 with SUPABASE_EXPERIMENTAL_STACK_ENABLED=false.
 
 Also holds the helpers worktree_cleanup.py and worktree_reap.py share.
@@ -259,12 +259,17 @@ def start(root: Path) -> None:
     port = dev_port(root)
     env_text = drop_env_keys(base_env_text(root), RETIRED_ENV_KEYS)
     env_file = root / ".env.local"
-    # supabase/config.toml reads the Discord app's credentials from the
-    # environment; sign-in links point at this checkout's dev server.
+    # supabase/config.toml reads the Google and Discord apps' credentials
+    # from the environment; sign-in links point at this checkout's dev server.
     own_values = parse_env_text(env_text)
     child_env = {
         key: own_values[key].strip("\"'")
-        for key in ("DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET")
+        for key in (
+            "DISCORD_CLIENT_ID",
+            "DISCORD_CLIENT_SECRET",
+            "GOOGLE_CLIENT_ID",
+            "GOOGLE_CLIENT_SECRET",
+        )
         if own_values.get(key) and not os.environ.get(key)
     }
     child_env["SUPABASE_AUTH_SITE_URL"] = f"http://localhost:{port}"
@@ -352,7 +357,7 @@ def main() -> int:
     if os.environ.get(STACK_MODE_ENV_KEY, "").strip().lower() in ("false", "0"):
         print(
             f"supabase-stack: {STACK_MODE_ENV_KEY} is off, so this environment "
-            "(CI or Crabbox) manages its own fixed-port stack.",
+            "(such as CI) manages its own fixed-port stack.",
             file=sys.stderr,
         )
         return 1

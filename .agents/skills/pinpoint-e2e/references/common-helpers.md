@@ -39,7 +39,7 @@ The `e2e/.auth/` directory is gitignored and auto-created by the `auth-setup` Pl
 - **`waitForEmail(email, criteria)`**: Polls Mailpit for an email.
   - _Criteria_: `{ subjectContains: uniqueTitle, timeout: 30000 }`
 - **`getSignupLink(email)`**: Extracts signup magic link.
-- **`getPasswordResetLink(email)`**: Extracts reset link.
+- **`getAuthLink(email)`**: Extracts the link Supabase Auth emailed (confirmation, password reset).
 
 ## `e2e/support/supabase-admin.ts`
 
@@ -47,5 +47,5 @@ Direct database access for setup/teardown.
 
 - `createTestUser` / `deleteTestUser`
 - `createTestMachine` / `deleteTestMachine`
+- `createTestIssue`
 - `updateUserRole`
-- `confirmUserEmail`

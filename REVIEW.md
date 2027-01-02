@@ -69,7 +69,7 @@ Reviewers read agent skills. Consult the relevant one for the area a PR touches 
 
 ## Review mechanics
 
-Sign every review comment or reply with your agent name (`—Claude`, `—Gemini`, `—Codex`, `—Antigravity`). If you decline to act on a comment (Tim's or another agent's), don't leave it silent: reply with one sentence explaining why, then resolve the thread. Every comment gets a fix or a reply — never a silent ignore. The ruleset requires every conversation resolved before merge.
+Sign every review comment or reply with your agent name (`—Claude`, `—Antigravity`). If you decline to act on a comment (Tim's or another agent's), don't leave it silent: reply with one sentence explaining why, then resolve the thread. Every comment gets a fix or a reply — never a silent ignore. The ruleset requires every conversation resolved before merge.
 
 ## The PinPoint merge boundary
 
@@ -77,7 +77,7 @@ Reviewers never merge a PinPoint PR merely by reviewing it. GitHub's ruleset `63
 
 Low-risk PRs auto-pass `pinpoint-gate`; UI and sensitive-path PRs wait for Tim's native GitHub `Approve` review, which the owning agent requests (`AGENTS.md` §5). Agents enqueue ready PRs via `gh pr merge <PR> --auto --squash` once the `Claude Review` run shows on the current head. A refused merge means a gate is unmet: fix the gate. `--admin` is Tim's own emergency bypass; agents run without `Admin` privileges (ruleset `6326455`) and must never use `--admin`, raw REST/GraphQL merge APIs, or `mcp__*__merge_pull_request`.
 
-Without an explicit merge request, report the PR as ready: its URL and `gh pr checks <PR> --required`.
+When `pinpoint-gate` holds a PR, the owning agent requests Tim's review and reports it ready: its URL, `gh pr checks <PR> --required`, and a plain-language risk/UI summary (`AGENTS.md` §5 "Handing a PR over to merge").
 
 ## Pointers, not copies
 

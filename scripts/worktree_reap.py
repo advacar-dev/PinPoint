@@ -23,7 +23,7 @@ yet, so a worktree is reaped only on positive proof that nothing can be lost:
 **Orphan stacks**: Supabase stacks whose worktree directory is gone and that Git
 no longer protects (a locked worktree may sit on an unmounted drive). `supabase
 stack list` covers every project on the machine, so only stacks named `pinpoint`
-or located under this repository's main checkout count. Crabbox's runner stacks
+or located under this repository's main checkout count. Fixed-port stacks
 use the CLI's classic mode and never appear in that list.
 
 **Unknown is never zero.** A failed `gh` query or `supabase stack list` makes

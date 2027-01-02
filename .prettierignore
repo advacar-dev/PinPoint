@@ -18,10 +18,6 @@ next-env.d.ts
 .DS_Store
 Thumbs.db
 
-# Archived content
-archived/
-.archived_v1/
-
 # Package lock files
 package-lock.json
 pnpm-lock.yaml

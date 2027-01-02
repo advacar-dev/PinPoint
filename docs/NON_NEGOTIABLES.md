@@ -315,7 +315,7 @@
 **CORE-TEST-005:** Interaction Coverage at the Cheapest Catching Layer
 
 - **Severity:** Required
-- **Why:** Tests that verify element existence without exercising the handler miss broken wiring (PR #894 pattern). But E2E is not always the cheapest layer that catches that bug class — see the 2026-05 audit (`docs/testing/e2e-audit-2026-05.md`).
+- **Why:** Tests that verify element existence without exercising the handler miss broken wiring (PR #894 pattern). But E2E is not always the cheapest layer that catches that bug class — a 2026-05 E2E audit found many specs sitting at a costlier layer than needed.
 - **Do:** Every clickable user-facing element must be exercised by at least one test that actually invokes its handler. Pick the layer by bug class: multi-step journeys → E2E; Server Action wiring / permissions / DB queries → integration (PGlite + direct action call); pure form-state / UI logic → RTL unit.
 - **Don't:** Only assert `toBeVisible()` without testing the interaction. Also don't reflexively write E2E for every clickable — integration or RTL is usually faster and more thorough for class-B / E / I bugs.
 
@@ -344,7 +344,7 @@
 **CORE-TEST-009:** One primary test owner per contract
 
 - **Severity:** Required
-- **Why:** The same scenario asserted at unit, integration, and E2E layers multiplies maintenance and review cost without catching anything new. The 2026-05 E2E audit (`docs/testing/e2e-audit-2026-05.md`) found 36 of 48 specs misallocated; its largest single win was `public-routes-audit.spec.ts`, whose 17 blocks restated `middleware.test.ts` almost verbatim.
+- **Why:** The same scenario asserted at unit, integration, and E2E layers multiplies maintenance and review cost without catching anything new. A 2026-05 E2E audit found 36 of 48 specs misallocated; its largest single win was `public-routes-audit.spec.ts`, whose 17 blocks restated `middleware.test.ts` almost verbatim.
 - **Do:** Give each contract one primary test at the cheapest layer that catches it (CORE-TEST-005). Add a test at a second layer only for a distinct risk the owner cannot reach (transport, hydration, a multi-page journey). Extend the canonical file for the bug class (see `pinpoint-testing`) before creating a new one.
 - **Don't:** Replay one bug's scenario across layers, or add a near-duplicate test beside an existing owner.
 
@@ -466,7 +466,7 @@
 
 - **Severity:** Required
 - **Why:** Migration numbers collide when several branches each carry an unmerged migration. The branch that merges second renumbers, and a hand renumber that keeps its older journal `when` is skipped by production's migrator with no record (PP-ncxx). A schema-only PR merges in hours, so its number is on main before other branches generate theirs. Migrations also apply before the new app deployment is promoted, so each migration must already work with the code serving production; schema first, code second is that order.
-- **Do:** Once the feature spec settles the schema, ship the additive migration (new table, nullable column, index, enum value) with its `schema.ts` change in its own PR off main, ahead of the implementation PR. A subagent can own it while the implementation proceeds. A destructive migration (drop, rename, NOT NULL, narrowed type) merges in its own PR after the code that stops using the old shape is live in production (and carries the `destructive-migration` label). A schema change the implementation needs after the migration PR merged is a new migration, and its bead carries the `migration-correction` label. That label count measures whether specs settle schemas early enough.
+- **Do:** Once the feature spec settles the schema, ship the additive migration (new table, nullable column, index, enum value) with its `schema.ts` change in its own PR off main, ahead of the implementation PR. A subagent can own it while the implementation proceeds. A destructive migration (drop, rename, NOT NULL, narrowed type) merges in its own PR after the code that stops using the old shape is live in production (and carries the `destructive-migration` label). A schema change the implementation needs after the migration PR merged is a new migration, so record the correction on the tracking GitHub Issue. Those records show whether specs settle schemas early enough.
 - **Don't:** Keep a migration on a feature branch until the feature merges, or merge a destructive migration before the code that stops using the old shape is live in production.
 
 **CORE-ARCH-018:** Pages, layouts and components never import the database
