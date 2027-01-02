@@ -4,6 +4,7 @@ import * as React from "react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { XIcon } from "lucide-react";
 
+import { keepMovedFocus } from "~/components/ui/close-auto-focus";
 import {
   GuardedModal,
   UnguardedModal,
@@ -83,6 +84,7 @@ function DialogContent({
   children,
   showCloseButton = true,
   onInteractOutside,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -102,6 +104,7 @@ function DialogContent({
         {...(handleInteractOutside
           ? { onInteractOutside: handleInteractOutside }
           : {})}
+        onCloseAutoFocus={keepMovedFocus(onCloseAutoFocus)}
         {...props}
       >
         {children}

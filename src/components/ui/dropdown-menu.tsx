@@ -4,6 +4,7 @@ import * as React from "react";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react";
 
+import { keepMovedFocus } from "~/components/ui/close-auto-focus";
 import { cn } from "~/lib/utils";
 
 function DropdownMenu({
@@ -38,10 +39,15 @@ function DropdownMenuTrigger({
 function DropdownMenuContent({
   className,
   sideOffset = 4,
+  onCloseAutoFocus,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<
   typeof DropdownMenuPrimitive.Content
 >): React.JSX.Element {
+  // A non-modal menu dismissed from outside already leaves focus alone, and
+  // Radix clears its own record of that only when the close goes unprevented.
+  const dismissedOutside = React.useRef(false);
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
@@ -51,6 +57,16 @@ function DropdownMenuContent({
           "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border p-1 shadow-md",
           className
         )}
+        onInteractOutside={(event) => {
+          onInteractOutside?.(event);
+          if (!event.defaultPrevented) dismissedOutside.current = true;
+        }}
+        onCloseAutoFocus={(event) => {
+          const byOutside = dismissedOutside.current;
+          dismissedOutside.current = false;
+          if (byOutside) onCloseAutoFocus?.(event);
+          else keepMovedFocus(onCloseAutoFocus)(event);
+        }}
         {...props}
       />
     </DropdownMenuPrimitive.Portal>
