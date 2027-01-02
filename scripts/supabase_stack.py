@@ -260,7 +260,7 @@ def start(root: Path) -> None:
     env_text = drop_env_keys(base_env_text(root), RETIRED_ENV_KEYS)
     env_file = root / ".env.local"
     # supabase/config.toml reads the Google and Discord apps' credentials
-    # from the environment; sign-in links point at this checkout's dev server.
+    # from the environment; sign-in links and passkeys use this checkout's dev server.
     own_values = parse_env_text(env_text)
     child_env = {
         key: own_values[key].strip("\"'")
@@ -273,6 +273,7 @@ def start(root: Path) -> None:
         if own_values.get(key) and not os.environ.get(key)
     }
     child_env["SUPABASE_AUTH_SITE_URL"] = f"http://localhost:{port}"
+    child_env["SUPABASE_AUTH_WEBAUTHN_RP_ORIGINS"] = f"http://localhost:{port}"
 
     print("Starting Supabase...", file=sys.stderr)
     started = run_supabase(

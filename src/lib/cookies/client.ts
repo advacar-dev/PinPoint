@@ -3,6 +3,7 @@
 import {
   COOKIE_CONSENT_KEY,
   CHANGELOG_SEEN_KEY,
+  PASSKEY_OFFER_KEY,
   PREFERENCE_MAX_AGE_SECONDS,
 } from "./constants";
 
@@ -41,10 +42,23 @@ export function storeCookieConsent(): void {
   setClientCookie(COOKIE_CONSENT_KEY, "true", PREFERENCE_MAX_AGE_SECONDS);
 }
 
+function hasClientCookie(name: string): boolean {
+  if (typeof document === "undefined") return false;
+  return document.cookie.split("; ").some((c) => c.startsWith(`${name}=`));
+}
+
 /** Checks if user has already acknowledged cookie consent. */
 export function hasCookieConsent(): boolean {
-  if (typeof document === "undefined") return false;
-  return document.cookie
-    .split("; ")
-    .some((c) => c.startsWith(`${COOKIE_CONSENT_KEY}=`));
+  return hasClientCookie(COOKIE_CONSENT_KEY);
+}
+
+/** Records that this device can hold a passkey, unless it already answered. */
+export function storePasskeyOfferAvailable(): void {
+  if (hasClientCookie(PASSKEY_OFFER_KEY)) return;
+  setClientCookie(PASSKEY_OFFER_KEY, "available", PREFERENCE_MAX_AGE_SECONDS);
+}
+
+/** Stops the offer on this device: a passkey was declined or added. */
+export function storePasskeyOfferAnswered(): void {
+  setClientCookie(PASSKEY_OFFER_KEY, "answered", PREFERENCE_MAX_AGE_SECONDS);
 }

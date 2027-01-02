@@ -186,22 +186,38 @@ export class MailpitClient {
   }
 
   /**
-   * Extract the link Supabase Auth emailed. The subject depends on whether the
-   * stack confirms addresses, so match the link and not the subject.
+   * Extract the link Supabase Auth emailed: its own, or the one in our
+   * templates. The subject depends on whether the stack confirms addresses, so
+   * match the link and not the subject.
    */
   async getAuthLink(email: string): Promise<string> {
     const deadline = Date.now() + 30000;
     while (Date.now() < deadline) {
       for (const message of await this.getMessages(email)) {
+        // Mailpit's search also matches similar addresses.
+        if (!message.to?.includes(email)) continue;
         const detail = await this.getMessage(email, message.ID);
-        const match = /href="([^"]*\/auth\/v1\/verify\?[^"]*)"/i.exec(
-          detail.HTML ?? ""
-        );
+        const match =
+          /href="([^"]*\/auth\/(?:v1\/verify|callback)\?[^"]*)"/i.exec(
+            detail.HTML ?? ""
+          );
         if (match?.[1]) return decodeHtmlEntities(match[1]);
       }
       await new Promise((resolve) => setTimeout(resolve, 750));
     }
     throw new Error(`No sign-in link emailed to ${email}`);
+  }
+
+  /** The code in the email from `supabase/templates/magic-link.html`. */
+  async getConfirmationCode(email: string): Promise<string> {
+    const message = await this.waitForEmail(email, {
+      subject: "Your PinPoint Code",
+    });
+    if (!message) throw new Error(`No code emailed to ${email}`);
+    const detail = await this.getMessage(email, message.ID);
+    const code = /\b\d{6}\b/.exec(detail.Text ?? "")?.[0];
+    if (!code) throw new Error(`No code in the email to ${email}`);
+    return code;
   }
 }
 
@@ -220,3 +236,6 @@ export const getSignupLink = async (email: string): Promise<string> =>
 
 export const getAuthLink = async (email: string): Promise<string> =>
   mailpitClient.getAuthLink(email);
+
+export const getConfirmationCode = async (email: string): Promise<string> =>
+  mailpitClient.getConfirmationCode(email);

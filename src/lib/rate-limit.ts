@@ -8,6 +8,8 @@
  * - Login: 10 attempts per IP per 15 min, 5 attempts per email per 15 min
  * - Signup: 3 signups per IP per hour
  * - Forgot Password: 3 requests per email per hour
+ * - Passkey prompts: 30 per IP per 15 min
+ * - Confirmation codes: 5 sent and 10 tried per user per 15 min
  * - Public Issue (anonymous): 5 submissions per IP per 15 min
  * - Authenticated Issue: 20 submissions per user per 15 min
  * - MCP: 120 authenticated requests/minute and 20 mutations/minute per user+client
@@ -185,6 +187,31 @@ const LIMITS = {
     prefix: "ratelimit:forgot-password:email",
     label: "Forgot password",
     keyType: "email",
+  },
+  // Nothing to guess with a passkey, so this only caps the load on Supabase.
+  passkeyPrompt: {
+    algorithm: "sliding",
+    limit: 30,
+    window: "15 m",
+    prefix: "ratelimit:passkey-prompt:ip",
+    label: "Passkey prompt",
+    keyType: "ip",
+  },
+  confirmationCodeSend: {
+    algorithm: "fixed",
+    limit: 5,
+    window: "15 m",
+    prefix: "ratelimit:confirmation-code-send:user",
+    label: "Confirmation code send",
+    keyType: "user",
+  },
+  confirmationCodeTry: {
+    algorithm: "fixed",
+    limit: 10,
+    window: "15 m",
+    prefix: "ratelimit:confirmation-code-try:user",
+    label: "Confirmation code try",
+    keyType: "user",
   },
   publicIssue: {
     algorithm: "sliding",
@@ -399,6 +426,19 @@ export async function getClientIp(customHeaders?: Headers): Promise<string> {
  *   development, when rate limiting is unavailable.
  */
 export const checkLoginIpLimit = makeLimitChecker(LIMITS.loginIp);
+
+/** Passkey prompts a visitor starts, signed in or not (IP-based). */
+export const checkPasskeyPromptLimit = makeLimitChecker(LIMITS.passkeyPrompt);
+
+/** Confirmation codes emailed to a signed-in person (user-based). */
+export const checkConfirmationCodeSendLimit = makeLimitChecker(
+  LIMITS.confirmationCodeSend
+);
+
+/** Confirmation codes a signed-in person enters (user-based). */
+export const checkConfirmationCodeTryLimit = makeLimitChecker(
+  LIMITS.confirmationCodeTry
+);
 
 /**
  * Check public issue rate limit (IP-based)

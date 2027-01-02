@@ -94,7 +94,8 @@
 
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
-| 3–7 | Passkeys and the second step are not built. | Passkeys ship first, then the second step. |
+| 3.4–3.7, 4, 5.2–5.3, 5.5, 5.8, 6.1, 7.1–7.4 | The second step and signing out other devices are not built. | The second step ships next. |
+| 3–6 | Passkeys stay hidden until they are turned on in Supabase. | Turned on after the emailed code is live in production. |
 | 4.1 | The second step starts as optional for admins. | Becomes required one week after it ships. |
 
 ---

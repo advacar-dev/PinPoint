@@ -33,6 +33,7 @@ BUCKET_SPECS: dict[str, tuple[str, ...]] = {
         "full/change-password.spec.ts",
         "full/cookie-consent.spec.ts",
         "full/invite-signup.spec.ts",
+        "full/passkeys.spec.ts",
         "full/privilege-reset.spec.ts",
     ),
     "machines": (

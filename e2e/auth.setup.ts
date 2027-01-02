@@ -40,7 +40,7 @@ async function loginAndSave(
   await expect(page.getByLabel("Email")).toBeVisible();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel(/^Password\s*\*?$/).fill(password);
-  await page.getByRole("button", { name: "Sign In" }).click();
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
 
   await page.waitForLoadState("domcontentloaded");
   await expect(page).toHaveURL("/dashboard", { timeout: 15000 });

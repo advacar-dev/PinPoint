@@ -104,6 +104,13 @@ Authorization in PinPoint is partitioned between two complementary layers:
 
 Google and Discord are registered in `src/lib/auth/providers.ts`. Adding another provider means widening `ProviderKey` and adding an entry; the unlink guard, callback, and error messages (`src/lib/auth/oauth-errors.ts`) then cover it. Google's client secret lives only in Supabase: the app reads just `GOOGLE_CLIENT_ID`, to decide whether to show the button.
 
+## Passkeys
+
+Passkeys are Supabase Auth's own (`supabase.auth.passkey`), called from the server in `src/app/(auth)/passkey-actions.ts`; the browser only runs the device prompt. The switch is Supabase's: `arePasskeysEnabled()` reads its public settings, so there is no PinPoint env var.
+
+- Ask `hasRecentConfirmation()` (`src/lib/auth/recent-confirmation.ts`) before a change that needs the person confirmed. It reads the signed token's sign-in methods, never a cookie or form value of ours.
+- Check a confirmation with `createDetachedClient()` and only then `replaceSession()`. A passkey can belong to a different account, and verifying it on the cookie client would sign the person in as that account.
+
 `canUnlinkIdentity` (`src/lib/auth/identity-guards.ts`) exists to stop users
 locking themselves out: unlinking is only allowed if the user has at least one
 other active login method (another provider, or a password).

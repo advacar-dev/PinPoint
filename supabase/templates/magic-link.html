@@ -1,4 +1,23 @@
-<h2>Magic Link</h2>
+<h2>Your PinPoint Code</h2>
 
-<p>Follow this link to login:</p>
-<p><a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email">Log In</a></p>
+<p>Hello,</p>
+
+<p>Enter this code in PinPoint to confirm it's you:</p>
+
+<p style="margin: 30px 0; font-size: 32px; font-weight: bold; letter-spacing: 6px;">{{ .Token }}</p>
+
+<p>If PinPoint didn't ask you for a code, sign in with this link instead:</p>
+<p><a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email">Sign in to PinPoint</a></p>
+
+<p style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 12px;">
+  If you didn't request this email, you can safely ignore it. Don't share the code with anyone.
+</p>
+
+<p style="color: #666; font-size: 12px;">
+  The code and link will expire in 1 hour for your security.
+</p>
+
+<p style="color: #666; font-size: 12px;">
+  — The PinPoint Team<br>
+  Austin Pinball Collective
+</p>

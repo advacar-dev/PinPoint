@@ -13,6 +13,7 @@ import { getReassignmentTargets } from "../account-deletion";
 import { ChangePasswordSection } from "../change-password-section";
 import { ConnectedAccountsSection } from "../connected-accounts/connected-accounts-section";
 import { DeleteAccountSection } from "../delete-account-section";
+import { PasskeysSection } from "../passkeys/passkeys-section";
 
 /** Authentication & Accounts (accounts spec 5.10). */
 export default async function AccountsPage({
@@ -54,7 +55,8 @@ export default async function AccountsPage({
           <div className="mb-6">
             <AccountEmail email={account.email} />
           </div>
-          <h3 className="mb-4 text-sm font-medium text-muted-foreground uppercase tracking-wide">
+          <PasskeysSection userId={userId} email={account.email} />
+          <h3 className="mt-6 mb-4 text-sm font-medium text-muted-foreground uppercase tracking-wide">
             Password
           </h3>
           <p className="text-pretty text-sm text-muted-foreground mb-4">

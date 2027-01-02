@@ -59,7 +59,7 @@ test.describe("Change Password", () => {
     await page.goto("/login");
     await page.getByLabel("Email").fill(changePasswordEmail);
     await page.getByLabel(/^Password\s*\*?$/).fill(newPassword);
-    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: "Sign In", exact: true }).click();
     await expect(page).toHaveURL("/dashboard", { timeout: 10000 });
   });
 

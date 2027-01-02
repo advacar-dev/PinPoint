@@ -246,6 +246,7 @@ describe("updateSession public route access", () => {
   // not at middleware level, since /m/* is broadly public in middleware.
   // Its protection is verified in the E2E suite (e2e/smoke/proxy-boundary.spec.ts).
   const protectedRoutes = [
+    "/add-passkey",
     "/settings",
     "/settings/accounts",
     "/admin/users",

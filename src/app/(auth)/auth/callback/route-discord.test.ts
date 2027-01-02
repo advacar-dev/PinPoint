@@ -171,3 +171,37 @@ describe("auth callback after a provider refuses", () => {
     expect(mocks.exchangeCodeForSession).not.toHaveBeenCalled();
   });
 });
+
+describe("passkey offer after signing in with a provider (accounts spec 5.4)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.exchangeCodeForSession.mockResolvedValue({ error: null });
+    mocks.getUser.mockResolvedValue({ data: { user: null } });
+  });
+
+  it.each([
+    ["a device that can hold one", "", "available", "/add-passkey?next=%2F"],
+    ["a device that answered", "", "answered", "/"],
+    [
+      "connecting a provider from the accounts page",
+      "&next=/settings/accounts",
+      "available",
+      "/settings/accounts",
+    ],
+    [
+      "someone about to choose a password",
+      "&next=/choose-password",
+      "available",
+      "/auth/callback-loading?next=%2Fchoose-password",
+    ],
+  ])("%s", async (_case, query, answer, path) => {
+    const response = await GET(
+      new NextRequest(`http://localhost:3000/auth/callback?code=abc${query}`, {
+        headers: { cookie: `passkeyOffer=${answer}` },
+      })
+    );
+    expect(response.headers.get("location")).toBe(
+      `http://localhost:3000${path}`
+    );
+  });
+});

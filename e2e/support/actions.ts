@@ -82,7 +82,7 @@ export async function loginAs(
   await page.getByLabel(/^Password\s*\*?$/).fill(password);
 
   // Submit form
-  await page.getByRole("button", { name: "Sign In" }).click();
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
 
   // Wait for initial dashboard load
   await page.waitForLoadState("domcontentloaded");

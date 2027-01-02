@@ -10,6 +10,8 @@ import { type NextRequest } from "next/server";
 import type { EmailOtpType, SupabaseClient } from "@supabase/supabase-js";
 import { ACCOUNTS_HREF } from "~/lib/accounts-href";
 import { oauthErrorFromCallback } from "~/lib/auth/oauth-errors";
+import { passkeyOfferHref } from "~/lib/auth/passkey-offer";
+import { PASSKEY_OFFER_KEY } from "~/lib/cookies/constants";
 import { getSupabaseEnv } from "~/lib/supabase/env";
 import { getSiteUrl, isInternalUrl } from "~/lib/url";
 import { reportError } from "~/lib/observability/report-error";
@@ -59,7 +61,8 @@ export function resolveRedirectPath(nextParam: string | null): string {
  * 1. User initiates OAuth via signInWithProviderAction or linkProviderAction
  * 2. Supabase redirects through the provider → back to this route with a code
  * 3. exchangeCodeForSession resolves the code into a session cookie
- * 4. Redirect to `next` (defaults to `/`)
+ * 4. Redirect to `next` (defaults to `/`), by way of the passkey offer on a
+ *    device that can hold one (accounts spec 5.4)
  *
  * When the provider refuses, Supabase sends an error instead of a code. The
  * person goes back to where they started, which says what happened.
@@ -111,7 +114,18 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     if (!error) {
       await syncDiscordIdentity(supabase);
-      return applyCookies(redirectToTarget(), pendingCookies);
+      // Connecting a provider from the accounts page is not a sign-in.
+      const afterSignIn =
+        next === ACCOUNTS_HREF
+          ? next
+          : passkeyOfferHref(
+              redirectPath,
+              request.cookies.get(PASSKEY_OFFER_KEY)?.value
+            );
+      return applyCookies(
+        NextResponse.redirect(`${siteUrl}${afterSignIn}`),
+        pendingCookies
+      );
     }
 
     reportError(error, {
