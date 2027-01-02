@@ -16,6 +16,12 @@ vi.mock("~/lib/supabase/server", () => ({
   createClient: () => Promise.resolve({ auth: { getUser, updateUser } }),
 }));
 vi.mock("next/navigation", () => ({ redirect }));
+const device = vi.hoisted(() => ({
+  passkeyOffer: undefined as string | undefined,
+}));
+vi.mock("~/lib/cookies/preferences", () => ({
+  getPasskeyOfferAnswer: () => Promise.resolve(device.passkeyOffer),
+}));
 
 function form(): FormData {
   const data = new FormData();
@@ -31,6 +37,7 @@ describe("choosePasswordAction", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    device.passkeyOffer = undefined;
   });
 
   it("saves the name and terms acceptance, then opens the dashboard", async () => {
@@ -48,6 +55,17 @@ describe("choosePasswordAction", () => {
     expect(profile?.termsAcceptedAt).toBeInstanceOf(Date);
     expect(updateUser).toHaveBeenCalledWith({ password: "Long-enough-pass-7" });
     expect(redirect).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("offers a passkey on a device that can hold one", async () => {
+    device.passkeyOffer = "available";
+    const user = await seedUser();
+    getUser.mockResolvedValue({ data: { user: { id: user.id } } });
+    updateUser.mockResolvedValue({ error: null });
+
+    await choosePasswordAction(undefined, form());
+
+    expect(redirect).toHaveBeenCalledWith("/add-passkey?next=%2Fdashboard");
   });
 
   it("stays on the page when the password is refused", async () => {

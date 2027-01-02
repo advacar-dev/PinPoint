@@ -129,7 +129,7 @@ test.describe("Public Issue Reporting", () => {
 
     await page.getByLabel("Email").fill(TEST_USERS.member.email);
     await page.getByLabel(/^Password\s*\*?$/).fill(TEST_USERS.member.password);
-    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: "Sign In", exact: true }).click();
 
     await expect
       .poll(() => {

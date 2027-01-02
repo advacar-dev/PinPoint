@@ -203,6 +203,18 @@ export class MailpitClient {
     }
     throw new Error(`No sign-in link emailed to ${email}`);
   }
+
+  /** The code in the email from `supabase/templates/magic-link.html`. */
+  async getConfirmationCode(email: string): Promise<string> {
+    const message = await this.waitForEmail(email, {
+      subject: "Your PinPoint Code",
+    });
+    if (!message) throw new Error(`No code emailed to ${email}`);
+    const detail = await this.getMessage(email, message.ID);
+    const code = /\b\d{6}\b/.exec(detail.Text ?? "")?.[0];
+    if (!code) throw new Error(`No code in the email to ${email}`);
+    return code;
+  }
 }
 
 const decodeHtmlEntities = (text: string): string =>
@@ -220,3 +232,6 @@ export const getSignupLink = async (email: string): Promise<string> =>
 
 export const getAuthLink = async (email: string): Promise<string> =>
   mailpitClient.getAuthLink(email);
+
+export const getConfirmationCode = async (email: string): Promise<string> =>
+  mailpitClient.getConfirmationCode(email);

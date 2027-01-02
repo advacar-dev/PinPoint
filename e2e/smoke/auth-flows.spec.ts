@@ -29,7 +29,7 @@ test.describe("Authentication Smoke", () => {
     await page.getByLabel(/^Password\s*\*?$/).fill(TEST_USERS.member.password);
 
     // Submit form
-    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: "Sign In", exact: true }).click();
 
     // Should redirect to dashboard after successful login
     await expect(page).toHaveURL("/dashboard", { timeout: 10000 });
@@ -54,7 +54,7 @@ test.describe("Authentication Smoke", () => {
     // Log in using the seeded member account
     await page.getByLabel("Email").fill(TEST_USERS.member.email);
     await page.getByLabel(/^Password\s*\*?$/).fill(TEST_USERS.member.password);
-    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: "Sign In", exact: true }).click();
 
     // Should land on the originally requested page, not /dashboard
     await expect(page).toHaveURL("/settings", { timeout: 10000 });
