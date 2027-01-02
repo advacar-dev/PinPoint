@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { hasFocusMovedOn } from "~/components/ui/close-auto-focus";
 import { returnFocusTo } from "./focus-return";
 
 /**
@@ -32,6 +33,7 @@ export function useReturnFocus(): ReturnFocus {
         // was open) leaves Radix's default in place.
         if (!opener?.isConnected) return;
         event.preventDefault();
+        if (hasFocusMovedOn(event)) return;
         // Marked, so the opener's tooltip stays shut (NameTooltip).
         returnFocusTo(opener);
       },

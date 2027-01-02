@@ -4,6 +4,7 @@ import * as React from "react";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import { XIcon } from "lucide-react";
 
+import { keepMovedFocus } from "~/components/ui/close-auto-focus";
 import {
   GuardedModal,
   UnguardedModal,
@@ -84,6 +85,7 @@ function SheetContent({
   side = "right",
   style,
   onInteractOutside,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
@@ -122,6 +124,7 @@ function SheetContent({
         {...(handleInteractOutside
           ? { onInteractOutside: handleInteractOutside }
           : {})}
+        onCloseAutoFocus={keepMovedFocus(onCloseAutoFocus)}
         {...props}
       >
         {children}
