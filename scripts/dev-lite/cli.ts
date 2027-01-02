@@ -196,7 +196,7 @@ async function run(
         } satisfies RunState)
       );
       console.log(
-        `\nSite:     ${siteUrl}  (signed in as ${admin.email})\nDatabase: ${backend.env["POSTGRES_URL"] ?? ""}\nEmail is printed here instead of being sent.\n`
+        `\nSite:     ${siteUrl}  (signed in as ${admin.email})\nDatabase: ${backend.env["POSTGRES_URL_NON_POOLING"] ?? ""}\nEmail is printed here instead of being sent.\n`
       );
 
       const next = spawn(
