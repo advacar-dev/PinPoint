@@ -186,17 +186,21 @@ export class MailpitClient {
   }
 
   /**
-   * Extract the link Supabase Auth emailed. The subject depends on whether the
-   * stack confirms addresses, so match the link and not the subject.
+   * Extract the link Supabase Auth emailed: its own, or the one in our
+   * templates. The subject depends on whether the stack confirms addresses, so
+   * match the link and not the subject.
    */
   async getAuthLink(email: string): Promise<string> {
     const deadline = Date.now() + 30000;
     while (Date.now() < deadline) {
       for (const message of await this.getMessages(email)) {
+        // Mailpit's search also matches similar addresses.
+        if (!message.to?.includes(email)) continue;
         const detail = await this.getMessage(email, message.ID);
-        const match = /href="([^"]*\/auth\/v1\/verify\?[^"]*)"/i.exec(
-          detail.HTML ?? ""
-        );
+        const match =
+          /href="([^"]*\/auth\/(?:v1\/verify|callback)\?[^"]*)"/i.exec(
+            detail.HTML ?? ""
+          );
         if (match?.[1]) return decodeHtmlEntities(match[1]);
       }
       await new Promise((resolve) => setTimeout(resolve, 750));

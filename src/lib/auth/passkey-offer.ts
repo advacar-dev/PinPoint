@@ -1,3 +1,6 @@
+/** Approving an app, and the wait before choosing or resetting a password. */
+const MID_FLOW = ["/oauth/", "/auth/"] as const;
+
 /**
  * Offering a passkey after a sign-in without one (accounts spec 5.4).
  *
@@ -10,7 +13,6 @@ export function passkeyOfferHref(
   deviceAnswer: string | undefined
 ): string {
   if (deviceAnswer !== "available") return next;
-  // Approving an app is mid-way through that app's own flow.
-  if (next.startsWith("/oauth/")) return next;
+  if (MID_FLOW.some((prefix) => next.startsWith(prefix))) return next;
   return `/add-passkey?next=${encodeURIComponent(next)}`;
 }

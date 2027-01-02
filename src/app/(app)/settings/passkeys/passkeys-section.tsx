@@ -31,12 +31,11 @@ export async function PasskeysSection({
     id: passkey.id,
     name: passkey.friendly_name ?? "Passkey",
     added: formatDate(passkey.created_at),
-    lastUsed:
-      passkey.last_used_at === undefined
-        ? null
-        : isSiteToday(passkey.last_used_at)
-          ? "today"
-          : formatDate(passkey.last_used_at),
+    lastUsed: !passkey.last_used_at
+      ? null
+      : isSiteToday(passkey.last_used_at)
+        ? "today"
+        : formatDate(passkey.last_used_at),
   }));
 
   return (

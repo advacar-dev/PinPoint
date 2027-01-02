@@ -119,7 +119,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         next === ACCOUNTS_HREF
           ? next
           : passkeyOfferHref(
-              next,
+              redirectPath,
               request.cookies.get(PASSKEY_OFFER_KEY)?.value
             );
       return applyCookies(

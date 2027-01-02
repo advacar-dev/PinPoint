@@ -188,6 +188,12 @@ describe("passkey offer after signing in with a provider (accounts spec 5.4)", (
       "available",
       "/settings/accounts",
     ],
+    [
+      "someone about to choose a password",
+      "&next=/choose-password",
+      "available",
+      "/auth/callback-loading?next=%2Fchoose-password",
+    ],
   ])("%s", async (_case, query, answer, path) => {
     const response = await GET(
       new NextRequest(`http://localhost:3000/auth/callback?code=abc${query}`, {

@@ -16,8 +16,10 @@ describe("passkeyOfferHref", () => {
     }
   );
 
-  it("never interrupts approving an app's connection", () => {
-    const consent = "/oauth/consent?authorization_id=abc";
-    expect(passkeyOfferHref(consent, "available")).toBe(consent);
+  it.each([
+    "/oauth/consent?authorization_id=abc",
+    "/auth/callback-loading?next=%2Fchoose-password",
+  ])("never interrupts %s", (page) => {
+    expect(passkeyOfferHref(page, "available")).toBe(page);
   });
 });
