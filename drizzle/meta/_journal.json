@@ -848,6 +848,13 @@
       "when": 1798911628346,
       "tag": "0120_repair-documents",
       "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1798914061479,
+      "tag": "0121_drop-unused-columns",
+      "breakpoints": true
     }
   ]
 }
