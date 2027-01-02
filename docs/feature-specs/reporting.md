@@ -148,6 +148,14 @@
 - **10.1** Every reporting mode's machine choice leaves out Removed machines.
 - **10.2** PinPoint refuses to create an issue on a Removed machine, whatever path submits it.
 
+## 11. Signed-out reports
+
+- **11.1** In Detailed report, a signed-out reporter may give a name and an email address; both are optional.
+- **11.2** PinPoint saves every valid signed-out report as a guest report, whatever name or email address the reporter gives.
+- **11.3** Every signed-out reporter sees the same confirmation page after sending a report. It offers an account as a way to track reports.
+- **11.4** The name and email address a reporter gives never appear in a page address.
+- **11.5** In Detailed report, a signed-out reporter can sign in, and signing in keeps the draft.
+
 ## Known divergences
 
 | Requirement | Code today | Resolution |
@@ -159,6 +167,7 @@
 
 | Date | Change |
 | :-- | :-- |
+| 2027-01-02 | Added signed-out reports (§11). |
 | 2026-11-23 | §8.7: leaving with unsubmitted Multiple-issues rows no longer asks for confirmation, since the rows persist as a draft (§8.6). |
 | 2026-10-03 | Added machine choice (§10): Removed machines are not offered, and no path creates an issue on one. |
 | 2026-09-22 | Split the report-mode preference into mobile bottom-bar and tablet/desktop header settings with distinct defaults and fallbacks; clarified that direct `/report` links remain Quick. |
