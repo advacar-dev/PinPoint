@@ -60,6 +60,23 @@ describe("database bridge", () => {
     );
   });
 
+  it("accepts a fresh client's first citext value inside a transaction", async () => {
+    // By default postgres.js looks up a type it does not know on a second
+    // connection, which waits for this transaction while this one waits for it.
+    const fresh = postgres(env("POSTGRES_URL"), RUNTIME_POOLER_OPTIONS);
+    try {
+      const rows = await fresh.begin(
+        (tx) =>
+          tx`insert into invited_users (first_name, last_name, email)
+            values ('First', 'Report', ${"first.report@test.com"})
+            returning email`
+      );
+      expect(rows[0]?.email).toBe("first.report@test.com");
+    } finally {
+      await fresh.end({ timeout: 0 });
+    }
+  });
+
   it("keeps an open transaction isolated from other connections", async () => {
     const other = postgres(env("POSTGRES_URL"), RUNTIME_POOLER_OPTIONS);
     try {

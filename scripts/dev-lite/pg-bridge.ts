@@ -218,6 +218,8 @@ class ClientConnection {
    * gap would deadlock. So outside a transaction a describe step is closed with
    * our own Sync, the database is released, and the Parse is repeated in front
    * of the later Bind (another client may have replaced the unnamed statement).
+   * Inside a transaction the database cannot be released, so the app's URL turns
+   * the lookup off; see backend.ts.
    */
   async #run(batch: Buffer[], endType: number): Promise<void> {
     if (this.#discarding) {
