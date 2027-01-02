@@ -31,6 +31,8 @@ interface ConnectedAccountRowProps {
   isLinked: boolean;
   /** False when linked but unlinking would leave user with 0 identities. */
   canUnlink: boolean;
+  /** False when the provider refuses the browser the person is using. */
+  canConnect: boolean;
   /** Optional secondary action rendered alongside the primary button (e.g. test DM). */
   secondaryAction?: React.ReactNode;
 }
@@ -61,6 +63,7 @@ export function ConnectedAccountRow({
   displayName,
   isLinked,
   canUnlink,
+  canConnect,
   secondaryAction,
 }: ConnectedAccountRowProps): React.JSX.Element {
   const Icon = providers[providerKey].iconComponent;
@@ -75,7 +78,11 @@ export function ConnectedAccountRow({
         <div>
           <div className="font-medium">{displayName}</div>
           <div className="text-sm text-muted-foreground">
-            {isLinked ? "Connected" : "Not connected"}
+            {isLinked
+              ? "Connected"
+              : canConnect
+                ? "Not connected"
+                : "Unavailable in this app's browser"}
           </div>
         </div>
       </div>
@@ -153,7 +160,9 @@ export function ConnectedAccountRow({
           </>
         ) : (
           <form action={linkAction}>
-            <Button type="submit">Connect {displayName}</Button>
+            <Button type="submit" disabled={!canConnect}>
+              Connect {displayName}
+            </Button>
           </form>
         )}
       </div>

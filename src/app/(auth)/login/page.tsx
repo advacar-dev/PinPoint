@@ -1,6 +1,9 @@
 import type React from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { OAuthErrorAlert } from "~/components/auth/oauth-error-alert";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { isInAppBrowser } from "~/lib/auth/in-app-browser";
 import { isLocalDevelopment } from "~/lib/runtime-env";
 import { createClient } from "~/lib/supabase/server";
 import { getSafeRedirect } from "~/lib/url";
@@ -10,12 +13,12 @@ import { LoginForm } from "./login-form";
 /**
  * Login Page
  *
- * Email/password authentication with "Remember Me" option.
+ * Google, Discord, or email and password.
  */
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; oauth_error?: string | string[] }>;
 }): Promise<React.JSX.Element> {
   // Check if already logged in
   const supabase = await createClient();
@@ -23,11 +26,13 @@ export default async function LoginPage({
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { next } = await searchParams;
+  const { next, oauth_error: oauthError } = await searchParams;
 
   if (user) {
     redirect(getSafeRedirect(next));
   }
+
+  const userAgent = (await headers()).get("user-agent");
 
   return (
     <Card className="border-border/70 bg-card/90 shadow-lg">
@@ -38,7 +43,9 @@ export default async function LoginPage({
       </CardHeader>
 
       <CardContent className="space-y-6">
-        <OAuthButtonList />
+        <OAuthErrorAlert code={oauthError} />
+
+        <OAuthButtonList inAppBrowser={isInAppBrowser(userAgent)} />
 
         {/* Preview users have random passwords; the fixed test login is local-only. */}
         <LoginForm enableTestAdmin={isLocalDevelopment()} next={next} />

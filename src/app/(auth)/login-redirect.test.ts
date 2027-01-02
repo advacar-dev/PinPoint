@@ -99,7 +99,6 @@ describe("loginAction - Redirect Logic", () => {
     const formData = new FormData();
     formData.set("email", "test@example.com");
     formData.set("password", "TestPassword123");
-    formData.set("rememberMe", "on");
 
     await loginAction(undefined, formData);
 
@@ -113,7 +112,6 @@ describe("loginAction - Redirect Logic", () => {
     const formData = new FormData();
     formData.set("email", "test@example.com");
     formData.set("password", "TestPassword123");
-    formData.set("rememberMe", "on");
     formData.set("next", "/settings");
 
     await loginAction(undefined, formData);
@@ -128,7 +126,6 @@ describe("loginAction - Redirect Logic", () => {
     const formData = new FormData();
     formData.set("email", "test@example.com");
     formData.set("password", "TestPassword123");
-    formData.set("rememberMe", "on");
     formData.set("next", "");
 
     await loginAction(undefined, formData);

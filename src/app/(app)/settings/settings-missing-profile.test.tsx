@@ -112,8 +112,11 @@ describe("Settings pages — missing profile and signed-out visitors (PP-etip)",
   setupTestDb();
 
   const pages = [
-    { path: "/settings", Page: SettingsPage },
-    { path: "/settings/accounts", Page: AccountsPage },
+    { path: "/settings", Page: () => SettingsPage() },
+    {
+      path: "/settings/accounts",
+      Page: () => AccountsPage({ searchParams: Promise.resolve({}) }),
+    },
   ];
 
   beforeEach(() => {

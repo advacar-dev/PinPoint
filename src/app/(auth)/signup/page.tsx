@@ -1,7 +1,9 @@
 import type React from "react";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { isInAppBrowser } from "~/lib/auth/in-app-browser";
 import { createClient } from "~/lib/supabase/server";
 import { OAuthButtonList } from "../oauth-button-list";
 import { SignupForm } from "./signup-form";
@@ -39,6 +41,8 @@ export default async function SignupPage({
     ...(lastName && { lastName }),
   };
 
+  const userAgent = (await headers()).get("user-agent");
+
   return (
     <Card className="border-outline-variant bg-surface shadow-xl">
       <CardHeader className="space-y-1">
@@ -51,7 +55,7 @@ export default async function SignupPage({
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <OAuthButtonList />
+        <OAuthButtonList inAppBrowser={isInAppBrowser(userAgent)} />
 
         <SignupForm initialData={initialData} />
 

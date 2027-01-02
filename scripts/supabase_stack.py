@@ -259,12 +259,17 @@ def start(root: Path) -> None:
     port = dev_port(root)
     env_text = drop_env_keys(base_env_text(root), RETIRED_ENV_KEYS)
     env_file = root / ".env.local"
-    # supabase/config.toml reads the Discord app's credentials from the
-    # environment; sign-in links point at this checkout's dev server.
+    # supabase/config.toml reads the Google and Discord apps' credentials
+    # from the environment; sign-in links point at this checkout's dev server.
     own_values = parse_env_text(env_text)
     child_env = {
         key: own_values[key].strip("\"'")
-        for key in ("DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET")
+        for key in (
+            "DISCORD_CLIENT_ID",
+            "DISCORD_CLIENT_SECRET",
+            "GOOGLE_CLIENT_ID",
+            "GOOGLE_CLIENT_SECRET",
+        )
         if own_values.get(key) and not os.environ.get(key)
     }
     child_env["SUPABASE_AUTH_SITE_URL"] = f"http://localhost:{port}"
