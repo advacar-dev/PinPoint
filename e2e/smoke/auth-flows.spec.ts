@@ -28,10 +28,6 @@ test.describe("Authentication Smoke", () => {
     await page.getByLabel("Email").fill(TEST_USERS.member.email);
     await page.getByLabel(/^Password\s*\*?$/).fill(TEST_USERS.member.password);
 
-    // Verify "Remember Me" checkbox is checked by default
-    const rememberMeCheckbox = page.getByLabel(/Remember me/i);
-    await expect(rememberMeCheckbox).toBeChecked();
-
     // Submit form
     await page.getByRole("button", { name: "Sign In" }).click();
 

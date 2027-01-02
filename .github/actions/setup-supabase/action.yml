@@ -207,6 +207,9 @@ runs:
         # direct DB writes (setUserDiscordId).
         env_lines+=$'\n'"DISCORD_CLIENT_ID=ci_dummy_discord_client_id"
         env_lines+=$'\n'"DISCORD_CLIENT_SECRET=ci_dummy_discord_client_secret"
+        # Google sign-in, for the same reason.
+        env_lines+=$'\n'"GOOGLE_CLIENT_ID=ci_dummy_google_client_id"
+        env_lines+=$'\n'"GOOGLE_CLIENT_SECRET=ci_dummy_google_client_secret"
 
         # Write to $GITHUB_ENV (available to subsequent workflow steps)
         echo "$env_lines" >> "$GITHUB_ENV"

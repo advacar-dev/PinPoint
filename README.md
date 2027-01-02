@@ -174,7 +174,9 @@ PinPoint is designed to run on **Vercel + Supabase**:
 4. Point the app at the production Supabase project. Automatic Vercel
    deployments are limited to `main` via `vercel.json`.
 
-CI is configured via `.github/workflows/ci.yml` and mirrors the `pnpm run preflight` pipeline.
+CI (`.github/workflows/ci.yml`) runs on pull requests and in the merge queue:
+linters, type checks, lint, format, unit and integration tests, the application
+build, and Playwright E2E tests. Docs-only changes run only the linters.
 Vercel runs `next build` (`vercel-build`) to produce staged deployments without
 touching the production database; `.github/workflows/deploy-gate.yml` runs
 pre-migration encrypted backups, `DEPLOY_GATE_MIGRATE=1 pnpm run migrate:production`,

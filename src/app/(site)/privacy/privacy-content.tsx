@@ -46,6 +46,13 @@ export function PrivacyContent(): React.JSX.Element {
             profile image you may choose to upload.
           </li>
           <li>
+            <strong className="text-foreground">
+              Google or Discord account (optional)
+            </strong>{" "}
+            — If you sign in with or connect one of these accounts, we receive
+            its name, email address, profile picture, and account ID.
+          </li>
+          <li>
             <strong className="text-foreground">Role</strong> — Your permission
             level (guest, member, or admin), assigned by administrators.
           </li>

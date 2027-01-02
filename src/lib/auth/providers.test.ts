@@ -9,6 +9,7 @@ async function loadModule(): Promise<typeof ProvidersModule> {
 
 describe("provider registry", () => {
   beforeEach(() => {
+    vi.stubEnv("GOOGLE_CLIENT_ID", "");
     vi.stubEnv("DISCORD_CLIENT_ID", "");
     vi.stubEnv("DISCORD_CLIENT_SECRET", "");
   });
@@ -50,6 +51,17 @@ describe("provider registry", () => {
     vi.stubEnv("DISCORD_CLIENT_SECRET", "def");
     const mod = await loadModule();
     expect(mod.providers.discord.isAvailable()).toBe(true);
+  });
+
+  it("offers Google from its client ID alone, ahead of Discord", async () => {
+    vi.stubEnv("GOOGLE_CLIENT_ID", "abc");
+    vi.stubEnv("DISCORD_CLIENT_ID", "abc");
+    vi.stubEnv("DISCORD_CLIENT_SECRET", "def");
+    const mod = await loadModule();
+    expect(mod.getAvailableProviders().map((p) => p.key)).toEqual([
+      "google",
+      "discord",
+    ]);
   });
 
   it("getAvailableProviders() omits providers whose isAvailable() is false", async () => {

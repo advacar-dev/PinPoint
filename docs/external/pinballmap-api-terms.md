@@ -25,8 +25,8 @@ read-only GETs, which were previously public. (Lone exception:
   2026-09-28, so no token lands in a URL.
 - Store the `api_token` in Vault; it is app-level and revocable.
 
-→ Obtaining + wiring the token is tracked in bead **PP-uusr** (blocks the prod
-rollout `PP-o355.10`).
+→ The app reads the token from `PINBALLMAP_API_TOKEN` (`docs/ENV_VARS.md`,
+`src/lib/pinballmap/api-token.ts`).
 
 ## Attribution (llms.txt — added 2026-08-06; FAQ)
 

@@ -144,3 +144,30 @@ describe("Discord auth callback onboarding", () => {
     expect(mocks.after).not.toHaveBeenCalled();
   });
 });
+
+describe("auth callback after a provider refuses", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ["/", "error=access_denied", "/login?oauth_error=CANCELED"],
+    [
+      "/settings/accounts",
+      "error=invalid_request&error_code=identity_already_exists",
+      "/settings/accounts?oauth_error=ALREADY_LINKED",
+    ],
+    ["https://evil.test/", "error=server_error", "/login?oauth_error=SERVER"],
+  ])("from %s with %s goes to %s", async (next, error, expected) => {
+    const response = await GET(
+      new NextRequest(
+        `http://localhost:3000/auth/callback?next=${encodeURIComponent(next)}&${error}`
+      )
+    );
+
+    expect(response.headers.get("location")).toBe(
+      `http://localhost:3000${expected}`
+    );
+    expect(mocks.exchangeCodeForSession).not.toHaveBeenCalled();
+  });
+});

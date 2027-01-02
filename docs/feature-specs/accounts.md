@@ -94,8 +94,7 @@
 
 | Requirement | Divergence | Resolution |
 | :-- | :-- | :-- |
-| 1.1, 3–7 | Google, passkeys, and the second step are not built. | Google ships first, then passkeys, then the second step. |
-| 3.6 | The login form has a "Remember me" checkbox that changes nothing. | Remove the checkbox. |
+| 3–7 | Passkeys and the second step are not built. | Passkeys ship first, then the second step. |
 | 4.1 | The second step starts as optional for admins. | Becomes required one week after it ships. |
 
 ---

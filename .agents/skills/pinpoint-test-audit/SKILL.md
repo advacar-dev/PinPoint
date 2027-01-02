@@ -12,7 +12,7 @@ An audit applies the same standard to existing tests that [`pinpoint-testing`](.
 Two modes:
 
 - **Focused audit** — a few high-confidence candidates in one area, landed as one coherent PR. Broad audits continue as separate follow-up PRs. Optimize for confidence, not deletion count.
-- **Campaign** — one subsystem's whole test surface, run as an epic bead with one child bead and one PR per lane. Read [CAMPAIGN.md](CAMPAIGN.md) before starting or picking up a campaign bead.
+- **Campaign** — one subsystem's whole test surface, run as one tracking GitHub Issue with one PR per lane. Read [CAMPAIGN.md](CAMPAIGN.md) before starting or picking up a campaign lane.
 
 ## Discovery
 
@@ -39,7 +39,7 @@ Static or slow is not a reason to delete. A test that resembles implementation m
 
 ## Candidate Evidence
 
-Before editing, read the whole test and its production owner, the owner's callers and callees, overlapping tests, and the history of both (`git log -S`, the originating PR or bead). Then record each field below. A candidate with a missing field is not ready:
+Before editing, read the whole test and its production owner, the owner's callers and callees, overlapping tests, and the history of both (`git log -S`, the originating PR or issue). Then record each field below. A candidate with a missing field is not ready:
 
 - Test name and file;
 - The failure it can actually detect;
@@ -62,7 +62,7 @@ Take one coherent batch per PR, grouped by production owner. Move retained regre
    - E2E: `pnpm exec playwright test <spec> --project=chromium`
    - Python (`scripts/`, `.claude/hooks/`): `pnpm run check:python`
 2. Commit the batch, then, for each contract whose test was deleted or consolidated, mutate the owner's behavior (invert the condition, drop the filter) and confirm the keeper goes red. Undo the mutation with `git restore <file>` — safe only because the batch is committed — and confirm green. A syntax error is not a mutation: it fails at parse time without testing the contract.
-3. `pnpm run check`. Add the smoke specs (`pnpm exec playwright test e2e/smoke --project=chromium`) when the batch touched auth, middleware, or UI specs, and `pnpm run preflight` when it touched production code in migrations, auth, or server actions.
+3. `pnpm run check`. Add the smoke specs (`pnpm exec playwright test e2e/smoke --project=chromium`) when the batch touched auth, middleware, or UI specs. PR CI is the authoritative full run; `pnpm run preflight` is an optional local full-stack check for risky migrations, auth, or middleware.
 4. `git diff --numstat`, reported as production and tooling lines versus test and test-support lines.
 
 ## Landing
