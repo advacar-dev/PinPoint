@@ -8,7 +8,8 @@
  * which covers every OPDB ID in the PinballMap catalog fixture. No network.
  *
  * Mirrors `parseOpdbEntry` (src/lib/opdb/parse.ts): machine and alias entries
- * only, people renamed to PinPoint's shape and sorted by OPDB's index. The
+ * only, people renamed to PinPoint's shape and sorted by OPDB's index, and each
+ * guide link taken from the entry or the machine or game above it. The
  * table's CHECK constraints reject any type or display outside the vocabulary.
  * Idempotent upsert keyed on opdb_id.
  *
@@ -54,6 +55,18 @@ const DISPLAY_TYPES = new Set([
   "lcd",
 ]);
 
+const entriesById = new Map(fixture.entries.map((e) => [e.opdbId, e]));
+
+/** The guide link nearest to an entry: its own, its machine's, its game's. */
+function guideUrl(opdbId, field) {
+  const parts = opdbId.split("-");
+  for (let n = parts.length; n > 0; n--) {
+    const url = entriesById.get(parts.slice(0, n).join("-"))?.[field];
+    if (url) return url;
+  }
+  return null;
+}
+
 const rows = fixture.entries
   .filter((e) => typeof e.opdbId === "string" && e.opdbId.includes("-M"))
   .map((e) => ({
@@ -73,6 +86,10 @@ const rows = fixture.entries
         index: p.index,
       }))
       .sort((a, b) => a.index - b.index),
+    pinball_primer_url: guideUrl(e.opdbId, "pinballPrimerUrl"),
+    pinball_cards_url: guideUrl(e.opdbId, "pinballCardsUrl"),
+    bobs_guide_url: guideUrl(e.opdbId, "bobsGuideUrl"),
+    rulesheet_url: guideUrl(e.opdbId, "pinballRulesUrl"),
   }));
 
 const sql = createScriptClient(POSTGRES_URL);
@@ -82,15 +99,23 @@ try {
   // would store a jsonb string, not an array (see seed-machine-settings.mjs).
   for (const row of rows) {
     await sql`
-      INSERT INTO opdb_machines (opdb_id, name, type, display, player_count, people)
+      INSERT INTO opdb_machines (opdb_id, name, type, display, player_count, people,
+                                 pinball_primer_url, pinball_cards_url,
+                                 bobs_guide_url, rulesheet_url)
       VALUES (${row.opdb_id}, ${row.name}, ${row.type}, ${row.display},
-              ${row.player_count}, ${sql.json(row.people)})
+              ${row.player_count}, ${sql.json(row.people)},
+              ${row.pinball_primer_url}, ${row.pinball_cards_url},
+              ${row.bobs_guide_url}, ${row.rulesheet_url})
       ON CONFLICT (opdb_id) DO UPDATE SET
         name = excluded.name,
         type = excluded.type,
         display = excluded.display,
         player_count = excluded.player_count,
         people = excluded.people,
+        pinball_primer_url = excluded.pinball_primer_url,
+        pinball_cards_url = excluded.pinball_cards_url,
+        bobs_guide_url = excluded.bobs_guide_url,
+        rulesheet_url = excluded.rulesheet_url,
         refreshed_at = now()
     `;
   }

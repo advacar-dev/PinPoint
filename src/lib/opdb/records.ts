@@ -1,13 +1,14 @@
 import "server-only";
 
-import { inArray, sql } from "drizzle-orm";
+import { inArray, ne, sql } from "drizzle-orm";
 import type { DbTransaction } from "~/server/db";
 import { opdbMachines } from "~/server/db/schema";
 import { fetchOpdbExport } from "./export";
+import { NO_GUIDE_LINKS } from "./guides";
 import { machineLevelOpdbId } from "./parse";
 import type { OpdbMachine } from "./types";
 
-/** 7 bound params per row keeps a 1,000-row chunk far under Postgres' 65,535. */
+/** 11 bound params per row keeps a 1,000-row chunk far under Postgres' 65,535. */
 const UPSERT_CHUNK = 1_000;
 
 /**
@@ -17,7 +18,9 @@ const UPSERT_CHUNK = 1_000;
  * The download happens before the write transaction opens (CORE-ARCH-011).
  * All rows are upserted in one transaction and never deleted, so a failed
  * refresh leaves the previous data in place, and an entry OPDB later drops
- * keeps its last known values rather than silently losing its tags.
+ * keeps its last known values rather than silently losing its tags. Its guide
+ * links are the exception: a link OPDB no longer lists goes away (spec
+ * rules-and-guides 2.3).
  */
 export async function refreshOpdbRecords(tx: DbTransaction): Promise<number> {
   const machines = await fetchOpdbExport();
@@ -40,10 +43,19 @@ export async function refreshOpdbRecords(tx: DbTransaction): Promise<number> {
             display: sql`excluded.display`,
             playerCount: sql`excluded.player_count`,
             people: sql`excluded.people`,
+            pinballPrimerUrl: sql`excluded.pinball_primer_url`,
+            pinballCardsUrl: sql`excluded.pinball_cards_url`,
+            bobsGuideUrl: sql`excluded.bobs_guide_url`,
+            rulesheetUrl: sql`excluded.rulesheet_url`,
             refreshedAt: sql`excluded.refreshed_at`,
           },
         });
     }
+    await write
+      .update(opdbMachines)
+      .set(NO_GUIDE_LINKS)
+      // Every row in this export was just stamped with `refreshedAt`.
+      .where(ne(opdbMachines.refreshedAt, refreshedAt));
   });
   return machines.length;
 }
@@ -71,6 +83,10 @@ export async function getOpdbRecords(
       display: opdbMachines.display,
       playerCount: opdbMachines.playerCount,
       people: opdbMachines.people,
+      pinballPrimerUrl: opdbMachines.pinballPrimerUrl,
+      pinballCardsUrl: opdbMachines.pinballCardsUrl,
+      bobsGuideUrl: opdbMachines.bobsGuideUrl,
+      rulesheetUrl: opdbMachines.rulesheetUrl,
     })
     .from(opdbMachines)
     .where(inArray(opdbMachines.opdbId, lookupIds));

@@ -5,8 +5,8 @@
  *   node scripts/opdb/refresh-fixture.mjs
  *
  * Writes src/lib/opdb/fixtures/opdb-apc.json: the export's entries for every
- * OPDB ID in the PinballMap catalog fixture (plus each alias's machine-level
- * entry), reduced to the fields PinPoint parses. The dev seed and tests read
+ * OPDB ID in the PinballMap catalog fixture (plus the machine-level and game
+ * entries above it, which hold inherited guide links), reduced to the fields PinPoint parses. The dev seed and tests read
  * this file, so neither touches the network. Run it by hand when the catalog
  * fixture changes; nothing runs it automatically.
  */
@@ -23,15 +23,16 @@ const catalog = JSON.parse(
   )
 );
 
-const machineLevel = (id) => {
-  const alias = id.indexOf("-A");
-  return alias === -1 ? id : id.slice(0, alias);
+/** `G…-M…-A…` → itself, `G…-M…`, and `G…`. */
+const idChain = (id) => {
+  const parts = id.split("-");
+  return parts.map((_, i) => parts.slice(0, i + 1).join("-"));
 };
 const wanted = new Set(
   catalog
     .map((m) => m.opdb_id)
     .filter((id) => typeof id === "string" && id.length > 0)
-    .flatMap((id) => [id, machineLevel(id)])
+    .flatMap(idChain)
 );
 
 const response = await fetch(EXPORT_URL, {
@@ -47,9 +48,19 @@ if (!response.ok) {
 const { entries } = await response.json();
 
 const keep = ["opdbId", "name", "type", "display", "playerCount", "people"];
+const guideFields = [
+  "pinballPrimerUrl",
+  "pinballCardsUrl",
+  "bobsGuideUrl",
+  "pinballRulesUrl",
+];
 const picked = entries
   .filter((e) => wanted.has(e.opdbId))
-  .map((e) => Object.fromEntries(keep.map((k) => [k, e[k]])))
+  .map((e) =>
+    Object.fromEntries(
+      [...keep, ...guideFields.filter((k) => e[k])].map((k) => [k, e[k]])
+    )
+  )
   .sort((a, b) => a.opdbId.localeCompare(b.opdbId));
 
 writeFileSync(

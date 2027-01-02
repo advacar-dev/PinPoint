@@ -11,6 +11,7 @@ import {
   NO_CREDITS,
   type MachineCredits,
 } from "~/lib/opdb/credits";
+import { guideLinkRows, type GuideLink } from "~/lib/opdb/guides";
 import { getOpdbRecords } from "~/lib/opdb/records";
 import type { OpdbMachine } from "~/lib/opdb/types";
 import { opdbGroupId, pinTipsPageUrl } from "~/lib/pintips/parse";
@@ -221,6 +222,17 @@ export const getMachineOpdbRecord = cache(
 async function getOpdbCredits(opdbId: string): Promise<MachineCredits> {
   const record = await getMachineOpdbRecord(opdbId);
   return record ? creditsFromPeople(record.people) : NO_CREDITS;
+}
+
+/**
+ * The machine's rows for the guides card (spec rules-and-guides §2–§3), from
+ * the stored OPDB record. Empty without an OPDB id (spec 2.7) or any link.
+ */
+export async function getMachineGuides(
+  opdbId: string | null
+): Promise<GuideLink[]> {
+  const record = opdbId === null ? null : await getMachineOpdbRecord(opdbId);
+  return record ? guideLinkRows(record) : [];
 }
 
 /**

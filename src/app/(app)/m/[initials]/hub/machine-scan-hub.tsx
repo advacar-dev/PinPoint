@@ -7,11 +7,13 @@ import type {
   MachineForLayout,
   MachinePinTips,
 } from "~/app/(app)/m/[initials]/_data";
+import { GuidesCard } from "~/app/(app)/m/[initials]/guides-card";
 import { PinTipCard } from "~/app/(app)/m/[initials]/pin-tip-card";
 import { AskPinBrainButton } from "~/components/machines/AskPinBrainButton";
 import { buttonVariants } from "~/components/ui/button";
 import { formatCalendarDay, formatCompactAge } from "~/lib/dates";
 import type { IscoredScore } from "~/lib/iscored/types";
+import type { GuideLink } from "~/lib/opdb/guides";
 import {
   getIssueSeverityLabel,
   getIssueSeverityStyles,
@@ -34,6 +36,8 @@ interface MachineScanHubProps {
   gameHref: string | null;
   /** Null when the machine has no tips: no tip card (spec pintips 3.6). */
   pinTips: MachinePinTips | null;
+  /** Empty when the machine has no guide links: no guides card (spec rules-and-guides 3.6). */
+  guides: GuideLink[];
   fromApron: boolean;
 }
 
@@ -182,6 +186,7 @@ export function MachineScanHub({
   scoreHref,
   gameHref,
   pinTips,
+  guides,
   fromApron,
 }: MachineScanHubProps): React.JSX.Element {
   const infoHref = `/m/${machine.initials}`;
@@ -333,6 +338,8 @@ export function MachineScanHub({
           variant="hub"
         />
       ) : null}
+
+      <GuidesCard guides={guides} variant="hub" />
 
       <section className={cardClass} aria-labelledby="hub-issues-heading">
         <div className="flex min-h-7 items-center justify-between gap-2">
