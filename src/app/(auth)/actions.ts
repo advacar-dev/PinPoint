@@ -34,7 +34,10 @@ import {
   getClientIp,
   formatResetTime,
 } from "~/lib/rate-limit";
-import { getSafeRedirect, requireSiteUrl } from "~/lib/url";
+import { authCallbackUrl } from "~/lib/auth/callback-url";
+import { passkeyOfferHref } from "~/lib/auth/passkey-offer";
+import { getPasskeyOfferAnswer } from "~/lib/cookies/preferences";
+import { getSafeRedirect } from "~/lib/url";
 import { db } from "~/server/db";
 import { userProfiles } from "~/server/db/schema";
 import { eq } from "drizzle-orm";
@@ -66,13 +69,6 @@ export type ResetPasswordResult = Result<
   void,
   "VALIDATION" | "WEAK_PASSWORD" | "SAME_PASSWORD" | "SERVER"
 >;
-
-/** The auth callback URL to put in an emailed link, landing on `next`. */
-function authCallbackUrl(action: string, next: string): string {
-  const url = new URL("/auth/callback", requireSiteUrl(action));
-  url.searchParams.set("next", next);
-  return url.toString();
-}
 
 /** What the person sees when Supabase refuses a new password. */
 function passwordUpdateError(
@@ -222,7 +218,7 @@ export async function loginAction(
       typeof nextParam === "string" ? nextParam : undefined
     );
 
-    redirect(next);
+    redirect(passkeyOfferHref(next, await getPasskeyOfferAnswer()));
   } catch (error) {
     rethrowIfRedirect(error);
 
@@ -374,7 +370,7 @@ const choosePasswordProtected = createProtectedAction({
       { userId: user.id, action: "choose-password" },
       "Password chosen; signup complete"
     );
-    redirect("/dashboard");
+    redirect(passkeyOfferHref("/dashboard", await getPasskeyOfferAnswer()));
   },
 });
 

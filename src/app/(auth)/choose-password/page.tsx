@@ -1,5 +1,7 @@
 import type React from "react";
+import { PasskeyDeviceCheck } from "~/components/auth/passkey-device-check";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { arePasskeysEnabled } from "~/lib/auth/passkey-availability";
 import { requireLinkSession } from "../link-session";
 import { getProfileName } from "./_data";
 import { ChoosePasswordForm } from "./choose-password-form";
@@ -16,7 +18,10 @@ export default async function ChoosePasswordPage({
 }): Promise<React.JSX.Element> {
   const { retry } = await searchParams;
   const user = await requireLinkSession("/choose-password", retry);
-  const profile = await getProfileName(user.id);
+  const [profile, passkeysEnabled] = await Promise.all([
+    getProfileName(user.id),
+    arePasskeysEnabled(),
+  ]);
 
   return (
     <Card className="border-outline-variant bg-surface shadow-xl">
@@ -30,6 +35,7 @@ export default async function ChoosePasswordPage({
       </CardHeader>
 
       <CardContent>
+        {passkeysEnabled && <PasskeyDeviceCheck />}
         <ChoosePasswordForm
           email={user.email ?? ""}
           firstName={profile?.firstName ?? ""}

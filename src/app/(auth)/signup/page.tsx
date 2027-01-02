@@ -2,8 +2,10 @@ import type React from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { PasskeyDeviceCheck } from "~/components/auth/passkey-device-check";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { isInAppBrowser } from "~/lib/auth/in-app-browser";
+import { arePasskeysEnabled } from "~/lib/auth/passkey-availability";
 import { createClient } from "~/lib/supabase/server";
 import { OAuthButtonList } from "../oauth-button-list";
 import { SignupForm } from "./signup-form";
@@ -42,6 +44,7 @@ export default async function SignupPage({
   };
 
   const userAgent = (await headers()).get("user-agent");
+  const passkeysEnabled = await arePasskeysEnabled();
 
   return (
     <Card className="border-outline-variant bg-surface shadow-xl">
@@ -56,6 +59,7 @@ export default async function SignupPage({
 
       <CardContent className="space-y-4">
         <OAuthButtonList inAppBrowser={isInAppBrowser(userAgent)} />
+        {passkeysEnabled && <PasskeyDeviceCheck />}
 
         <SignupForm initialData={initialData} />
 

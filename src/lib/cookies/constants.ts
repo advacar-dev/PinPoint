@@ -8,6 +8,12 @@ export const CHANGELOG_SEEN_KEY = "changelogSeen";
 export const COOKIE_CONSENT_KEY = "cookieConsent";
 
 /**
+ * Whether to offer this device a passkey after signing in (accounts spec 5.4):
+ * "available" when it can hold one, "answered" once one was declined or added.
+ */
+export const PASSKEY_OFFER_KEY = "passkeyOffer";
+
+/**
  * Enables the cookie banner for environments where it is normally gated (Dev/Preview/E2E).
  * Note: This does NOT override an existing `cookieConsent=true` value; the
  * client banner component may still hide itself based on that cookie.

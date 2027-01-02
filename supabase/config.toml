@@ -103,6 +103,22 @@ max_frequency = "1s"
 otp_length = 6
 otp_expiry = 1800
 
+# Supabase's own version of this email has a link but no code to type.
+[auth.email.template.magic_link]
+subject = "Your PinPoint Code"
+content_path = "./supabase/templates/magic-link.html"
+
+[auth.passkey]
+enabled = true
+
+# Passkeys only work on the exact address listed here. scripts/supabase_stack.py
+# replaces it with this checkout's dev server through
+# SUPABASE_AUTH_WEBAUTHN_RP_ORIGINS; CI serves the app on this one.
+[auth.webauthn]
+rp_display_name = "PinPoint"
+rp_id = "localhost"
+rp_origins = ["http://localhost:3000"]
+
 [auth.sms]
 enabled = false
 enable_confirmations = false

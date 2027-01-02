@@ -21,6 +21,13 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
+const device = vi.hoisted(() => ({
+  passkeyOffer: undefined as string | undefined,
+}));
+vi.mock("~/lib/cookies/preferences", () => ({
+  getPasskeyOfferAnswer: () => Promise.resolve(device.passkeyOffer),
+}));
+
 // Mock Supabase client
 vi.mock("~/lib/supabase/server", () => ({
   createClient: vi.fn(),
@@ -86,6 +93,23 @@ const mockCreateClient = (client: MockSupabaseClient): void => {
 describe("loginAction - Redirect Logic", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    device.passkeyOffer = undefined;
+  });
+
+  it("offers a passkey on the way when the device can hold one", async () => {
+    device.passkeyOffer = "available";
+    mockCreateClient(createMockSupabase());
+
+    const formData = new FormData();
+    formData.set("email", "test@example.com");
+    formData.set("password", "TestPassword123");
+    formData.set("next", "/settings");
+
+    await loginAction(undefined, formData);
+
+    expect(vi.mocked(redirect)).toHaveBeenCalledWith(
+      "/add-passkey?next=%2Fsettings"
+    );
   });
 
   afterEach(() => {

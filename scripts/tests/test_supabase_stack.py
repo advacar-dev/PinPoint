@@ -21,6 +21,7 @@ args = sys.argv[1:]
 state = json.load(open(STATE))
 state["calls"].append(args)
 state["site_url"] = os.environ.get("SUPABASE_AUTH_SITE_URL")
+state["passkey_origins"] = os.environ.get("SUPABASE_AUTH_WEBAUTHN_RP_ORIGINS")
 state["discord"] = os.environ.get("DISCORD_CLIENT_ID")
 state["google"] = os.environ.get("GOOGLE_CLIENT_ID")
 out = {}
@@ -185,6 +186,7 @@ def test_a_new_worktree_inherits_the_main_checkouts_own_values(
     assert (env["DISCORD_CLIENT_ID"], env["PORT"]) == ("abc", "3010")
     assert env["NEXT_PUBLIC_SITE_URL"] == "http://localhost:3010"
     assert cli.read()["site_url"] == "http://localhost:3010"
+    assert cli.read()["passkey_origins"] == "http://localhost:3010"
     assert cli.read()["google"] == "def"
 
 

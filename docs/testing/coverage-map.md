@@ -41,6 +41,7 @@ a blank Full-E2E cell is often correct by design) is in the
 | Sign up / log in / log out         |  ✓   |      ✓      |   ✓   |          | `(auth)/actions.test.ts`, `supabase/auth-actions.test.ts`, `e2e/smoke/auth-flows.spec.ts`                                |
 | Password reset / change            |  ✓   |      ✓      |       |    ✓     | `settings/change-password-action.test.ts`, `supabase/password-reset.test.ts`, `e2e/full/change-password.spec.ts`         |
 | OAuth sign-in & provider callbacks |  ✓   |      ✓      |       |          | `(auth)/oauth-actions.test.ts`, `auth/callback/route.test.ts`, `(auth)/oauth-actions.integration.test.ts`                |
+| Passkeys & confirming it's you     |  ✓   |             |       |          | `(auth)/passkey-actions.test.ts`, `settings/passkeys/passkey-list.test.tsx`, `lib/auth/passkey-*.test.ts`                |
 | OAuth consent / MCP authorization  |  ✓   |      ✓      |       |          | `oauth/consent/actions.test.ts`, `.well-known/oauth-protected-resource/route.test.ts`, `supabase/mcp-oauth-hook.test.ts` |
 | Invite → signup conversion         |  ✓   |      ✓      |       |    ✓     | `test/unit/invite-user-validation.test.ts`, `invited_users.test.ts`, `e2e/full/invite-signup.spec.ts`                    |
 | Account deletion                   |  ✓   |      ✓      |       |          | `test/unit/components/settings/delete-account-failed-save-revert.test.tsx`, `account-deletion.test.ts`                   |
