@@ -13,9 +13,9 @@ It routes the domain documentation that applies to the work.
 - **`docs/adr/`** — when this directory exists, read ADRs that concern the area
   before revisiting an architectural choice.
 
-If no relevant feature spec or ADR exists, continue without creating one. The
-`domain-modeling` skill creates `CONTEXT.md` entries and ADRs only when a term
-or a consequential decision has actually been resolved.
+If no relevant feature spec or ADR exists, continue without creating one. Add
+`CONTEXT.md` entries and ADRs only when a term or a consequential decision has
+actually been resolved.
 
 ## When this does not apply
 

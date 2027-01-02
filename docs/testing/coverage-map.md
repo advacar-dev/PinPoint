@@ -2,13 +2,8 @@
 
 _Last updated: 2026-11-27 (reconciled after the PP-nffph E2E test audit campaign; first produced by the nightly routine for bead PP-b1n). This map is **hand-maintained** — no job regenerates it, so edits here are safe and will not be clobbered._
 
-This is the **inverse** of the spec audits: for each user-facing feature
-surface, where is it tested? The per-spec view ("does this spec violate the
-'Test What We Own' principle?") lives in
-[e2e-audit-2026-05.md](./e2e-audit-2026-05.md) and
-[unit-test-audit-2026-06.md](./unit-test-audit-2026-06.md). This map answers the
-other direction — "for feature X, which layers cover it?" — so coverage gaps are
-visible at a glance.
+For each user-facing feature surface, where is it tested? This map answers
+"for feature X, which layers cover it?" so coverage gaps are visible at a glance.
 
 ## How to read it
 
@@ -35,8 +30,7 @@ a blank Full-E2E cell is often correct by design) is in the
 > was last updated, bucketed by feature surface. It is hand-maintained: when you
 > add a feature surface, or add a test layer for an existing one, add or tick the
 > row in the same PR. Representative files are cited to make a cell checkable, not
-> to list every test — a cited file may later be renamed or pruned (several E2E
-> specs are slated for that in the `e2e-audit-2026-05.md` backlog) without the ✓
+> to list every test — a cited file may later be renamed or pruned without the ✓
 > changing, since the ✓ only claims that _some_ file covers the surface at that
 > layer; prefer the stabler unit/integration file when reciting.
 

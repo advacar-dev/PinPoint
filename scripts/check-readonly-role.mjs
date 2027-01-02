@@ -108,15 +108,15 @@ function main() {
     // network blip, or the CLI_TIMEOUT_MS above tripping on a slow prod
     // connection — is a failure to complete the check, not a finding, and
     // must not be reported as one: it would send the weekly-chores operator
-    // to file a security bead and run a REVOKE against prod over a transient
+    // to file a security issue and run a REVOKE against prod over a transient
     // connectivity issue.
     const isRealDrift = /checks failed/.test(stdout + stderr);
 
     if (isRealDrift) {
       console.error(
         "\nFAIL — pinpoint_readonly has drifted from what readonly-role.sql intends.\n" +
-          "File a P1/P2 bead (severity per what leaked — a credential-shaped column is\n" +
-          "P1) and revoke the specific grant, e.g.:\n" +
+          "File a P1/P2 issue in the private advacar-dev/pinpoint-ops repo (severity per\n" +
+          "what leaked — a credential-shaped column is P1) and revoke the specific grant, e.g.:\n" +
           '  psql "$POSTGRES_URL_ADMIN" -c \\\n' +
           '    "REVOKE SELECT (<leaked_column>) ON public.<table> FROM pinpoint_readonly;"\n' +
           "(the pattern scripts/sql/readonly-role.sql already uses for\n" +
@@ -127,7 +127,7 @@ function main() {
         "\nFAIL — could not complete the verification (see the psql error above).\n" +
           "This is NOT a drift finding — investigate the connection/psql failure\n" +
           "(expired credential, network issue, timeout) and re-run, rather than\n" +
-          "filing a security bead or revoking anything on the strength of this alone."
+          "filing a security issue or revoking anything on the strength of this alone."
       );
     }
     process.exit(1);

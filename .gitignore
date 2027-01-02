@@ -1,13 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # Claude Code control files (ephemeral, worktree-local)
-.claude-merge-bypass
-.claude-worktree-switch-bypass
 .claude/scheduled_tasks.lock
-
-# Huddle coordination state (runtime, machine-local)
-.agents/huddle/
-.agents/.huddle-last-poll
 
 # dependencies
 /node_modules
@@ -104,17 +98,8 @@ supabase/.gitignore
 supabase/.supabase.lock*
 supabase/supabase.lock
 
-# Archived v1 test artifacts and build caches
-# (should have been ignored in v1, preventing future similar issues)
-.archived_v1/**/.next/
-.archived_v1/**/coverage/
-.archived_v1/**/.cache/
-.archived_v1/**/*.tsbuildinfo
-
-
 # Git worktrees and agent worktree management
 .claude/worktrees/
-.codex-worktrees/
 worktrees/
 
 # Build/lint/test output files
@@ -124,21 +109,15 @@ worktrees/
 test-output-*.txt
 typescript-output.log
 shellcheck-results.sarif
-betterer-output.log
 agent_workspace/
 cleanup_analysis/
 
 # Project index files (auto-generated)
 PROJECT_INDEX.json
 
-# Claude hooks cache files
-.claude/hooks/.quality-check.js.swp
-.claude/hooks/.quality-check.json.swp
-.claude/hooks/tsconfig-cache.json
 .claude/settings.local.json
 # Generated per-worktree by post-checkout hook (port varies per worktree)
 .claude/launch.json
-.betterer.results.backup
 .worktree-ports
 .env*.local
 .claude/recycle_bin/

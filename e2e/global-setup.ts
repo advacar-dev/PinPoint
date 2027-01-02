@@ -458,7 +458,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   } catch {
     console.warn("⚠️  Fast reset failed, falling back to full reset...");
     // Both full-reset paths restart the auth container, which drops the
-    // tcp_tw_reuse setting setup-supabase / the crabbox job applied. Under a
+    // tcp_tw_reuse setting the environment's setup applied. Under a
     // production build that can bring back lost-session failures (PP-izj5),
     // so say so where the run's annotations will show it.
     if (process.env["PLAYWRIGHT_WEB_SERVER"] === "start") {
@@ -468,7 +468,7 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
     }
   }
 
-  // 5. Full reset fallback (fresh checkout with empty database). CI and Crabbox
+  // 5. Full reset fallback (fresh checkout with empty database). CI and other runners
   // turn the CLI's stack mode off and run a fixed-port stack, which only a bare
   // `supabase db reset` reaches; every other checkout has its own stack.
   if (process.env["SUPABASE_EXPERIMENTAL_STACK_ENABLED"] !== "false") {

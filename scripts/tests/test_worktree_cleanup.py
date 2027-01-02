@@ -227,8 +227,8 @@ class TestTeardown:
         stacks.add("mine-too", worktree, name="default")
         stacks.add("main", repo)
         stacks.add("sibling", worktree.with_name("agent-alpha-2"))
-        # Codex runs cleanup from inside the worktree it removes, and Claude's
-        # agent runtimes leave theirs locked.
+        # A caller may run cleanup from inside the worktree it removes, and
+        # agent runtimes can leave theirs locked.
         monkeypatch.chdir(worktree)
         git(repo, "worktree", "lock", str(worktree))
 

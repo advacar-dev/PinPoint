@@ -110,7 +110,6 @@ jobs:
               - '!.agent/**'
               - '!.agents/**'
               - '!.claude/**'
-              - '!.codex/**'
               - '!.husky/**'
               - '!.vscode/**'
               - '!LICENSE'

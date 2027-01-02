@@ -15,7 +15,6 @@ src/test/
 │   ├── mock-auth.ts    # ~/lib/supabase/server stand-in: signInAs / signOut
 │   └── mocks.ts        # Mock implementations (Supabase, etc.)
 ├── unit/               # Unit tests (pure functions, utilities)
-│   └── example.test.ts
 └── integration/        # Integration tests
     ├── database-queries.test.ts  # PGlite-based tests
     └── supabase/                 # Tests requiring real Supabase
@@ -171,18 +170,11 @@ describe("My Feature", () => {
 
 ## Test Coverage
 
-Target: **80% coverage** for critical paths
+No coverage threshold is enforced. Choose the layer by the kind of bug the test should catch; the `pinpoint-testing` skill has the table.
 
-**Covered**:
-
-- Server Actions (integration tests with PGlite)
-- Utilities (unit tests)
-- Database queries (integration tests with PGlite)
-
-**Not Covered** (tested via E2E):
-
-- Server Components (`src/app/**`)
-- Client Components (basic interactivity)
+- **Unit / RTL**: utilities, form-state lifecycle, and client component UI state
+- **Integration (PGlite)**: Server Actions, permissions, and database queries
+- **E2E**: multi-page journeys, and "renders without 500" smoke checks
 
 **Run coverage**: `pnpm run test:coverage`
 
