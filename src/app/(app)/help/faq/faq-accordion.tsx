@@ -1,5 +1,6 @@
 import type React from "react";
 import Link from "next/link";
+import { ACCOUNTS_HREF } from "~/lib/accounts-href";
 
 import {
   Accordion,
@@ -24,7 +25,15 @@ const FAQ_ITEMS = [
   {
     id: "change-password",
     question: "How do I change my password?",
-    answer: <>Go to Settings and use the password change option.</>,
+    answer: (
+      <>
+        Go to{" "}
+        <Link href={ACCOUNTS_HREF} className="text-primary underline">
+          Authentication & Accounts
+        </Link>{" "}
+        and use the password change option.
+      </>
+    ),
   },
   {
     id: "email-visibility",

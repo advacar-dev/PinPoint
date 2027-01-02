@@ -187,6 +187,25 @@ describe("auth", () => {
     }
   );
 
+  it("sends Discord sign-in and linking back to the app as refused", async () => {
+    const client = anon();
+    await client.auth.signInWithPassword(users.member);
+    const options = {
+      redirectTo: "http://localhost:4000/auth/callback?next=/m",
+      skipBrowserRedirect: true,
+    };
+    const started = await Promise.all([
+      client.auth.signInWithOAuth({ provider: "discord", options }),
+      client.auth.linkIdentity({ provider: "discord", options }),
+    ]);
+    for (const { data } of started) {
+      const resp = await fetch(data.url ?? "", { redirect: "manual" });
+      expect(resp.headers.get("location")).toBe(
+        "http://localhost:4000/auth/callback?next=%2Fm&error=not_supported_in_dev_lite"
+      );
+    }
+  });
+
   it("creates a user with a profile, once per email", async () => {
     const credentials = {
       email: "New.Person@test.com",

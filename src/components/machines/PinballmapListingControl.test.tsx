@@ -452,7 +452,7 @@ describe("the viewer's Pinball Map link (spec 8.2, 8.5, 8.6)", () => {
     renderControl({ view: VIEWS.missing, linkStatus: "not_linked" });
     expect(
       screen.getByRole("link", { name: "link your Pinball Map account" })
-    ).toHaveAttribute("href", "/settings#pinball-map");
+    ).toHaveAttribute("href", "/settings/accounts#pinball-map");
     expect(status()).toContain("to add it from here");
   });
 
@@ -479,7 +479,7 @@ describe("the viewer's Pinball Map link (spec 8.2, 8.5, 8.6)", () => {
     );
     expect(
       screen.getByRole("link", { name: "Reconnect your account" })
-    ).toHaveAttribute("href", "/settings#pinball-map");
+    ).toHaveAttribute("href", "/settings/accounts#pinball-map");
     expect(
       screen.queryByRole("link", { name: "link your Pinball Map account" })
     ).not.toBeInTheDocument();

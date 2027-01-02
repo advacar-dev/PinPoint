@@ -247,6 +247,7 @@ describe("updateSession public route access", () => {
   // Its protection is verified in the E2E suite (e2e/smoke/proxy-boundary.spec.ts).
   const protectedRoutes = [
     "/settings",
+    "/settings/accounts",
     "/admin/users",
     "/notifications",
     "/dev/badges",

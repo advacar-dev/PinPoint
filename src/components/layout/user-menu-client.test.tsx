@@ -24,7 +24,7 @@ describe("UserMenu", () => {
       expect(screen.getByTestId("user-menu-name")).toHaveTextContent("Alex");
     });
 
-    it("shows Profile, My Machines, My Collections, and Settings for authenticated users", async () => {
+    it("shows the personal links for authenticated users", async () => {
       const user = userEvent.setup();
       render(<UserMenu userName="Mo Member" role="member" userId="user-42" />);
 
@@ -45,6 +45,10 @@ describe("UserMenu", () => {
       expect(screen.getByTestId("user-menu-settings")).toHaveAttribute(
         "href",
         "/settings"
+      );
+      expect(screen.getByTestId("user-menu-accounts")).toHaveAttribute(
+        "href",
+        "/settings/accounts"
       );
       expect(screen.queryByTestId("user-menu-admin")).not.toBeInTheDocument();
     });

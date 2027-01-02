@@ -1,6 +1,7 @@
 import type React from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "~/lib/supabase/server";
+import { ACCOUNTS_HREF } from "~/lib/accounts-href";
 import { log } from "~/lib/logger";
 import { getLoginUrl } from "~/lib/login-url";
 import { providers, type ProviderKey } from "~/lib/auth/providers";
@@ -25,7 +26,7 @@ export async function ConnectedAccountsSection(): Promise<React.JSX.Element> {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect(getLoginUrl("/settings"));
+    redirect(getLoginUrl(ACCOUNTS_HREF));
   }
 
   // Independent reads, run together. The Pinball Map link status is read for

@@ -1,10 +1,11 @@
 /**
- * E2E: a member links and unlinks their Pinball Map account from Settings
+ * E2E: a member links and unlinks their Pinball Map account from
+ * Authentication & Accounts
  * (pinballmap spec 8.4, PP-o355.6).
  *
  * What only this layer sees: the whole round trip through the real server
  * actions, the real Vault write on the local stack, and the revalidated
- * settings row. Pinball Map itself is the mock client at the seam
+ * account row. Pinball Map itself is the mock client at the seam
  * (CORE-TEST-006). A rejected sign-in is owned by the RTL row test and the
  * action integration test, not replayed here (CORE-TEST-009).
  */
@@ -25,7 +26,7 @@ test.describe("Pinball Map account linking (spec 8.4)", () => {
     await deletePinballMapLink(userId);
 
     try {
-      await page.goto("/settings");
+      await page.goto("/settings/accounts");
       const row = page.getByTestId("pinballmap-account-row");
       await expect(row).toContainText("Not linked");
 

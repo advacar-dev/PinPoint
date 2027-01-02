@@ -126,7 +126,7 @@ describe("NotificationPreferencesForm", () => {
     expect(screen.getByLabelText("Discord Notifications")).toBeDisabled();
     expect(screen.getByRole("link", { name: /link discord/i })).toHaveAttribute(
       "href",
-      "#connected-accounts"
+      "/settings/accounts#connected-accounts"
     );
   });
 
@@ -253,7 +253,7 @@ describe("NotificationPreferencesForm", () => {
       });
     });
 
-    it("scrolls to #connected-accounts on Link Discord CTA without prompting dialog when dirty", async () => {
+    it("prompts on the Link Discord CTA when dirty, since it leaves the page", async () => {
       const user = userEvent.setup();
       render(
         <NotificationPreferencesForm
@@ -262,17 +262,13 @@ describe("NotificationPreferencesForm", () => {
         />
       );
 
-      const emailSwitch = screen.getByLabelText("Email Notifications");
-      await user.click(emailSwitch);
-      expect(dispatchBeforeUnload().defaultPrevented).toBe(true);
-
-      const linkCta = screen.getByRole("link", { name: /link discord/i });
-      await user.click(linkCta);
+      await user.click(screen.getByLabelText("Email Notifications"));
+      await user.click(screen.getByRole("link", { name: /link discord/i }));
 
       expect(
-        screen.queryByText(/discard unsaved changes\?/i)
-      ).not.toBeInTheDocument();
-      expect(window.location.hash).toBe("#connected-accounts");
+        await screen.findByText(/discard unsaved changes\?/i)
+      ).toBeInTheDocument();
+      expect(pushMock).not.toHaveBeenCalled();
     });
 
     it("prompts on in-app link navigation when form is dirty, and navigates on discard", async () => {

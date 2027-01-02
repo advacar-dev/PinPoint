@@ -1,62 +1,20 @@
 import type React from "react";
-import { redirect, notFound } from "next/navigation";
-import { getViewer } from "~/lib/auth/viewer";
-import { getLoginUrl } from "~/lib/url";
-import { reportError } from "~/lib/observability/report-error";
 import { isDiscordIntegrationConfigured } from "~/lib/discord/config";
 import Link from "next/link";
-import { ConnectedAccountsSection } from "./connected-accounts/connected-accounts-section";
 import { NotificationPreferencesForm } from "./notifications/notification-preferences-form";
-import { ChangePasswordSection } from "./change-password-section";
-import { AccountEmail } from "./account-email";
-import { DeleteAccountSection } from "./delete-account-section";
-import { getReassignmentTargets } from "./account-deletion";
-import {
-  countOtherAdmins,
-  ensureNotificationPreferences,
-  getOwnedMachineTotal,
-  getSettingsAccount,
-} from "./_data";
+import { ensureNotificationPreferences } from "./_data";
+import { requireSettingsViewer } from "./_viewer";
+import { ACCOUNTS_HREF } from "~/lib/accounts-href";
 import { Separator } from "~/components/ui/separator";
 import { PageContainer } from "~/components/layout/PageContainer";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { checkPermission, getAccessLevel } from "~/lib/permissions/helpers";
 import { DefaultReportModeForm } from "./reporting/default-report-mode-form";
+
 export default async function SettingsPage(): Promise<React.JSX.Element> {
-  const { userId, profile } = await getViewer();
-
-  if (!userId) {
-    redirect(getLoginUrl("/settings"));
-  }
-
-  // The viewer carries role and report modes; this page alone also needs the
-  // account's email and Discord link. Email stays out of the shared viewer
-  // (CORE-SEC-007).
-  const account = await getSettingsAccount(userId);
-
-  if (!profile || !account) {
-    // Data-integrity anomaly: auth.users row exists but handle_new_user trigger
-    // did not create the user_profiles row. Redirecting to login would send the
-    // authenticated user into an infinite loop (login → already-authed → /settings
-    // → no profile → login again). Report to Sentry so the gap is visible, then
-    // render a 404 rather than looping.
-    reportError(new Error("Authenticated user has no user_profiles row"), {
-      action: "settings-page.missing-profile",
-      userId,
-    });
-    notFound();
-  }
+  const { userId, profile, account } = await requireSettingsViewer("/settings");
 
   const preferences = await ensureNotificationPreferences(userId);
-
-  // Fetch owned machines count and potential reassignment targets.
-  // The reassignment-target query lives in account-deletion.ts so the
-  // integration test in src/test/integration/account-deletion.test.ts can
-  // exercise the same filter logic (regression coverage for PP-aby).
-  const [ownedMachineCount, membersResult] = await Promise.all([
-    getOwnedMachineTotal(userId),
-    getReassignmentTargets(userId),
-  ]);
 
   // Discord integration state for the preferences form (PP-2n5). Only need
   // the boolean here — skip the Vault decrypt that getDiscordConfig() does.
@@ -66,11 +24,6 @@ export default async function SettingsPage(): Promise<React.JSX.Element> {
     "issues.report.quick",
     getAccessLevel(profile.role)
   );
-
-  // Check if user is the sole admin
-  const isSoleAdmin =
-    profile.role === "admin" && // permissions-audit-allow: sole-admin invariant (business rule)
-    (await countOtherAdmins(userId)) === 0;
 
   return (
     <PageContainer size="narrow">
@@ -92,7 +45,15 @@ export default async function SettingsPage(): Promise<React.JSX.Element> {
         <Separator />
 
         <div>
-          <ConnectedAccountsSection />
+          <h2 className="text-balance text-xl font-semibold mb-4">
+            Authentication & Accounts
+          </h2>
+          <Link
+            href={ACCOUNTS_HREF}
+            className="text-primary text-sm hover:underline"
+          >
+            Manage how you sign in and your connected accounts →
+          </Link>
         </div>
 
         <Separator />
@@ -150,37 +111,6 @@ export default async function SettingsPage(): Promise<React.JSX.Element> {
             }}
             discordIntegrationEnabled={discordIntegrationEnabled}
             userHasDiscord={userHasDiscord}
-          />
-        </div>
-
-        <Separator />
-
-        <div>
-          <h2 className="text-balance text-xl font-semibold mb-4">
-            Authentication
-          </h2>
-          <div className="mb-6">
-            <AccountEmail email={account.email} />
-          </div>
-          <p className="text-pretty text-sm text-muted-foreground mb-4">
-            Change your account password.
-          </p>
-          <ChangePasswordSection />
-        </div>
-
-        <Separator />
-
-        <div>
-          <h2 className="text-balance text-xl font-semibold mb-2 text-destructive-text">
-            Danger Zone
-          </h2>
-          <p className="text-pretty text-sm text-muted-foreground mb-4">
-            Permanently delete your account and anonymize your contributions.
-          </p>
-          <DeleteAccountSection
-            ownedMachineCount={ownedMachineCount}
-            members={membersResult}
-            isSoleAdmin={isSoleAdmin}
           />
         </div>
       </div>
