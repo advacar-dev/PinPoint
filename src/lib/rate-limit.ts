@@ -252,11 +252,12 @@ const LIMITS = {
     keyType: "user",
   },
   // Repair documents: every open spends one of Kineticist's 1,000 requests a
-  // day. Roomy enough for several people on the venue's shared address.
+  // day, which the daily refresh shares. The window is a day to match, so one
+  // address can't use them all; 100 leaves room for the venue's shared address.
   documentOpen: {
     algorithm: "sliding",
-    limit: 40,
-    window: "10 m",
+    limit: 100,
+    window: "1 d",
     prefix: "ratelimit:document-open:ip",
     label: "Document open",
     keyType: "ip",

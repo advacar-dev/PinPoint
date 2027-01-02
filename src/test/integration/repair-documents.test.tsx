@@ -123,8 +123,8 @@ describe("repair documents", () => {
       requestHeaders.current = new Headers({ "sec-fetch-mode": "navigate" });
       vi.mocked(checkDocumentOpenLimit).mockResolvedValue({
         success: true,
-        limit: 40,
-        remaining: 39,
+        limit: 100,
+        remaining: 99,
         reset: 0,
       });
       const db = await getTestDb();
@@ -164,7 +164,7 @@ describe("repair documents", () => {
     it("says when the viewer's limit is reached (spec 4.2)", async () => {
       vi.mocked(checkDocumentOpenLimit).mockResolvedValue({
         success: false,
-        limit: 40,
+        limit: 100,
         remaining: 0,
         reset: 0,
       });
