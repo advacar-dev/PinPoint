@@ -11,6 +11,7 @@ import {
   index,
   uniqueIndex,
   integer,
+  bigint,
   bigserial,
   check,
   unique,
@@ -43,6 +44,7 @@ import {
   type OpdbPerson,
 } from "~/lib/opdb/types";
 import { PINTIP_CATEGORIES } from "~/lib/pintips/types";
+import { REPAIR_DOCUMENT_KINDS } from "~/lib/repair-documents/types";
 import { REPORT_MODE_VALUES, USER_ROLES } from "~/lib/types/user";
 import { LIST_HOSTS } from "~/lib/types/list-view";
 
@@ -668,6 +670,41 @@ export const pinTips = pgTable(
       "pintips_category_check",
       sql`category IN ('general', 'multiball', 'skillshot', 'wizard', 'secret')`
     ),
+  })
+).enableRLS();
+
+/**
+ * Stored list of the repair documents Kineticist hosts (spec repair-documents
+ * §2): one row per document per model it covers, so a document for two
+ * editions has two rows. `opdbId` is the model's full OPDB id, matched against
+ * `pinballmap_catalog.opdb_id` (not a foreign key). Holds no file contents and
+ * no links: a document is opened through Kineticist's API by these two ids.
+ * ROM files are never stored (spec 2.7).
+ */
+export const repairDocuments = pgTable(
+  "repair_documents",
+  {
+    opdbId: text("opdb_id").notNull(),
+    // Kineticist's own file id, e.g. `fil_d4e5f6a7-...`.
+    fileId: text("file_id").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: REPAIR_DOCUMENT_KINDS }).notNull(),
+    // File extension as Kineticist gives it, e.g. `pdf`.
+    format: text("format").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    refreshedAt: timestamp("refreshed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.opdbId, t.fileId] }),
+    // Drizzle's `enum` narrows TypeScript only; this keeps a stray writer from
+    // storing a kind the section has no name for, ROMs included.
+    kindCheck: check(
+      "repair_documents_kind_check",
+      sql`kind IN ('manual', 'schematic', 'parts_list', 'instruction_card')`
+    ),
+    sizeCheck: check("repair_documents_size_check", sql`size_bytes >= 0`),
   })
 ).enableRLS();
 
