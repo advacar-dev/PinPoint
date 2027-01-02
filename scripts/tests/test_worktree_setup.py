@@ -32,7 +32,6 @@ from worktree_setup import (
     main,
     parse_env_text,
     read_bootstrap_tool_versions,
-    resolve_brainstorm_server_path,
     resolve_install_timeout,
     resolve_preinstalled_toolchain,
 )
@@ -130,174 +129,24 @@ class TestDevPort:
             dev_port(self._worktree(repo, "b"))
 
 
-class TestResolveBrainstormServerPath:
-    """Test resolve_brainstorm_server_path() version selection logic."""
-
-    def _make_version_dir(self, plugin_root: Path, version: str) -> None:
-        """Create the directory tree for a given plugin version."""
-        script = (
-            plugin_root
-            / version
-            / "skills"
-            / "brainstorming"
-            / "scripts"
-            / "start-server.sh"
-        )
-        script.parent.mkdir(parents=True, exist_ok=True)
-        script.write_text("#!/bin/bash\n")
-
-    def test_selects_highest_numeric_version(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        plugin_root = tmp_path / "superpowers"
-        for version in ["1.0.0", "2.0.0", "1.10.0"]:
-            self._make_version_dir(plugin_root, version)
-
-        monkeypatch.setattr("worktree_setup.Path.home", lambda: tmp_path / "home")
-        # Patch the glob call by monkeypatching the plugin_root construction.
-        # Instead, import the function and patch via a fake home directory.
-        # We rebuild the expected plugin_root path structure.
-        home = tmp_path / "home"
-        real_plugin_root = (
-            home
-            / ".claude"
-            / "plugins"
-            / "cache"
-            / "claude-plugins-official"
-            / "superpowers"
-        )
-        for version in ["1.0.0", "2.0.0", "1.10.0"]:
-            script = (
-                real_plugin_root
-                / version
-                / "skills"
-                / "brainstorming"
-                / "scripts"
-                / "start-server.sh"
-            )
-            script.parent.mkdir(parents=True, exist_ok=True)
-            script.write_text("#!/bin/bash\n")
-
-        result = resolve_brainstorm_server_path()
-
-        assert result is not None
-        # 2.0.0 > 1.10.0 > 1.0.0 numerically
-        assert "/2.0.0/" in result
-
-    def test_numeric_beats_non_numeric_segment(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        home = tmp_path / "home"
-        real_plugin_root = (
-            home
-            / ".claude"
-            / "plugins"
-            / "cache"
-            / "claude-plugins-official"
-            / "superpowers"
-        )
-        # "1.0.0" has all-numeric segments; "1.0.0-beta" has a non-numeric part
-        for version in ["1.0.0", "1.0.0-beta"]:
-            script = (
-                real_plugin_root
-                / version
-                / "skills"
-                / "brainstorming"
-                / "scripts"
-                / "start-server.sh"
-            )
-            script.parent.mkdir(parents=True, exist_ok=True)
-            script.write_text("#!/bin/bash\n")
-
-        monkeypatch.setattr("worktree_setup.Path.home", lambda: home)
-
-        result = resolve_brainstorm_server_path()
-
-        assert result is not None
-        # Non-numeric segment sorts as -1, so "1.0.0-beta" < "1.0.0"
-        assert "/1.0.0/" in result
-        assert "beta" not in result
-
-    def test_returns_none_when_no_install(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        home = tmp_path / "home"
-        monkeypatch.setattr("worktree_setup.Path.home", lambda: home)
-
-        result = resolve_brainstorm_server_path()
-
-        assert result is None
-
-
 class TestGenerateLaunchJson:
-    """Test .claude/launch.json generation with optional brainstorm entry."""
+    """Test .claude/launch.json generation."""
 
-    def _read_launch(self, worktree_path: Path) -> dict[str, object]:
-        return json.loads((worktree_path / ".claude" / "launch.json").read_text())
-
-    def test_includes_brainstorm_when_resolver_returns_path(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        resolved = "/fake/plugins/superpowers/9.9.9/skills/brainstorming/scripts/start-server.sh"
-        monkeypatch.setattr(
-            "worktree_setup.resolve_brainstorm_server_path", lambda: resolved
-        )
-
+    def test_names_each_dev_server_and_its_port(self, tmp_path: Path) -> None:
         generate_launch_json(tmp_path, 3070)
-        data = self._read_launch(tmp_path)
+        data = json.loads((tmp_path / ".claude" / "launch.json").read_text())
 
-        configs = data["configurations"]
-        assert isinstance(configs, list)
-        names = [c["name"] for c in configs]
-        assert names == ["next-dev", "next-lite", "brainstorm"]
-
-        next_dev = next(c for c in configs if c["name"] == "next-dev")
-        assert next_dev["runtimeExecutable"] == "mise"
-        assert next_dev["runtimeArgs"] == [
-            "exec",
-            "--",
-            "pnpm",
-            "run",
-            "dev",
-        ]
-        assert next_dev["port"] == 3070
-
-        next_lite = next(c for c in configs if c["name"] == "next-lite")
+        next_dev, next_lite = data["configurations"]
+        assert next_dev == {
+            "name": "next-dev",
+            "runtimeExecutable": "mise",
+            "runtimeArgs": ["exec", "--", "pnpm", "run", "dev"],
+            "port": 3070,
+        }
+        assert next_lite["name"] == "next-lite"
         # 3070 + 1000, and the server must be told the port the config names
         assert next_lite["port"] == 4070
         assert next_lite["runtimeArgs"][-2:] == ["--port", "4070"]
-
-        brainstorm = next(c for c in configs if c["name"] == "brainstorm")
-        # 3070 → 49007
-        assert brainstorm["port"] == 49007
-        assert brainstorm["runtimeExecutable"] == "bash"
-
-        runtime_args = brainstorm["runtimeArgs"]
-        assert runtime_args[0] == "-c"
-        assert resolved in runtime_args[1]
-        assert "BRAINSTORM_PORT=49007" in runtime_args[1]
-        assert '--project-dir "$PWD"' in runtime_args[1]
-        assert "--foreground" in runtime_args[1]
-
-    def test_omits_brainstorm_when_resolver_returns_none(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        monkeypatch.setattr(
-            "worktree_setup.resolve_brainstorm_server_path", lambda: None
-        )
-
-        generate_launch_json(tmp_path, 3070)
-        data = self._read_launch(tmp_path)
-
-        configs = data["configurations"]
-        assert isinstance(configs, list)
-        names = [c["name"] for c in configs]
-        assert names == ["next-dev", "next-lite"]
-        assert all(c["name"] != "brainstorm" for c in configs)
 
 
 class TestRuntimeDiagnostics:
