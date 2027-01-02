@@ -1,10 +1,10 @@
 /**
  * E2E Tests for Public Issue Reporting - Extended (Full Suite)
  *
- * Tests the anonymous reporter -> success prompt -> pre-filled signup journey.
+ * Tests the signed-out reporter -> confirmation page -> signup journey.
  * Core reporting tests are in e2e/smoke/public-reporting.spec.ts.
- * Action redirect parameters, status/priority enforcement, and signup form
- * pre-fill variants are tested in public-issue-submit.test.ts and signup-form.test.tsx.
+ * The saved report, the redirect, and status/priority enforcement are tested in
+ * public-issue-submit.test.ts; signup form variants in signup-form.test.tsx.
  */
 
 import { test, expect } from "../support/fixtures.js";
@@ -21,7 +21,7 @@ test.describe("Public Issue Reporting - Extended", () => {
     });
   });
 
-  test("should pre-fill name and email on signup when both provided", async ({
+  test("confirmation page offers signup without carrying the reporter's details", async ({
     page,
   }) => {
     const email = `reporter-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
@@ -31,7 +31,7 @@ test.describe("Public Issue Reporting - Extended", () => {
     await expect(page).toHaveURL(/machine=/);
 
     await fillReportForm(page, {
-      title: `${PUBLIC_PREFIX} Signup Prefill ${Date.now()}`,
+      title: `${PUBLIC_PREFIX} Signup Offer ${Date.now()}`,
       includePriority: false,
     });
 
@@ -41,41 +41,14 @@ test.describe("Public Issue Reporting - Extended", () => {
 
     await page.getByRole("button", { name: "Submit Issue Report" }).click();
 
-    await expect(page).toHaveURL(/\/report\/success/);
+    await expect(page).toHaveURL("/report/success");
     await expect(page.getByText("Want to track your reports?")).toBeVisible();
 
     await page.getByRole("link", { name: "Join PinPoint" }).click();
 
-    await expect(page).toHaveURL(/\/signup\?/);
-    await expect(page.getByLabel(/First Name/i)).toHaveValue("John");
-    await expect(page.getByLabel(/Last Name/i)).toHaveValue("Smith");
-    await expect(page.getByLabel(/Email/i)).toHaveValue(email);
-  });
-
-  test("success and signup routes pre-fill name without email via SSR", async ({
-    request,
-  }) => {
-    const headers = { "x-skip-autologin": "true" };
-
-    const successResponse = await request.get(
-      "/report/success?new_pending=true&firstName=Jane&lastName=Reporter",
-      { headers }
-    );
-    expect(successResponse.status()).toBe(200);
-    const successHtml = await successResponse.text();
-    expect(successHtml).toContain("Want to track your reports?");
-    expect(successHtml).toContain(
-      'href="/signup?firstName=Jane&amp;lastName=Reporter"'
-    );
-
-    const signupResponse = await request.get(
-      "/signup?firstName=Jane&lastName=Reporter",
-      { headers }
-    );
-    expect(signupResponse.status()).toBe(200);
-    const signupHtml = await signupResponse.text();
-    expect(signupHtml).toMatch(/name="firstName"[^>]*value="Jane"/);
-    expect(signupHtml).toMatch(/name="lastName"[^>]*value="Reporter"/);
-    expect(signupHtml).not.toMatch(/name="email"[^>]*readonly/i);
+    await expect(page).toHaveURL("/signup");
+    await expect(page.getByLabel(/First Name/i)).toHaveValue("");
+    await expect(page.getByLabel(/Last Name/i)).toHaveValue("");
+    await expect(page.getByLabel(/Email/i)).toHaveValue("");
   });
 });

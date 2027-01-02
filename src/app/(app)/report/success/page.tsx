@@ -6,35 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { PageContainer } from "~/components/layout/PageContainer";
 import { ClearReportDraft } from "./clear-draft";
 
-export default async function ReportSuccessPage({
-  searchParams,
-}: {
-  searchParams: Promise<{
-    new_pending?: string;
-    firstName?: string;
-    lastName?: string;
-    email?: string;
-  }>;
-}): Promise<React.JSX.Element> {
-  const params = await searchParams;
-  const isNewPending = params.new_pending === "true";
-
-  // Build signup URL with pre-filled name and email data
-  const signupParams = new URLSearchParams();
-  if (params.firstName) {
-    signupParams.set("firstName", params.firstName);
-  }
-  if (params.lastName) {
-    signupParams.set("lastName", params.lastName);
-  }
-  if (params.email) {
-    signupParams.set("email", params.email);
-  }
-  const signupUrl =
-    signupParams.toString() !== ""
-      ? `/signup?${signupParams.toString()}`
-      : "/signup";
-
+export default function ReportSuccessPage(): React.JSX.Element {
   return (
     <PageContainer size="narrow">
       <ClearReportDraft />
@@ -59,24 +31,22 @@ export default async function ReportSuccessPage({
             </p>
           </div>
 
-          {isNewPending && (
-            <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 text-left">
-              <h4 className="text-balance text-sm font-semibold text-primary mb-1">
-                Want to track your reports?
-              </h4>
-              <p className="text-pretty text-xs text-muted-foreground mb-3">
-                We&apos;ve saved your details. Create a full account to see
-                status updates and manage all your reports in one place.
-              </p>
-              <Button
-                asChild
-                size="sm"
-                className="w-full bg-primary text-on-primary"
-              >
-                <Link href={signupUrl}>Join PinPoint</Link>
-              </Button>
-            </div>
-          )}
+          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 text-left">
+            <h4 className="text-balance text-sm font-semibold text-primary mb-1">
+              Want to track your reports?
+            </h4>
+            <p className="text-pretty text-xs text-muted-foreground mb-3">
+              Create an account to see status updates. Sign up with the email
+              you used here to include reports you&apos;ve already sent.
+            </p>
+            <Button
+              asChild
+              size="sm"
+              className="w-full bg-primary text-on-primary"
+            >
+              <Link href="/signup">Join PinPoint</Link>
+            </Button>
+          </div>
 
           <div className="flex flex-col gap-3 pt-2">
             <Button

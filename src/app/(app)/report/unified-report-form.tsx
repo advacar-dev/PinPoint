@@ -687,7 +687,7 @@ export function UnifiedReportForm({
                       className="h-8 border-outline-variant bg-surface text-sm text-foreground"
                     />
                     <p className="text-[10px] text-muted-foreground leading-none">
-                      Verified emails link to your profile.
+                      Sign up with this email to track your reports.
                     </p>
                   </div>
                 </div>

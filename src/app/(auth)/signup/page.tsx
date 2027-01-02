@@ -12,16 +12,13 @@ import { SignupForm } from "./signup-form";
  * Signup Page
  *
  * Name and email only: the person chooses a password after opening the emailed
- * link. Invite emails and the report success page link here with fields filled
- * in from the URL alone.
+ * link. Invite emails link here with the email filled in from the URL alone.
  */
 export default async function SignupPage({
   searchParams,
 }: {
   searchParams: Promise<{
     email?: string;
-    firstName?: string;
-    lastName?: string;
   }>;
 }): Promise<React.JSX.Element> {
   // Check if already logged in
@@ -34,12 +31,7 @@ export default async function SignupPage({
     redirect("/dashboard");
   }
 
-  const { email, firstName, lastName } = await searchParams;
-  const initialData = {
-    ...(email && { email }),
-    ...(firstName && { firstName }),
-    ...(lastName && { lastName }),
-  };
+  const { email } = await searchParams;
 
   const userAgent = (await headers()).get("user-agent");
 
@@ -57,7 +49,7 @@ export default async function SignupPage({
       <CardContent className="space-y-4">
         <OAuthButtonList inAppBrowser={isInAppBrowser(userAgent)} />
 
-        <SignupForm initialData={initialData} />
+        <SignupForm invitedEmail={email} />
 
         {/* Login link */}
         <div className="text-center text-sm text-muted-foreground">
