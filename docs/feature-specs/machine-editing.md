@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for how a person enters and edits a machine's own data: the New Machine page and the machine's Manage tab. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** [Design canvas](https://claude.ai/artifact/LNqgevh2dRh7UXup3eLXJ3) (Manage tab and New Machine, desktop and phone). [pinballmap.md](pinballmap.md) (matching, the manual model, the listing control). [apron-cards.md](apron-cards.md) (card content). [iscored.md](iscored.md) (iScored link). [collections-and-tags.md](collections-and-tags.md) (tags fed by the model fields). Bead PP-wqit.14.
+**Related records.** [Design canvas](https://claude.ai/artifact/LNqgevh2dRh7UXup3eLXJ3) (Manage tab and New Machine, desktop and phone). [pinballmap.md](pinballmap.md) (matching, the manual model, the listing control). [apron-cards.md](apron-cards.md) (card content). [iscored.md](iscored.md) (iScored link). [collections-and-tags.md](collections-and-tags.md) (tags fed by the model fields).
 
 ---
 

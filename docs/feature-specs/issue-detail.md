@@ -4,7 +4,7 @@
 
 **What this document is.** The requirements for the issue detail page: the page for one issue, where people read the report and its activity, change the issue's fields, comment, and watch it. No implementation detail — design records and code carry that. It describes the intended final state only; what the code does or used to do lives solely in the Known divergences table. Each requirement is numbered for citation. When code and spec disagree, either the code is wrong or this document gets amended — never silently neither.
 
-**Related records.** Approved Design canvas (https://claude.ai/artifact/L18rBFvGcNca8579kTnLSz, row 4, 2026-09-30) boards "4 · Issue tab — 320", "4 · Issue tab — 430", "4 · Details tab — 320", "4 · Other issues tab — 320" and the row-4 desktop board. `pinpoint-design-bible` §4 (Review Viewports, the 768px pivot), §5 (page archetypes), §24 (severity vocabulary). [reporting.md](reporting.md) (how an issue is created). [machine-scan-hub.md](machine-scan-hub.md) (the other per-machine open-issues surface). Beads PP-t4h1 (redesign build), PP-buwx (report photo bug), PP-5rne (share buttons, out of scope here).
+**Related records.** Approved Design canvas (https://claude.ai/artifact/L18rBFvGcNca8579kTnLSz, row 4, 2026-09-30) boards "4 · Issue tab — 320", "4 · Issue tab — 430", "4 · Details tab — 320", "4 · Other issues tab — 320" and the row-4 desktop board. `pinpoint-design-bible` §4 (Review Viewports, the 768px pivot), §5 (page archetypes), §24 (severity vocabulary). [reporting.md](reporting.md) (how an issue is created). [machine-scan-hub.md](machine-scan-hub.md) (the other per-machine open-issues surface). Share buttons are out of scope here.
 
 ---
 
