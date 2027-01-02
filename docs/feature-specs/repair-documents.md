@@ -54,9 +54,7 @@
 
 ## Known divergences
 
-| Requirement | Divergence | Resolution |
-| :-- | :-- | :-- |
-| §2–§6 | Not built: PinPoint stores no list of repair documents and shows no section. | #2923 |
+None.
 
 ## Changelog
 

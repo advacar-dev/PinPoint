@@ -344,6 +344,14 @@ describe("rate-limit limiter table (live Redis bucket identity)", () => {
       "ip-1",
     ],
     [
+      "checkDocumentOpenLimit",
+      "ratelimit:document-open:ip",
+      "sliding",
+      40,
+      "10 m",
+      "ip-1",
+    ],
+    [
       "checkMcpRequestLimit",
       "ratelimit:mcp:request",
       "sliding",

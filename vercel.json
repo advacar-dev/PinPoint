@@ -23,6 +23,10 @@
       "schedule": "53 7 * * *"
     },
     {
+      "path": "/api/cron/refresh-repair-documents",
+      "schedule": "7 8 * * *"
+    },
+    {
       "path": "/api/cron/pinballmap-sync",
       "schedule": "0 * * * *"
     },

@@ -10,6 +10,7 @@ import {
   OTHER_ISSUES_LIMIT,
   OtherIssues,
 } from "~/components/issues/OtherIssues";
+import { RepairDocuments } from "~/components/issues/RepairDocuments";
 import { FloatingCommentButton } from "~/components/issues/FloatingCommentButton";
 import {
   IssueSectionPanel,
@@ -25,6 +26,7 @@ import {
   getAssigneeRoster,
   getIssueForDetail,
   getOtherOpenIssues,
+  getMachineRepairDocuments,
 } from "./_data";
 import { PageContainer } from "~/components/layout/PageContainer";
 import { OwnerRequirementsCallout } from "~/components/machines/OwnerRequirementsCallout";
@@ -59,18 +61,24 @@ export default async function IssueDetailPage({
 
   // CORE-PERF-003: parallelize what's safe before role is known; the roster
   // and machine-list fetches are gated below on permission.
-  const [issue, viewer, { issues: otherIssues, count: otherIssuesCount }] =
-    await Promise.all([
-      // Query issue with all relations; mentions carry current names
-      getIssueForDetail(initials, issueNum),
-      // The viewer's id and role, for permission-aware rendering and to gate
-      // the (potentially expensive + privacy-sensitive) assignee roster fetch
-      // below. A failed auth check renders as unauthenticated and is reported.
-      getViewer(),
-      // The machine's other open issues: the newest few, and how many in all
-      // (spec §10.5, §11.1).
-      getOtherOpenIssues(initials, issueNum, OTHER_ISSUES_LIMIT),
-    ]);
+  const [
+    issue,
+    viewer,
+    { issues: otherIssues, count: otherIssuesCount },
+    repairDocuments,
+  ] = await Promise.all([
+    // Query issue with all relations; mentions carry current names
+    getIssueForDetail(initials, issueNum),
+    // The viewer's id and role, for permission-aware rendering and to gate
+    // the (potentially expensive + privacy-sensitive) assignee roster fetch
+    // below. A failed auth check renders as unauthenticated and is reported.
+    getViewer(),
+    // The machine's other open issues: the newest few, and how many in all
+    // (spec §10.5, §11.1).
+    getOtherOpenIssues(initials, issueNum, OTHER_ISSUES_LIMIT),
+    // Read from the stored list, never from Kineticist (repair-documents 2.5).
+    getMachineRepairDocuments(initials),
+  ]);
 
   if (!issue) {
     notFound();
@@ -194,6 +202,10 @@ export default async function IssueDetailPage({
                 currentUserId={userId ?? null}
                 accessLevel={accessLevel}
                 ownershipContext={ownershipContext}
+              />
+              <RepairDocuments
+                documents={repairDocuments}
+                machineInitials={initials}
               />
             </IssueSectionPanel>
             <IssueSectionPanel section="other">

@@ -184,7 +184,6 @@ None.
 | Requirement | Code today | Resolution |
 | :-- | :-- | :-- |
 | §2.5–§2.6 | Email and in-app notification links are the bare issue URL; only Discord links add the comment's anchor, and field-change notifications carry no system event id to anchor to. | PP-4g43 |
-| §11.4, §12.3 | Not built: the page shows no Repair documents section. | #2923 |
 
 ---
 

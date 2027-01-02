@@ -51,6 +51,8 @@ export default function robots(): MetadataRoute.Robots {
           "/choose-password",
           "/forgot-password",
           "/login",
+          // Each one opened spends part of a daily limit (repair-documents 4.2).
+          "/m/*/documents/",
           "/report",
           "/reset-password",
           "/signup",

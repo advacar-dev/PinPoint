@@ -48,6 +48,10 @@
       "note": "Placeholder tips, same never-seeded reason (PP-a0be)."
     },
     {
+      "script": "db:_seed-repair-documents",
+      "note": "Sample repair documents, same never-seeded reason."
+    },
+    {
       "script": "db:_seed-pinballmap-state",
       "note": "Reached by the fast-reset TRUNCATE (the state seed writes machine link columns, and machines CASCADE clears them) as well as the never-seeded case (PP-tn6t)."
     }
