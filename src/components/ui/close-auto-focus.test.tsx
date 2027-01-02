@@ -4,7 +4,7 @@ import path from "node:path";
 import * as React from "react";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -157,6 +157,79 @@ describe("focus when an overlay closes", () => {
       expect(document.getElementById("elsewhere")).toHaveFocus();
     }
   );
+
+  it("leaves focus in a dialog that a modal menu's item opened while the menu animates closed", async () => {
+    // jsdom runs no animations, so report one per state: Radix then keeps the
+    // closing menu mounted until its animation ends.
+    const realStyle = window.getComputedStyle.bind(window);
+    const spy = vi
+      .spyOn(window, "getComputedStyle")
+      .mockImplementation((element, pseudo) => {
+        const style = realStyle(element, pseudo);
+        if (element.getAttribute("data-slot") !== "dropdown-menu-content") {
+          return style;
+        }
+        // Radix reads the style once and expects it to stay live.
+        return new Proxy(style, {
+          get: (target, property): unknown => {
+            if (property === "animationName") {
+              return `menu-${element.getAttribute("data-state") ?? ""}`;
+            }
+            const value: unknown = Reflect.get(target, property, target);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+      });
+    onTestFinished(() => spy.mockRestore());
+
+    function MenuWithDialog(): React.JSX.Element {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger>Opener</DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem onSelect={() => setOpen(true)}>
+                Edit
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent>
+              <DialogTitle>Title</DialogTitle>
+              <DialogDescription>Description</DialogDescription>
+              <Popover>
+                <PopoverTrigger>Pick</PopoverTrigger>
+                <PopoverContent>
+                  <input aria-label="Search" />
+                </PopoverContent>
+              </Popover>
+            </DialogContent>
+          </Dialog>
+        </>
+      );
+    }
+    render(<MenuWithDialog />);
+    await userEvent.click(screen.getByText("Opener"));
+    await userEvent.click(await screen.findByText("Edit"));
+    await userEvent.click(await screen.findByText("Pick"));
+    expect(screen.getByLabelText("Search")).toHaveFocus();
+
+    const menu = document.querySelector("[data-slot=dropdown-menu-content]");
+    expect(menu).toHaveAttribute("data-state", "closed");
+    act(() => {
+      menu?.dispatchEvent(
+        Object.assign(new Event("animationend", { bubbles: true }), {
+          animationName: "menu-closed",
+        })
+      );
+    });
+    await settle();
+    expect(
+      document.querySelector("[data-slot=dropdown-menu-content]")
+    ).toBeNull();
+    expect(screen.getByLabelText("Search")).toHaveFocus();
+  });
 
   it("hands focus back after an earlier outside dismissal of a non-modal menu", async () => {
     render(
